@@ -139,19 +139,26 @@ if (empty($visibleBrands)) {
     </div>
 </section>
 
-<!-- Services Section (Replicated exactly from falhen.com screenshots) -->
-<section class="section" id="services">
+<!-- Services Section (Balanced 3x2 Editorial Studio Matrix) -->
+<section class="section services-section" id="services">
     <div class="container">
-        <div class="section-title-wrapper" style="text-align: center;">
-            <?php if (!empty($settings['services_badge_label'])): ?>
-                <span class="section-badge" style="display: inline-block; font-size: 0.76rem; font-weight: 700; color: #dc2626; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 8px;"><?php echo htmlspecialchars($settings['services_badge_label']); ?></span>
-            <?php endif; ?>
-            <h2 class="section-title" style="font-size: 2.75rem; font-weight: 700;">
-                <span><?php echo htmlspecialchars($settings['services_headline_white'] ?? 'Our'); ?></span>
-                <span style="color: #dc2626;"><?php echo htmlspecialchars($settings['services_headline_red'] ?? 'Services'); ?></span>
-            </h2>
-            <p class="section-subtitle"
-                style="max-width: 620px; margin: 0 auto; color: var(--text-muted); font-size: 1.05rem;">
+        <div class="editorial-section-header">
+            <div class="editorial-header-left">
+                <span class="editorial-eyebrow"><?php echo htmlspecialchars(!empty($settings['services_badge_label']) ? $settings['services_badge_label'] : 'OUR EXPERTISE'); ?></span>
+                <h2 class="section-title editorial-display-title" data-falhen-gen="text">
+                    <?php
+                    $svcWhite = trim((string)($settings['services_headline_white'] ?? 'Our'));
+                    $svcRed   = trim((string)($settings['services_headline_red'] ?? 'Services'));
+                    if ($svcWhite === '' && $svcRed === 'Our Services') {
+                        $svcWhite = 'Our';
+                        $svcRed = 'Services';
+                    }
+                    ?>
+                    <span class="headline-ink"><?php echo htmlspecialchars($svcWhite); ?></span>
+                    <span class="headline-accent"><?php echo htmlspecialchars($svcRed); ?></span>
+                </h2>
+            </div>
+            <p class="editorial-header-subtitle">
                 <?php echo htmlspecialchars($settings['services_subtitle'] ?? 'From concept to completion, we bring your vision to life with creativity and precision.'); ?>
             </p>
         </div>
@@ -159,28 +166,34 @@ if (empty($visibleBrands)) {
         <div class="services-grid">
             <?php
             $homepageServices = getServicesRepo();
-            foreach ($homepageServices as $sItem):
-                $sBanner = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($sItem['image'], 'f_auto,q_auto:good,w_600,h_340,c_fill') : $sItem['image'];
+            foreach ($homepageServices as $sIdx => $sItem):
+                $sBanner = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($sItem['image'], 'f_auto,q_auto:good,w_720,h_450,c_fill') : $sItem['image'];
+                $sNum = str_pad((string)($sIdx + 1), 2, '0', STR_PAD_LEFT);
                 ?>
-                <div class="service-card">
+                <article class="service-card falhen-reveal" style="--reveal-delay: <?php echo min($sIdx, 5) * 45; ?>ms;">
                     <div class="service-card-banner">
                         <img src="<?php echo htmlspecialchars($sBanner); ?>"
-                            alt="<?php echo htmlspecialchars($sItem['title']); ?>" width="600" height="340" loading="lazy"
+                            alt="<?php echo htmlspecialchars($sItem['title']); ?>" width="720" height="450" loading="lazy"
                             decoding="async" onerror="this.src='/assets/img/hero.jpg';">
-                        <div class="service-icon-box"><i class="<?php echo htmlspecialchars($sItem['icon']); ?>"></i></div>
+                        <span class="service-index-pill" aria-hidden="true"><?php echo $sNum; ?></span>
                     </div>
                     <div class="service-card-body">
-                        <h3 class="service-title"><?php echo htmlspecialchars($sItem['title']); ?></h3>
+                        <div class="service-title-row">
+                            <i class="service-inline-icon <?php echo htmlspecialchars($sItem['icon']); ?>" aria-hidden="true"></i>
+                            <h3 class="service-title"><?php echo htmlspecialchars($sItem['title']); ?></h3>
+                        </div>
                         <p class="service-desc"><?php echo htmlspecialchars($sItem['short_description']); ?></p>
                         <ul class="service-checklist">
                             <?php foreach (array_slice($sItem['card_features'], 0, 3) as $feat): ?>
-                                <li><span class="check-icon">✓</span> <?php echo htmlspecialchars($feat); ?></li>
+                                <li><span class="check-icon" aria-hidden="true">✓</span> <?php echo htmlspecialchars($feat); ?></li>
                             <?php endforeach; ?>
                         </ul>
-                        <a href="/services/<?php echo htmlspecialchars($sItem['slug']); ?>" class="service-learn-link">Learn
-                            More <i class="fa-solid fa-arrow-right"></i></a>
+                        <a href="/services/<?php echo htmlspecialchars($sItem['slug']); ?>" class="service-learn-link">
+                            <span>Explore Service</span>
+                            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </a>
                     </div>
-                </div>
+                </article>
             <?php endforeach; ?>
         </div>
 
@@ -245,19 +258,21 @@ $heroYtId = extractYouTubeId($heroItem['youtube_id']);
 $heroImg = !empty($heroItem['thumbnail']) ? getCloudinaryUrl($heroItem['thumbnail']) : getYouTubeThumbnailUrl($heroYtId);
 $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
 ?>
-<section class="section" id="portfolio" style="background: #000000; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+<section class="section stories-section" id="portfolio" style="background: #040406; border-top: 1px solid rgba(255, 255, 255, 0.08);">
     <div class="container">
-        <!-- Section Header -->
-        <div class="section-title-wrapper" style="margin-bottom: 30px; text-align: left;">
-            <?php if (!empty($settings['featured_work_badge_label'])): ?>
-                <span class="section-badge" style="display: inline-block; font-size: 0.76rem; font-weight: 700; color: #dc2626; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 8px;"><?php echo htmlspecialchars($settings['featured_work_badge_label']); ?></span>
-            <?php endif; ?>
-            <h2 class="section-title stories-heading"
-                style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 60px; font-weight: 800; letter-spacing: -1.5px; line-height: 1.1; text-align: left;">
-                <?php echo htmlspecialchars($settings['featured_work_headline_white'] ?? "Stories We've"); ?> <span style="color: #dc2626;"><?php echo htmlspecialchars($settings['featured_work_headline_red'] ?? 'Told.'); ?></span>
-            </h2>
+        <!-- Editorial Section Header -->
+        <div class="editorial-section-header" style="margin-bottom: 24px;">
+            <div class="editorial-header-left">
+                <?php if (!empty($settings['featured_work_badge_label'])): ?>
+                    <span class="editorial-eyebrow"><?php echo htmlspecialchars($settings['featured_work_badge_label']); ?></span>
+                <?php endif; ?>
+                <h2 class="section-title stories-heading editorial-display-title" data-falhen-gen="text">
+                    <span class="headline-ink"><?php echo htmlspecialchars($settings['featured_work_headline_white'] ?? "Stories We've"); ?></span>
+                    <span class="headline-accent"><?php echo htmlspecialchars($settings['featured_work_headline_red'] ?? 'Told.'); ?></span>
+                </h2>
+            </div>
             <?php if (!empty($settings['featured_work_subtitle'])): ?>
-                <p style="color: var(--text-muted); font-size: 1.05rem; margin-top: 8px; max-width: 680px;"><?php echo htmlspecialchars($settings['featured_work_subtitle']); ?></p>
+                <p class="editorial-header-subtitle"><?php echo htmlspecialchars($settings['featured_work_subtitle']); ?></p>
             <?php endif; ?>
         </div>
 
@@ -267,23 +282,25 @@ $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
             return strtoupper($f['category']);
         }, $featuredItems)));
         ?>
-        <div class="portfolio-filter-bar">
-            <button class="filter-pill-btn active" data-filter="all">ALL</button>
+        <div class="portfolio-filter-bar" role="tablist" aria-label="Filter featured films">
+            <button type="button" class="filter-pill-btn active" role="tab" aria-selected="true" data-filter="all">ALL</button>
             <?php foreach ($uniqueCategories as $catName): ?>
-                <button class="filter-pill-btn"
+                <button type="button" class="filter-pill-btn" role="tab" aria-selected="false"
                     data-filter="<?php echo htmlspecialchars($catName); ?>"><?php echo htmlspecialchars($catName); ?></button>
             <?php endforeach; ?>
         </div>
 
-        <!-- Main Featured Video Showcase Player -->
-        <div class="featured-showcase-player">
-            <div class="showcase-player-bg" id="showcase-player-bg"
-                style="background-image: url('<?php echo htmlspecialchars($heroImg); ?>');">
+        <!-- Main Featured Video Showcase Player (Dual-Layer Crossfade Cinema Stage) -->
+        <div class="featured-showcase-player falhen-reveal" id="featuredShowcasePlayer">
+            <div class="showcase-player-bg" id="showcase-player-bg">
+                <img class="showcase-stage-img is-visible" id="showcaseStageImgA" src="<?php echo htmlspecialchars($heroImg); ?>"
+                    alt="<?php echo htmlspecialchars($heroItem['project_name']); ?>" width="1280" height="720" decoding="async">
+                <img class="showcase-stage-img" id="showcaseStageImgB" src="" alt="" width="1280" height="720" decoding="async" aria-hidden="true">
                 <div class="showcase-player-overlay"></div>
                 <div class="showcase-counter-badge"><span id="showcase-current">1</span> / <span
                         id="showcase-total"><?php echo count($featuredItems); ?></span></div>
 
-                <div class="showcase-content">
+                <div class="showcase-content" id="showcaseContent">
                     <div class="showcase-meta">
                         <span class="showcase-badge"
                             id="showcase-category"><?php echo htmlspecialchars($heroItem['category']); ?></span>
@@ -295,15 +312,18 @@ $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
                     <h3 class="showcase-title" id="showcase-title">
                         <?php echo htmlspecialchars($heroItem['project_name']); ?></h3>
                     <div class="showcase-actions">
-                        <button class="btn btn-hero-red trigger-video" id="showcase-play-btn"
+                        <button type="button" class="btn btn-hero-red trigger-video" id="showcase-play-btn"
                             data-video="<?php echo htmlspecialchars($heroVideoUrl); ?>">
-                            <i class="fa-solid fa-play"></i> Watch Film
+                            <i class="fa-solid fa-play" aria-hidden="true"></i> Watch Film
                         </button>
-                        <button class="showcase-fullscreen-btn trigger-video" id="showcase-full-btn"
+                        <button type="button" class="showcase-fullscreen-btn trigger-video" id="showcase-full-btn"
                             data-video="<?php echo htmlspecialchars($heroVideoUrl); ?>">
-                            <i class="fa-solid fa-expand"></i> Full screen
+                            <i class="fa-solid fa-expand" aria-hidden="true"></i> Full screen
                         </button>
                     </div>
+                </div>
+                <div class="showcase-progress-bar" aria-hidden="true">
+                    <div class="showcase-progress-fill" id="showcaseProgressFill"></div>
                 </div>
             </div>
         </div>
@@ -369,8 +389,8 @@ $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
             <?php if (!empty($settings['testimonials_badge_label'])): ?>
                 <span class="section-badge" style="display: inline-block; font-size: 0.76rem; font-weight: 700; color: #dc2626; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 8px;"><?php echo htmlspecialchars($settings['testimonials_badge_label']); ?></span>
             <?php endif; ?>
-            <h2 class="section-title testimonials-heading"
-                style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 50px; font-weight: 700; letter-spacing: -1.5px; line-height: 1.1;">
+            <h2 class="section-title testimonials-heading" data-falhen-gen="text"
+                style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: clamp(2rem, 3.8vw, 3.1rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;">
                 <?php echo htmlspecialchars($settings['testimonials_headline_white'] ?? 'What Our Clients'); ?> <span style="color: #dc2626;"><?php echo htmlspecialchars($settings['testimonials_headline_red'] ?? 'Say'); ?></span></h2>
             <p class="section-subtitle"
                 style="max-width: 620px; margin: 0 auto; color: var(--text-muted); font-size: 1.05rem;"><?php echo htmlspecialchars($settings['testimonials_subtitle'] ?? "Don't take our word for it — here's what the brands we've worked with have to say."); ?></p>
@@ -444,7 +464,7 @@ if (empty($btsItems)) {
         <!-- Section Header Flex -->
         <div class="team-header-flex" style="margin-bottom: 40px;">
             <div class="team-header-left">
-                <h2 class="section-title" style="font-size: 2.75rem; font-weight: 700;">
+                <h2 class="section-title" data-falhen-gen="text" style="font-size: clamp(2rem, 3.8vw, 3rem); font-weight: 800; letter-spacing: -0.03em;">
                     <?php echo htmlspecialchars($btsWhite); ?> <span
                         style="color: #dc2626;"><?php echo htmlspecialchars($btsRed); ?></span>
                 </h2>
@@ -495,7 +515,7 @@ if (empty($btsItems)) {
                 <?php if (!empty($settings['discovery_badge_label'])): ?>
                     <span class="discovery-eyebrow"><?php echo htmlspecialchars($settings['discovery_badge_label']); ?></span>
                 <?php endif; ?>
-                <h2 class="discovery-main-title">
+                <h2 class="discovery-main-title" data-falhen-gen="text">
                     <?php echo htmlspecialchars($settings['discovery_headline_white'] ?? 'Book a'); ?> <span class="discovery-accent"><?php echo htmlspecialchars($settings['discovery_headline_red'] ?? 'Discovery Call'); ?></span>
                 </h2>
             </div>

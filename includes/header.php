@@ -75,9 +75,14 @@ $pageSeo = getSeoConfig($activePageKey, [
     <!-- Stylesheet -->
     <link rel="stylesheet"
         href="/assets/css/style.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/style.css') ? filemtime(__DIR__ . '/../assets/css/style.css') : '2.3'; ?>">
+    <?php if (basename($_SERVER['PHP_SELF'] ?? '') === 'index.php'): ?>
+    <link rel="stylesheet" href="/assets/vendor/transitions/ui-generation.css?v=1">
+    <link rel="stylesheet" href="/assets/vendor/transitions/text-image-generation.css?v=1">
+    <?php endif; ?>
 </head>
 
 <body>
+    <div class="falhen-scroll-progress" id="falhenScrollProgress" aria-hidden="true"></div>
 
     <!-- Header Navigation -->
     <header class="header">

@@ -88,5 +88,55 @@ $footerSlug = isset($currentSlug) ? $currentSlug : preg_replace('/\.php$/', '', 
 <?php require_once __DIR__ . '/cookie-banner.php'; ?>
 
 <script src="/assets/js/main.js?v=<?php echo file_exists(__DIR__ . '/../assets/js/main.js') ? filemtime(__DIR__ . '/../assets/js/main.js') : '2.4'; ?>" defer></script>
+<?php if (basename($_SERVER['PHP_SELF'] ?? '') === 'index.php'): ?>
+<script type="module">
+import { generate } from '/assets/vendor/transitions/ui-generation.js';
+
+(async () => {
+    const targets = Array.from(document.querySelectorAll('[data-falhen-gen]'));
+    if (!targets.length) return;
+
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    try {
+        if (document.fonts && document.fonts.ready) {
+            await document.fonts.ready;
+        }
+    } catch (_) {}
+
+    const played = new WeakSet();
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (!entry.isIntersecting || played.has(entry.target)) return;
+            played.add(entry.target);
+            observer.unobserve(entry.target);
+
+            const el = entry.target;
+            const variant = el.getAttribute('data-falhen-gen') || 'text';
+            const duration = parseInt(el.getAttribute('data-falhen-gen-duration') || '1650', 10);
+            try {
+                generate(el, {
+                    variant,
+                    mode: 'skeleton',
+                    duration,
+                    fade: 85,
+                    fadeDelay: 100,
+                    fadeStagger: 50,
+                    fadeBy: 'gradient',
+                    sequenceEase: 'smooth-out',
+                    particles: true
+                });
+            } catch (_) {
+                el.style.opacity = '';
+                el.style.maskImage = '';
+            }
+        });
+    }, { threshold: 0.25, rootMargin: '0px 0px -8% 0px' });
+
+    targets.forEach((el) => observer.observe(el));
+})();
+</script>
+<?php endif; ?>
 </body>
 </html>

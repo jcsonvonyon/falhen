@@ -617,6 +617,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const showcaseTime = document.getElementById('showcase-time');
   const showcaseTitle = document.getElementById('showcase-title');
   const showcasePlayBtn = document.getElementById('showcase-play-btn');
+  const showcaseStageImgA = document.getElementById('showcaseStageImgA');
+  const showcaseStageImgB = document.getElementById('showcaseStageImgB');
+  const showcaseContent = document.getElementById('showcaseContent');
+  const showcaseProgressFill = document.getElementById('showcaseProgressFill');
+  const showcasePlayerWrap = document.getElementById('featuredShowcasePlayer');
+  const showcaseSection = document.getElementById('portfolio');
   const showcaseFullBtn = document.getElementById('showcase-full-btn');
   const showcaseCurrent = document.getElementById('showcase-current');
   const showcaseTotal = document.getElementById('showcase-total');
@@ -626,17 +632,57 @@ document.addEventListener('DOMContentLoaded', () => {
   const nextBtn = document.getElementById('showcase-next-btn');
 
   if (thumbCards.length > 0) {
-    let currentIndex = 0;
+    let currentIndex = Math.max(0, thumbCards.findIndex(c => c.classList.contains('active')));
     let autoTimer = null;
+    let isShowcaseInView = true;
+    let isShowcaseHovering = false;
+    let activeImgSlot = 'A';
+    const AUTO_INTERVAL_MS = 6000;
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    if (showcaseTotal) {
-      showcaseTotal.textContent = thumbCards.length;
-    }
+    const getVisibleCards = () => thumbCards.filter(card => card.style.display !== 'none');
 
-    const activateShowcaseItem = (index) => {
-      if (index < 0) index = thumbCards.length - 1;
-      if (index >= thumbCards.length) index = 0;
+    const restartProgressBar = () => {
+      if (!showcaseProgressFill) return;
+      showcaseProgressFill.classList.remove('is-running', 'is-paused');
+      if (prefersReducedMotion || !isShowcaseInView || getVisibleCards().length <= 1) return;
+      void showcaseProgressFill.offsetWidth;
+      showcaseProgressFill.classList.add('is-running');
+      if (isShowcaseHovering) {
+        showcaseProgressFill.classList.add('is-paused');
+      }
+    };
+
+    const crossfadeStageImage = (nextSrc, altText) => {
+      if (showcaseStageImgA && showcaseStageImgB) {
+        const incoming = activeImgSlot === 'A' ? showcaseStageImgB : showcaseStageImgA;
+        const outgoing = activeImgSlot === 'A' ? showcaseStageImgA : showcaseStageImgB;
+        if (outgoing.getAttribute('src') === nextSrc && outgoing.classList.contains('is-visible')) {
+          return;
+        }
+        incoming.alt = altText || 'Featured Reel';
+        incoming.src = nextSrc;
+        incoming.classList.add('is-visible');
+        outgoing.classList.remove('is-visible');
+        activeImgSlot = activeImgSlot === 'A' ? 'B' : 'A';
+      } else if (showcaseBg) {
+        showcaseBg.style.backgroundImage = `url('${nextSrc}')`;
+      }
+    };
+
+    const activateShowcaseItem = (index, direction = 1, shouldScroll = true) => {
+      const visibleCards = getVisibleCards();
+      if (!visibleCards.length) return;
+
+      let targetCard = thumbCards[index];
+      if (!targetCard || targetCard.style.display === 'none') {
+        targetCard = visibleCards[0];
+        index = thumbCards.indexOf(targetCard);
+      }
+
+      const prevIndex = currentIndex;
       currentIndex = index;
+      const visiblePos = Math.max(0, visibleCards.indexOf(targetCard));
 
       thumbCards.forEach((card, idx) => {
         if (idx === currentIndex) {
@@ -654,104 +700,173 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       });
 
-      const activeCard = thumbCards[currentIndex];
-      if (activeCard) {
-        const cat = activeCard.dataset.category || 'SOCIAL EVENT';
-        const client = activeCard.dataset.client || 'Halima';
-        const time = activeCard.dataset.time || '1:23';
-        const title = activeCard.dataset.title || '40th Birthday Celebration';
-        const img = activeCard.dataset.img || 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg';
-        const video = activeCard.dataset.video || 'https://www.youtube.com/embed/ySus5ZS0b94';
+      const cat = targetCard.dataset.category || 'SOCIAL EVENT';
+      const client = targetCard.dataset.client || 'Falhen';
+      const time = targetCard.dataset.time || '1:30';
+      const title = targetCard.dataset.title || 'Featured Film';
+      const img = targetCard.dataset.img || '/assets/img/hero.jpg';
+      const video = targetCard.dataset.video || '';
 
-        if (showcaseBg) showcaseBg.style.backgroundImage = `url('${img}')`;
+      crossfadeStageImage(img, title);
+
+      const applyMeta = () => {
         if (showcaseCategory) showcaseCategory.textContent = cat;
         if (showcaseClient) showcaseClient.textContent = client;
         if (showcaseTime) showcaseTime.textContent = time;
         if (showcaseTitle) showcaseTitle.textContent = title;
         if (showcasePlayBtn) showcasePlayBtn.setAttribute('data-video', video);
         if (showcaseFullBtn) showcaseFullBtn.setAttribute('data-video', video);
-        if (showcaseCurrent) showcaseCurrent.textContent = currentIndex + 1;
-        if (showcaseTotal) showcaseTotal.textContent = thumbCards.length;
+        if (showcaseCurrent) showcaseCurrent.textContent = visiblePos + 1;
+        if (showcaseTotal) showcaseTotal.textContent = visibleCards.length;
+      };
 
-        // Smooth scroll active thumbnail card into view within the carousel wrapper
+      if (showcaseContent && !prefersReducedMotion && prevIndex !== currentIndex) {
+        const swapCls = direction >= 0 ? 'is-swapping-next' : 'is-swapping-prev';
+        showcaseContent.classList.remove('is-swapping-next', 'is-swapping-prev');
+        showcaseContent.classList.add(swapCls);
+        setTimeout(() => {
+          applyMeta();
+          requestAnimationFrame(() => {
+            showcaseContent.classList.remove('is-swapping-next', 'is-swapping-prev');
+          });
+        }, 115);
+      } else {
+        applyMeta();
+      }
+
+      if (shouldScroll) {
         const wrapper = document.querySelector('.showcase-thumbs-wrapper');
-        if (wrapper && activeCard) {
-          if (window.innerWidth <= 768) {
-            wrapper.scrollTo({
-              left: activeCard.offsetLeft,
-              behavior: 'smooth'
-            });
-          } else {
-            const cardLeft = activeCard.offsetLeft;
-            const cardWidth = activeCard.offsetWidth;
-            const wrapperWidth = wrapper.offsetWidth;
-            wrapper.scrollTo({
-              left: cardLeft - (wrapperWidth / 2) + (cardWidth / 2),
-              behavior: 'smooth'
-            });
-          }
+        if (wrapper && targetCard) {
+          const leftTarget = window.innerWidth <= 768
+            ? targetCard.offsetLeft - 16
+            : targetCard.offsetLeft - (wrapper.offsetWidth / 2) + (targetCard.offsetWidth / 2);
+          wrapper.scrollTo({
+            left: Math.max(0, leftTarget),
+            behavior: prefersReducedMotion ? 'auto' : 'smooth'
+          });
         }
       }
+
+      restartProgressBar();
+    };
+
+    const stepShowcase = (delta) => {
+      const visibleCards = getVisibleCards();
+      if (visibleCards.length <= 1) return;
+      const currentCard = thumbCards[currentIndex];
+      const curPos = Math.max(0, visibleCards.indexOf(currentCard));
+      const nextPos = (curPos + delta + visibleCards.length) % visibleCards.length;
+      const nextGlobalIdx = thumbCards.indexOf(visibleCards[nextPos]);
+      activateShowcaseItem(nextGlobalIdx, delta >= 0 ? 1 : -1, true);
+    };
+
+    const stopAutoAdvance = () => {
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+      }
+      if (showcaseProgressFill) {
+        showcaseProgressFill.classList.add('is-paused');
+      }
+    };
+
+    const startAutoAdvance = () => {
+      stopAutoAdvance();
+      if (prefersReducedMotion || !isShowcaseInView || isShowcaseHovering || getVisibleCards().length <= 1) return;
+      restartProgressBar();
+      autoTimer = setInterval(() => {
+        if (isShowcaseInView && !isShowcaseHovering) {
+          stepShowcase(1);
+        }
+      }, AUTO_INTERVAL_MS);
     };
 
     thumbCards.forEach((card, idx) => {
       card.addEventListener('click', () => {
-        activateShowcaseItem(idx);
-        resetAutoAdvance();
+        const dir = idx >= currentIndex ? 1 : -1;
+        activateShowcaseItem(idx, dir, true);
+        startAutoAdvance();
       });
     });
 
     if (prevBtn) {
       prevBtn.addEventListener('click', () => {
-        activateShowcaseItem(currentIndex - 1);
-        resetAutoAdvance();
+        stepShowcase(-1);
+        startAutoAdvance();
       });
     }
 
     if (nextBtn) {
       nextBtn.addEventListener('click', () => {
-        activateShowcaseItem(currentIndex + 1);
-        resetAutoAdvance();
+        stepShowcase(1);
+        startAutoAdvance();
       });
     }
 
-    const startAutoAdvance = () => {
-      autoTimer = setInterval(() => {
-        activateShowcaseItem(currentIndex + 1);
-      }, 6000);
-    };
+    if (showcasePlayerWrap) {
+      showcasePlayerWrap.addEventListener('mouseenter', () => {
+        isShowcaseHovering = true;
+        stopAutoAdvance();
+      });
+      showcasePlayerWrap.addEventListener('mouseleave', () => {
+        isShowcaseHovering = false;
+        startAutoAdvance();
+      });
+    }
 
-    const resetAutoAdvance = () => {
-      if (autoTimer) clearInterval(autoTimer);
-      startAutoAdvance();
-    };
+    if (showcaseSection) {
+      showcaseSection.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') {
+          stepShowcase(1);
+          startAutoAdvance();
+        } else if (e.key === 'ArrowLeft') {
+          stepShowcase(-1);
+          startAutoAdvance();
+        }
+      });
 
-    startAutoAdvance();
+      if ('IntersectionObserver' in window) {
+        const showcaseVisObserver = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            isShowcaseInView = entry.isIntersecting;
+            if (isShowcaseInView) {
+              startAutoAdvance();
+            } else {
+              stopAutoAdvance();
+            }
+          });
+        }, { threshold: 0.2 });
+        showcaseVisObserver.observe(showcaseSection);
+      }
+    }
 
     // Category Filter Tabs
     filterPillBtns.forEach(btn => {
       btn.addEventListener('click', () => {
-        filterPillBtns.forEach(b => b.classList.remove('active'));
+        filterPillBtns.forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
         btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
 
         const filterValue = btn.getAttribute('data-filter');
         thumbCards.forEach(card => {
           const cardCat = card.getAttribute('data-category');
-          if (filterValue === 'all' || cardCat === filterValue) {
-            card.style.display = 'block';
-          } else {
-            card.style.display = 'none';
-          }
+          card.style.display = (filterValue === 'all' || cardCat === filterValue) ? 'block' : 'none';
         });
 
-        // Activate first visible thumb card
-        const visibleCard = thumbCards.find(card => card.style.display !== 'none');
-        if (visibleCard) {
-          const newIdx = parseInt(visibleCard.getAttribute('data-index'), 10);
-          activateShowcaseItem(newIdx);
+        const visibleCards = getVisibleCards();
+        if (visibleCards.length > 0) {
+          const newIdx = thumbCards.indexOf(visibleCards[0]);
+          activateShowcaseItem(newIdx, 1, true);
+          startAutoAdvance();
         }
       });
     });
+
+    activateShowcaseItem(currentIndex, 1, false);
+    startAutoAdvance();
   }
 
   // 8. Production BTS Lightbox Modal
@@ -1293,4 +1408,51 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
   });
+
+  // 16. Cohesive Page Flow: Scroll Progress Rail, One-Shot Reveals & Off-Screen GPU Pause
+  const scrollProgressEl = document.getElementById('falhenScrollProgress');
+  if (scrollProgressEl) {
+    let progressTicking = false;
+    const updateScrollProgress = () => {
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = docHeight > 0 ? Math.min(1, Math.max(0, window.scrollY / docHeight)) : 0;
+      scrollProgressEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      progressTicking = false;
+    };
+    window.addEventListener('scroll', () => {
+      if (!progressTicking) {
+        progressTicking = true;
+        requestAnimationFrame(updateScrollProgress);
+      }
+    }, { passive: true });
+    updateScrollProgress();
+  }
+
+  const revealTargets = Array.from(document.querySelectorAll('.falhen-reveal'));
+  if (revealTargets.length > 0) {
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced || !('IntersectionObserver' in window)) {
+      revealTargets.forEach((el) => el.classList.add('is-inview'));
+    } else {
+      const revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-inview');
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+      revealTargets.forEach((el) => revealObserver.observe(el));
+    }
+  }
+
+  const brandsSection = document.querySelector('.brands-section');
+  if (brandsSection && 'IntersectionObserver' in window) {
+    const marqueeObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        brandsSection.classList.toggle('is-offscreen', !entry.isIntersecting);
+      });
+    }, { threshold: 0.01 });
+    marqueeObserver.observe(brandsSection);
+  }
 });
