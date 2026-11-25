@@ -486,123 +486,128 @@ if (empty($btsItems)) {
     </div>
 </div>
 
-<!-- Book a Discovery Call Section (Replicated from reference mockup) -->
-<section class="section" id="lets-talk" style="background: #09090b; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+<!-- Book a Discovery Call Section -->
+<section class="section discovery-section" id="lets-talk">
     <div class="container">
-        <!-- Section Header -->
-        <div class="section-title-wrapper" style="text-align: center; margin-bottom: 50px;">
-            <?php if (!empty($settings['discovery_badge_label'])): ?>
-                <span class="section-badge" style="display: inline-block; font-size: 0.76rem; font-weight: 700; color: #dc2626; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 8px;"><?php echo htmlspecialchars($settings['discovery_badge_label']); ?></span>
-            <?php endif; ?>
-            <h2 class="section-title discovery-main-title">
-                <?php echo htmlspecialchars($settings['discovery_headline_white'] ?? 'Book a'); ?> <span style="color: #ef4444;"><?php echo htmlspecialchars($settings['discovery_headline_red'] ?? 'Discovery Call'); ?></span>
-            </h2>
-            <p class="section-subtitle discovery-main-subtitle">
-                <?php echo htmlspecialchars($settings['discovery_subtitle'] ?? '30 minutes. No sales pitch. Just a candid conversation about your project.'); ?>
+        <!-- Asymmetric Editorial Header -->
+        <div class="discovery-header-bar">
+            <div class="discovery-header-left">
+                <?php if (!empty($settings['discovery_badge_label'])): ?>
+                    <span class="discovery-eyebrow"><?php echo htmlspecialchars($settings['discovery_badge_label']); ?></span>
+                <?php endif; ?>
+                <h2 class="discovery-main-title">
+                    <?php echo htmlspecialchars($settings['discovery_headline_white'] ?? 'Book a'); ?> <span class="discovery-accent"><?php echo htmlspecialchars($settings['discovery_headline_red'] ?? 'Discovery Call'); ?></span>
+                </h2>
+            </div>
+            <p class="discovery-main-subtitle">
+                <?php echo htmlspecialchars($settings['discovery_subtitle'] ?? 'Schedule a direct consultation with our creative directors to discuss your upcoming production, timeline, and creative vision.'); ?>
             </p>
         </div>
 
-        <!-- 2-Column Discovery Call Layout -->
+        <!-- 2-Column Editorial Discovery Layout -->
         <div class="discovery-grid">
-            <!-- Left Side: Hero Image & Feature Cards -->
+            <!-- Left Column: Framed Studio Still + Spec Ledger -->
             <div class="discovery-left">
-                <!-- Top Hero Image Box with Available Badge -->
                 <div class="discovery-hero-box">
                     <?php
                     $discoveryImgRaw = $settings['discovery_hero_image'] ?? '/assets/img/discovery_call.jpg';
-                    $discoveryImgCdn = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($discoveryImgRaw, 'f_auto,q_auto:good,w_800,h_533,c_fill') : $discoveryImgRaw;
+                    $discoveryImgCdn = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($discoveryImgRaw, 'f_auto,q_auto:good,w_960,h_540,c_fill') : $discoveryImgRaw;
                     ?>
-                    <img src="<?php echo htmlspecialchars($discoveryImgCdn); ?>" alt="Book a Discovery Call - Falhen Productions"
-                        width="600" height="400" loading="lazy" decoding="async" onerror="this.src='/assets/img/discovery_call.jpg';">
+                    <img src="<?php echo htmlspecialchars($discoveryImgCdn); ?>" alt="Book a Discovery Call — Falhen Productions"
+                        width="960" height="540" loading="lazy" decoding="async" onerror="this.src='/assets/img/discovery_call.jpg';">
                     <div class="discovery-hero-overlay">
                         <span class="discovery-available-pill">
                             <span class="pulse-green-dot"></span> <?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>
                         </span>
+                        <a href="mailto:mail@falhen.com" class="discovery-direct-mail">
+                            <i class="fa-regular fa-envelope" aria-hidden="true"></i> mail@falhen.com
+                        </a>
                     </div>
                 </div>
 
-                <!-- 2x2 Feature Cards Grid -->
+                <!-- 2x2 Architectural Spec Ledger -->
                 <?php
                 $discoveryFeatures = !empty($settings['discovery_features']) && is_array($settings['discovery_features'])
                     ? $settings['discovery_features']
                     : [
-                        ['icon' => 'fa-regular fa-clock', 'title' => '30-Min Deep Dive', 'desc' => 'No fluff — just a focused conversation about your project and goals.'],
-                        ['icon' => 'fa-regular fa-lightbulb', 'title' => 'Creative Direction', 'desc' => "We'll give you initial ideas and directional thoughts on the spot."],
-                        ['icon' => 'fa-regular fa-file-lines', 'title' => 'Proposal in 48hrs', 'desc' => 'A full scope, timeline, and budget proposal delivered fast after the call.'],
-                        ['icon' => 'fa-solid fa-lock', 'title' => 'Zero Commitment', 'desc' => 'No pressure, no contracts — just a conversation between creators.']
+                        ['icon' => 'fa-solid fa-video', 'title' => '4K / 8K Cinema Production', 'desc' => 'Cinema-grade optics, stabilized gimbal rigs, and broadcast sound gear.'],
+                        ['icon' => 'fa-solid fa-wand-magic-sparkles', 'title' => 'Bespoke Creative Direction', 'desc' => 'End-to-end concept scripting, moodboarding, and cinematic staging.'],
+                        ['icon' => 'fa-solid fa-shield-halved', 'title' => 'Guaranteed Turnaround', 'desc' => 'Milestone-driven editing, grading, and sound mastering delivered on schedule.'],
+                        ['icon' => 'fa-solid fa-earth-americas', 'title' => 'Global Crew Capabilities', 'desc' => 'Mobile cinematography units ready for destination shoots worldwide.']
                     ];
                 ?>
                 <div class="discovery-features-grid">
                     <?php foreach ($discoveryFeatures as $df): ?>
                         <div class="discovery-feature-card">
                             <div class="discovery-feature-header">
-                                <div class="discovery-icon-box"><i class="<?php echo htmlspecialchars($df['icon'] ?? 'fa-solid fa-check'); ?>"></i></div>
+                                <i class="discovery-feature-icon <?php echo htmlspecialchars($df['icon'] ?? 'fa-solid fa-check'); ?>" aria-hidden="true"></i>
                                 <h4 class="discovery-feature-title"><?php echo htmlspecialchars($df['title'] ?? ''); ?></h4>
                             </div>
                             <p class="discovery-feature-desc"><?php echo htmlspecialchars($df['desc'] ?? ''); ?></p>
                         </div>
                     <?php endforeach; ?>
                 </div>
-
             </div>
 
-            <!-- Right Side: Booking Form Card -->
+            <!-- Right Column: Focused Consultation Form -->
             <div class="discovery-form-card">
                 <div class="discovery-form-header">
-                    <h3 class="discovery-form-title"><?php echo htmlspecialchars($settings['discovery_form_title'] ?? 'Your Details'); ?></h3>
-                    <p class="discovery-form-subtitle">We'll confirm your slot within 2 hours.</p>
+                    <h3 class="discovery-form-title"><?php echo htmlspecialchars($settings['discovery_form_title'] ?? 'Request a Discovery Call'); ?></h3>
+                    <p class="discovery-form-subtitle">Direct producer response within 2 hours.</p>
                 </div>
 
-                <div id="formFeedback" style="display: none; margin-bottom: 20px;"></div>
+                <div id="formFeedback" class="discovery-feedback" role="status" aria-live="polite" style="display: none;"></div>
 
-                <form id="inquiryForm" class="discovery-form">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <form id="inquiryForm" class="discovery-form" novalidate>
+                    <!-- Anti-spam honeypot -->
+                    <div style="position: absolute; left: -9999px; opacity: 0; height: 0; overflow: hidden;" aria-hidden="true">
+                        <label for="discoveryWebsiteHp">Website</label>
+                        <input type="text" name="website_url" id="discoveryWebsiteHp" tabindex="-1" autocomplete="off">
+                    </div>
+
+                    <div class="discovery-row-2">
                         <div class="form-group">
-                            <label class="discovery-label" for="discoveryFullName">FULL NAME *</label>
+                            <label class="discovery-label" for="discoveryFullName">Full Name <span class="req-star">*</span></label>
                             <input type="text" name="full_name" id="discoveryFullName" class="discovery-input"
                                 placeholder="Jane Smith" autocomplete="name" required>
                         </div>
                         <div class="form-group">
-                            <label class="discovery-label" for="discoveryEmail">EMAIL ADDRESS *</label>
+                            <label class="discovery-label" for="discoveryEmail">Email Address <span class="req-star">*</span></label>
                             <input type="email" name="email" id="discoveryEmail" class="discovery-input"
                                 placeholder="jane@yourbrand.com" autocomplete="email" required>
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label class="discovery-label" for="discoveryServiceType">SERVICE *</label>
+                        <label class="discovery-label" for="discoveryServiceType">Service <span class="req-star">*</span></label>
                         <div class="discovery-select-wrapper">
-                                <select name="service_type" id="discoveryServiceType"
-                                    class="discovery-input discovery-select" required>
-                                    <option value="" disabled selected>Select a service...</option>
-                                    <option value="Commercial Video & Ad Campaign">Commercial Video &amp; Ad Campaign
-                                    </option>
-                                    <option value="Brand Story & Documentary">Brand Story &amp; Documentary</option>
-                                    <option value="Music Video & Creative Cinema">Music Video &amp; Creative Cinema
-                                    </option>
-                                    <option value="Post-Production & Color Grading">Post-Production &amp; Color Grading
-                                    </option>
-                                    <option value="Event Cinema & Live Coverage">Event Cinema &amp; Live Coverage
-                                    </option>
-                                    <option value="Social Media Content Retainer">Social Media Content Retainer</option>
-                                </select>
+                            <select name="service_type" id="discoveryServiceType"
+                                class="discovery-input discovery-select" required>
+                                <option value="" disabled selected>Select a service...</option>
+                                <option value="Commercial Video & Ad Campaign">Commercial Video &amp; Ad Campaign</option>
+                                <option value="Brand Story & Documentary">Brand Story &amp; Documentary</option>
+                                <option value="Music Video & Creative Cinema">Music Video &amp; Creative Cinema</option>
+                                <option value="Post-Production & Color Grading">Post-Production &amp; Color Grading</option>
+                                <option value="Event Cinema & Live Coverage">Event Cinema &amp; Live Coverage</option>
+                                <option value="Social Media Content Retainer">Social Media Content Retainer</option>
+                            </select>
                         </div>
                     </div>
 
-                    <div class="form-group" style="position: relative;">
-                        <label class="discovery-label" for="projectDetails">ABOUT YOUR PROJECT</label>
-                        <textarea name="project_details" id="projectDetails" class="discovery-input discovery-textarea"
-                            maxlength="500" placeholder="Brief description of your project..."></textarea>
-                        <div class="char-count-wrapper">
+                    <div class="form-group" style="margin-bottom: 18px;">
+                        <div class="discovery-label-row">
+                            <label class="discovery-label" for="projectDetails" style="margin-bottom: 0;">Project Brief</label>
                             <span class="char-count" id="charCount">0/500</span>
                         </div>
+                        <textarea name="project_details" id="projectDetails" class="discovery-input discovery-textarea"
+                            maxlength="500" placeholder="Timeline, shoot location, deliverables, or creative goals..."
+                            data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"></textarea>
                     </div>
 
                     <button type="submit" class="btn-discovery-submit" id="submitInquiryBtn">
-                        <i class="fa-regular fa-calendar-check"></i> <?php echo htmlspecialchars($settings['discovery_button_text'] ?? 'Book My Discovery Call'); ?>
+                        <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+                        <span><?php echo htmlspecialchars($settings['discovery_button_text'] ?? 'Schedule Consultation'); ?></span>
                     </button>
-
-                    <p class="discovery-form-footer-note">We'll confirm within 2 hours. No spam, ever.</p>
                 </form>
             </div>
         </div>

@@ -517,13 +517,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const result = await response.json();
 
         if (formFeedback) {
-          formFeedback.style.display = 'block';
+          formFeedback.removeAttribute('style');
+          formFeedback.style.display = 'flex';
           if (result.success) {
-            formFeedback.className = 'badge';
-            formFeedback.style.background = 'rgba(34, 197, 94, 0.15)';
-            formFeedback.style.borderColor = 'rgba(34, 197, 94, 0.4)';
-            formFeedback.style.color = '#4ade80';
-            formFeedback.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${result.message}`;
+            formFeedback.className = 'discovery-feedback is-success';
+            formFeedback.innerHTML = `<i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>${result.message}</span>`;
             inquiryForm.reset();
             const charCount = document.getElementById('charCount');
             if (charCount) charCount.textContent = '0/500';
@@ -536,17 +534,16 @@ document.addEventListener('DOMContentLoaded', () => {
               });
             }
           } else {
-            formFeedback.className = 'badge';
-            formFeedback.style.background = 'rgba(239, 68, 68, 0.15)';
-            formFeedback.style.borderColor = 'rgba(239, 68, 68, 0.4)';
-            formFeedback.style.color = '#f87171';
-            formFeedback.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${result.message}`;
+            formFeedback.className = 'discovery-feedback is-error';
+            formFeedback.innerHTML = `<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span>${result.message}</span>`;
           }
         }
       } catch (err) {
         if (formFeedback) {
-          formFeedback.style.display = 'block';
-          formFeedback.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> An unexpected error occurred. Please try again.';
+          formFeedback.removeAttribute('style');
+          formFeedback.style.display = 'flex';
+          formFeedback.className = 'discovery-feedback is-error';
+          formFeedback.innerHTML = '<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span>Unable to send right now. Please try again or email mail@falhen.com directly.</span>';
         }
       } finally {
         if (submitBtn) {

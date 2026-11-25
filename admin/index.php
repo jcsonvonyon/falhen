@@ -2025,16 +2025,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
         }
 
+        $gFormUrlRaw = trim(strip_tags((string)($_POST['discovery_google_form_url'] ?? '')));
+        if ($gFormUrlRaw !== '' && !preg_match('/^https:\/\/(docs\.google\.com\/forms|script\.google\.com)\//i', $gFormUrlRaw)) {
+            $gFormUrlRaw = '';
+        }
+        $notifyEmailRaw = trim(strip_tags((string)($_POST['discovery_notify_email'] ?? 'mail@falhen.com')));
+        if (!filter_var($notifyEmailRaw, FILTER_VALIDATE_EMAIL)) {
+            $notifyEmailRaw = 'mail@falhen.com';
+        }
+
         $discoverySettings = [
-            'discovery_hero_image'     => $heroImg,
-            'discovery_available_text' => trim(strip_tags($_POST['discovery_available_text'] ?? 'Available — Book your slot now')),
-            'discovery_badge_label'    => trim(strip_tags($_POST['discovery_badge_label'] ?? 'GET IN TOUCH')),
-            'discovery_headline_white' => trim(strip_tags($_POST['discovery_headline_white'] ?? 'Book a')),
-            'discovery_headline_red'   => trim(strip_tags($_POST['discovery_headline_red'] ?? 'Discovery Call')),
-            'discovery_subtitle'       => trim(strip_tags($_POST['discovery_subtitle'] ?? 'Schedule a direct consultation with our creative directors to discuss your upcoming production, timeline, and creative vision.')),
-            'discovery_form_title'     => trim(strip_tags($_POST['discovery_form_title'] ?? 'Request a Discovery Call')),
-            'discovery_button_text'    => trim(strip_tags($_POST['discovery_button_text'] ?? 'Schedule Consultation')),
-            'discovery_features'       => $features
+            'discovery_hero_image'          => $heroImg,
+            'discovery_available_text'      => trim(strip_tags($_POST['discovery_available_text'] ?? 'Available — Book your slot now')),
+            'discovery_badge_label'         => trim(strip_tags($_POST['discovery_badge_label'] ?? 'GET IN TOUCH')),
+            'discovery_headline_white'      => trim(strip_tags($_POST['discovery_headline_white'] ?? 'Book a')),
+            'discovery_headline_red'        => trim(strip_tags($_POST['discovery_headline_red'] ?? 'Discovery Call')),
+            'discovery_subtitle'            => trim(strip_tags($_POST['discovery_subtitle'] ?? 'Schedule a direct consultation with our creative directors to discuss your upcoming production, timeline, and creative vision.')),
+            'discovery_form_title'          => trim(strip_tags($_POST['discovery_form_title'] ?? 'Request a Discovery Call')),
+            'discovery_button_text'         => trim(strip_tags($_POST['discovery_button_text'] ?? 'Schedule Consultation')),
+            'discovery_notify_email'        => $notifyEmailRaw,
+            'discovery_google_form_url'     => $gFormUrlRaw,
+            'discovery_gform_entry_name'    => trim(preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($_POST['discovery_gform_entry_name'] ?? ''))),
+            'discovery_gform_entry_email'   => trim(preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($_POST['discovery_gform_entry_email'] ?? ''))),
+            'discovery_gform_entry_service' => trim(preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($_POST['discovery_gform_entry_service'] ?? ''))),
+            'discovery_gform_entry_details' => trim(preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($_POST['discovery_gform_entry_details'] ?? ''))),
+            'discovery_features'            => $features
         ];
 
         saveSiteSettings($discoverySettings);
@@ -7501,7 +7516,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <input type="text" name="discovery_available_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>" oninput="document.getElementById('discAvailPreview').textContent=this.value;">
                                     </div>
 
-                                    <div class="studio-split-2">
+                                    <div class="studio-split-2" style="margin-bottom: 14px;">
                                         <div>
                                             <label class="form-label-title">Form Title</label>
                                             <input type="text" name="discovery_form_title" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_form_title'] ?? 'Request a Discovery Call'); ?>">
@@ -7511,6 +7526,44 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <input type="text" name="discovery_button_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_button_text'] ?? 'Schedule Consultation'); ?>">
                                         </div>
                                     </div>
+
+                                    <!-- Collapsible Google Form API & Email Routing -->
+                                    <details class="admin-disclosure" style="border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; background: #f8fafc;">
+                                        <summary style="font-size: 0.82rem; font-weight: 700; color: #0f172a;">
+                                            <span><i class="fa-brands fa-google" style="color: #dc2626; margin-right: 6px;"></i> Google Form &amp; Email Routing</span>
+                                            <span style="font-size: 0.72rem; font-weight: 600; color: <?php echo !empty($settings['discovery_google_form_url']) ? '#15803d' : '#475569'; ?>;">
+                                                <?php echo !empty($settings['discovery_google_form_url']) ? 'Connected' : 'mail@falhen.com'; ?>
+                                            </span>
+                                        </summary>
+                                        <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 10px;">
+                                            <div>
+                                                <label class="form-label-title">Email Copy Recipient</label>
+                                                <input type="email" name="discovery_notify_email" class="form-text-input" placeholder="mail@falhen.com" value="<?php echo htmlspecialchars($settings['discovery_notify_email'] ?? 'mail@falhen.com'); ?>">
+                                            </div>
+                                            <div>
+                                                <label class="form-label-title">Google Form / Apps Script URL</label>
+                                                <input type="url" name="discovery_google_form_url" class="form-text-input" placeholder="https://docs.google.com/forms/d/e/.../formResponse" value="<?php echo htmlspecialchars($settings['discovery_google_form_url'] ?? ''); ?>">
+                                            </div>
+                                            <div class="studio-split-2" style="gap: 8px;">
+                                                <div>
+                                                    <label class="form-label-title">Entry ID: Name</label>
+                                                    <input type="text" name="discovery_gform_entry_name" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="entry.123456789" value="<?php echo htmlspecialchars($settings['discovery_gform_entry_name'] ?? ''); ?>">
+                                                </div>
+                                                <div>
+                                                    <label class="form-label-title">Entry ID: Email</label>
+                                                    <input type="text" name="discovery_gform_entry_email" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="entry.234567890" value="<?php echo htmlspecialchars($settings['discovery_gform_entry_email'] ?? ''); ?>">
+                                                </div>
+                                                <div>
+                                                    <label class="form-label-title">Entry ID: Service</label>
+                                                    <input type="text" name="discovery_gform_entry_service" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="entry.345678901" value="<?php echo htmlspecialchars($settings['discovery_gform_entry_service'] ?? ''); ?>">
+                                                </div>
+                                                <div>
+                                                    <label class="form-label-title">Entry ID: Brief</label>
+                                                    <input type="text" name="discovery_gform_entry_details" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="entry.456789012" value="<?php echo htmlspecialchars($settings['discovery_gform_entry_details'] ?? ''); ?>">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </details>
                                 </div>
                             </div>
 
