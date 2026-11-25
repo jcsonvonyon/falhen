@@ -167,13 +167,13 @@ if (empty($visibleBrands)) {
             <?php
             $homepageServices = array_values(getServicesRepo());
             foreach ($homepageServices as $sIdx => $sItem):
-                $sBanner = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($sItem['image'], 'f_auto,q_auto:good,w_720,h_450,c_fill') : $sItem['image'];
+                $sBanner = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($sItem['image'], 'f_auto,q_auto:best,w_960,h_600,c_fill,g_auto') : $sItem['image'];
                 $sNum = str_pad((string)((int)$sIdx + 1), 2, '0', STR_PAD_LEFT);
                 ?>
                 <article class="service-card falhen-reveal" style="--reveal-delay: <?php echo min((int)$sIdx, 5) * 45; ?>ms;">
                     <div class="service-card-banner">
                         <img src="<?php echo htmlspecialchars($sBanner); ?>"
-                            alt="<?php echo htmlspecialchars($sItem['title']); ?>" width="720" height="450" loading="lazy"
+                            alt="<?php echo htmlspecialchars($sItem['title']); ?>" width="960" height="600" loading="lazy"
                             decoding="async" onerror="this.src='/assets/img/hero.jpg';">
                         <span class="service-index-pill" aria-hidden="true"><?php echo $sNum; ?></span>
                     </div>
@@ -228,10 +228,48 @@ if (empty($portfolioVideos)) {
     $portfolioVideos = $allPortfolioRepo;
 }
 
+$resolveStoryMedia = function ($rawImg, $ytId) {
+    $raw = trim((string)$rawImg);
+    $fallbackYt = !empty($ytId) ? "https://i.ytimg.com/vi/{$ytId}/hqdefault.jpg" : '/assets/img/hero.jpg';
+    $sdYt = !empty($ytId) ? "https://i.ytimg.com/vi/{$ytId}/sddefault.jpg" : $fallbackYt;
+
+    if ($raw !== '' && stripos($raw, 'res.cloudinary.com') !== false) {
+        return [
+            'stage'    => getCloudinaryUrl($raw, 'f_auto,q_auto:best,w_1600,h_900,c_fill,g_auto'),
+            'thumb'    => getCloudinaryUrl($raw, 'f_auto,q_auto:best,w_640,h_360,c_fill,g_auto'),
+            'fallback' => $fallbackYt,
+        ];
+    }
+
+    if ($raw !== '' && stripos($raw, 'ytimg.com/vi/') !== false) {
+        $stageYt = preg_replace('/\/(hqdefault|mqdefault|default|sddefault)\.jpg(\?.*)?$/i', '/maxresdefault.jpg', $raw);
+        $thumbYt = preg_replace('/\/(mqdefault|default)\.jpg(\?.*)?$/i', '/hqdefault.jpg', $raw);
+        return [
+            'stage'    => $stageYt ?: (!empty($ytId) ? getYouTubeThumbnailUrl($ytId, 'maxresdefault') : $raw),
+            'thumb'    => $sdYt ?: $thumbYt,
+            'fallback' => $fallbackYt,
+        ];
+    }
+
+    if ($raw !== '') {
+        return [
+            'stage'    => $raw,
+            'thumb'    => $raw,
+            'fallback' => $fallbackYt,
+        ];
+    }
+
+    return [
+        'stage'    => !empty($ytId) ? getYouTubeThumbnailUrl($ytId, 'maxresdefault') : '/assets/img/hero.jpg',
+        'thumb'    => $sdYt,
+        'fallback' => $fallbackYt,
+    ];
+};
+
 $featuredItems = [];
 foreach ($portfolioVideos as $idx => $item) {
     $ytId = extractYouTubeId(!empty($item['video_url']) ? $item['video_url'] : ($item['image'] ?? ''));
-    $thumb = !empty($item['image']) ? getCloudinaryUrl($item['image']) : getYouTubeThumbnailUrl($ytId);
+    $media = $resolveStoryMedia($item['image'] ?? '', $ytId);
     $featuredItems[] = [
         'id' => $item['id'] ?? ($idx + 1),
         'project_name' => $item['title'] ?? 'Featured Reel',
@@ -240,7 +278,9 @@ foreach ($portfolioVideos as $idx => $item) {
         'duration' => !empty($item['duration']) ? $item['duration'] : '02:30',
         'youtube_id' => $ytId,
         'video_url' => $item['video_url'] ?? '',
-        'thumbnail' => $thumb,
+        'stage_img' => $media['stage'],
+        'thumb_img' => $media['thumb'],
+        'fallback_img' => $media['fallback'],
         'is_hero_featured' => !empty($item['featured']),
         'status' => 'live'
     ];
@@ -255,10 +295,11 @@ foreach ($featuredItems as $f) {
 }
 
 $heroYtId = extractYouTubeId($heroItem['youtube_id']);
-$heroImg = !empty($heroItem['thumbnail']) ? getCloudinaryUrl($heroItem['thumbnail']) : getYouTubeThumbnailUrl($heroYtId);
+$heroImg = $heroItem['stage_img'] ?: getYouTubeThumbnailUrl($heroYtId, 'maxresdefault');
+$heroFallback = $heroItem['fallback_img'] ?: '/assets/img/hero.jpg';
 $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
 ?>
-<section class="section stories-section" id="portfolio" style="background: #040406; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+<section class="section stories-section" id="portfolio">
     <div class="container">
         <!-- Editorial Section Header -->
         <div class="editorial-section-header" style="margin-bottom: 24px;">
@@ -276,29 +317,38 @@ $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
             <?php endif; ?>
         </div>
 
-        <!-- Dynamic Filter Pill Tabs -->
+        <!-- Dynamic Filter Tabs (transitions-dev Sliding Pill) -->
         <?php
         $uniqueCategories = array_unique(array_filter(array_map(function ($f) {
             return strtoupper($f['category']);
         }, $featuredItems)));
         ?>
-        <div class="portfolio-filter-bar" role="tablist" aria-label="Filter featured films">
-            <button type="button" class="filter-pill-btn active" role="tab" aria-selected="true" data-filter="all">ALL</button>
-            <?php foreach ($uniqueCategories as $catName): ?>
-                <button type="button" class="filter-pill-btn" role="tab" aria-selected="false"
-                    data-filter="<?php echo htmlspecialchars($catName); ?>"><?php echo htmlspecialchars($catName); ?></button>
-            <?php endforeach; ?>
+        <div class="portfolio-filter-scroll">
+            <div class="portfolio-filter-bar t-tabs" id="storiesFilterTabs" role="tablist" aria-label="Filter featured films">
+                <span class="t-tabs-pill" id="storiesTabsPill" aria-hidden="true"></span>
+                <button type="button" class="filter-pill-btn t-tab active" role="tab" aria-selected="true" data-filter="all">ALL</button>
+                <?php foreach ($uniqueCategories as $catName): ?>
+                    <button type="button" class="filter-pill-btn t-tab" role="tab" aria-selected="false"
+                        data-filter="<?php echo htmlspecialchars($catName); ?>"><?php echo htmlspecialchars($catName); ?></button>
+                <?php endforeach; ?>
+            </div>
         </div>
 
-        <!-- Main Featured Video Showcase Player (Dual-Layer Crossfade Cinema Stage) -->
+        <!-- Main Featured Video Showcase Player (Dual-Layer HD Crossfade Cinema Stage) -->
         <div class="featured-showcase-player falhen-reveal" id="featuredShowcasePlayer">
             <div class="showcase-player-bg" id="showcase-player-bg">
-                <img class="showcase-stage-img is-visible" id="showcaseStageImgA" src="<?php echo htmlspecialchars($heroImg); ?>"
-                    alt="<?php echo htmlspecialchars($heroItem['project_name']); ?>" width="1280" height="720" decoding="async">
-                <img class="showcase-stage-img" id="showcaseStageImgB" src="" alt="" width="1280" height="720" decoding="async" aria-hidden="true">
+                <img class="showcase-stage-img is-visible" id="showcaseStageImgA"
+                    src="<?php echo htmlspecialchars($heroImg); ?>"
+                    data-fallback="<?php echo htmlspecialchars($heroFallback); ?>"
+                    alt="<?php echo htmlspecialchars($heroItem['project_name']); ?>" width="1600" height="900" decoding="async"
+                    onerror="if(this.dataset.fallback && this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}">
+                <img class="showcase-stage-img" id="showcaseStageImgB" src="" alt="" width="1600" height="900" decoding="async" aria-hidden="true">
                 <div class="showcase-player-overlay"></div>
-                <div class="showcase-counter-badge"><span id="showcase-current">1</span> / <span
-                        id="showcase-total"><?php echo count($featuredItems); ?></span></div>
+                <div class="showcase-counter-badge">
+                    <span id="showcase-current" class="t-text-swap">1</span>
+                    <span class="showcase-counter-sep">/</span>
+                    <span id="showcase-total"><?php echo count($featuredItems); ?></span>
+                </div>
 
                 <div class="showcase-content" id="showcaseContent">
                     <div class="showcase-meta">
@@ -328,14 +378,15 @@ $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
             </div>
         </div>
 
-        <!-- Thumbnail Carousel Track -->
+        <!-- Thumbnail Carousel Track (Retina 640x360 Thumbs + Full 1600x900 Stage Sources) -->
         <div class="showcase-thumbs-wrapper">
             <div class="showcase-thumbs-track" id="showcase-thumbs-track">
                 <?php foreach ($featuredItems as $idx => $item): ?>
                     <?php
                     $ytId = extractYouTubeId($item['youtube_id']);
-                    $itemThumb = !empty($item['thumbnail']) ? $item['thumbnail'] : getYouTubeThumbnailUrl($ytId);
-                    $thumbImg = getCloudinaryUrl($itemThumb, 'f_auto,q_auto:good,w_360,h_200,c_fill');
+                    $stageImg = $item['stage_img'];
+                    $thumbImg = $item['thumb_img'];
+                    $fallbackImg = $item['fallback_img'];
                     $videoEmbed = 'https://www.youtube.com/embed/' . $ytId;
                     $isActive = (!empty($heroItem['id']) && !empty($item['id'])) ? ($heroItem['id'] === $item['id']) : ($idx === 0);
                     ?>
@@ -344,16 +395,18 @@ $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
                         data-client="<?php echo htmlspecialchars($item['client']); ?>"
                         data-time="<?php echo htmlspecialchars($item['duration']); ?>"
                         data-title="<?php echo htmlspecialchars($item['project_name']); ?>"
-                        data-img="<?php echo htmlspecialchars($thumbImg); ?>"
+                        data-stage-img="<?php echo htmlspecialchars($stageImg); ?>"
+                        data-img="<?php echo htmlspecialchars($stageImg); ?>"
+                        data-fallback-img="<?php echo htmlspecialchars($fallbackImg); ?>"
                         data-video="<?php echo htmlspecialchars($videoEmbed); ?>">
                         <?php if ($isActive): ?>
                             <div class="thumb-badge-now">NOW</div>
                         <?php endif; ?>
                         <div class="thumb-img-wrapper">
                             <img src="<?php echo htmlspecialchars($thumbImg); ?>"
-                                alt="<?php echo htmlspecialchars($item['project_name']); ?>" width="360" height="200"
+                                alt="<?php echo htmlspecialchars($item['project_name']); ?>" width="640" height="360"
                                 loading="lazy" decoding="async"
-                                onerror="this.src='https://i.ytimg.com/vi/<?php echo htmlspecialchars($ytId); ?>/hqdefault.jpg';">
+                                onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='<?php echo htmlspecialchars($fallbackImg); ?>';}">
                             <span class="thumb-time"><?php echo htmlspecialchars($item['duration']); ?></span>
                         </div>
                         <div class="thumb-info">
@@ -382,8 +435,7 @@ $heroVideoUrl = 'https://www.youtube.com/embed/' . $heroYtId;
 </section>
 
 <!-- Testimonials Section -->
-<section class="section" id="testimonials"
-    style="background: #09090b; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+<section class="section testimonials-section" id="testimonials">
     <div class="container">
         <div class="section-title-wrapper" style="text-align: center; margin-bottom: 50px;">
             <?php if (!empty($settings['testimonials_badge_label'])): ?>
@@ -459,7 +511,7 @@ if (empty($btsItems)) {
     $btsItems = $rawBtsItems;
 }
 ?>
-<section class="section" id="bts" style="background: #09090b; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+<section class="section bts-section" id="bts">
     <div class="container">
         <!-- Section Header Flex -->
         <div class="team-header-flex" style="margin-bottom: 40px;">
@@ -476,15 +528,15 @@ if (empty($btsItems)) {
 
         <!-- BTS Grid (Dynamic Loop) -->
         <div class="bts-grid">
-            <?php foreach (array_slice($btsItems, 0, 6) as $bts): ?>
+            <?php foreach (array_slice($btsItems, 0, 6) as $btsIdx => $bts): ?>
                 <?php
-                $imgCdn = getCloudinaryUrl($bts['image'], 'f_auto,q_auto:good,w_400,h_400,c_fill');
+                $imgCdn = getCloudinaryUrl($bts['image'], 'f_auto,q_auto:best,w_720,h_720,c_fill,g_auto');
                 $captionText = !empty($bts['title']) ? $bts['title'] : ($bts['subtitle'] ?? 'Production BTS');
                 ?>
-                <div class="bts-card trigger-lightbox" data-img="<?php echo htmlspecialchars($imgCdn); ?>"
+                <div class="bts-card falhen-reveal trigger-lightbox" style="--reveal-delay: <?php echo min((int)$btsIdx, 5) * 40; ?>ms;" data-img="<?php echo htmlspecialchars($imgCdn); ?>"
                     data-caption="<?php echo htmlspecialchars($captionText); ?>">
                     <img src="<?php echo htmlspecialchars($imgCdn); ?>" alt="<?php echo htmlspecialchars($captionText); ?>"
-                        width="400" height="400" loading="lazy" decoding="async" onerror="this.src='/assets/img/hero.jpg';">
+                        width="720" height="720" loading="lazy" decoding="async" onerror="this.src='/assets/img/hero.jpg';">
                     <div class="bts-card-overlay">
                         <div class="bts-zoom-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
                         <span class="bts-caption"><?php echo htmlspecialchars($captionText); ?></span>
@@ -531,10 +583,10 @@ if (empty($btsItems)) {
                 <div class="discovery-hero-box">
                     <?php
                     $discoveryImgRaw = $settings['discovery_hero_image'] ?? '/assets/img/discovery_call.jpg';
-                    $discoveryImgCdn = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($discoveryImgRaw, 'f_auto,q_auto:good,w_960,h_540,c_fill') : $discoveryImgRaw;
+                    $discoveryImgCdn = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($discoveryImgRaw, 'f_auto,q_auto:best,w_1200,h_675,c_fill,g_auto') : $discoveryImgRaw;
                     ?>
                     <img src="<?php echo htmlspecialchars($discoveryImgCdn); ?>" alt="Book a Discovery Call — Falhen Productions"
-                        width="960" height="540" loading="lazy" decoding="async" onerror="this.src='/assets/img/discovery_call.jpg';">
+                        width="1200" height="675" loading="lazy" decoding="async" onerror="this.src='/assets/img/discovery_call.jpg';">
                     <div class="discovery-hero-overlay">
                         <span class="discovery-available-pill">
                             <span class="pulse-green-dot"></span> <?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>

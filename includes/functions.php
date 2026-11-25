@@ -749,7 +749,7 @@ function getProductionBtsRepo()
 /**
  * Get YouTube Thumbnail URL for a video ID or URL
  */
-function getYouTubeThumbnailUrl($urlOrId, $quality = 'hqdefault')
+function getYouTubeThumbnailUrl($urlOrId, $quality = 'maxresdefault')
 {
     $id = extractYouTubeId($urlOrId);
     if (!empty($id)) {

@@ -653,7 +653,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
-    const crossfadeStageImage = (nextSrc, altText) => {
+    const crossfadeStageImage = (nextSrc, altText, fallbackSrc = '') => {
       if (showcaseStageImgA && showcaseStageImgB) {
         const incoming = activeImgSlot === 'A' ? showcaseStageImgB : showcaseStageImgA;
         const outgoing = activeImgSlot === 'A' ? showcaseStageImgA : showcaseStageImgB;
@@ -661,6 +661,19 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         incoming.alt = altText || 'Featured Reel';
+        incoming.onerror = () => {
+          if (fallbackSrc && incoming.src !== fallbackSrc) {
+            incoming.onerror = null;
+            incoming.src = fallbackSrc;
+          }
+        };
+        incoming.onload = () => {
+          // Catch YouTube's 120x90 grey stub when maxresdefault is unavailable
+          if (incoming.naturalWidth > 0 && incoming.naturalWidth <= 120 && fallbackSrc && incoming.src !== fallbackSrc) {
+            incoming.onload = null;
+            incoming.src = fallbackSrc;
+          }
+        };
         incoming.src = nextSrc;
         incoming.classList.add('is-visible');
         outgoing.classList.remove('is-visible');
@@ -668,6 +681,25 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (showcaseBg) {
         showcaseBg.style.backgroundImage = `url('${nextSrc}')`;
       }
+    };
+
+    // transitions-dev Three-Phase Text States Swap for slide counter
+    const swapCounterNum = (nextNumStr) => {
+      if (!showcaseCurrent) return;
+      if (showcaseCurrent.textContent === nextNumStr) return;
+      if (prefersReducedMotion) {
+        showcaseCurrent.textContent = nextNumStr;
+        return;
+      }
+      const dur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--text-swap-dur')) || 150;
+      showcaseCurrent.classList.add('is-exit');
+      setTimeout(() => {
+        showcaseCurrent.textContent = nextNumStr;
+        showcaseCurrent.classList.remove('is-exit');
+        showcaseCurrent.classList.add('is-enter-start');
+        void showcaseCurrent.offsetHeight;
+        showcaseCurrent.classList.remove('is-enter-start');
+      }, dur);
     };
 
     const activateShowcaseItem = (index, direction = 1, shouldScroll = true) => {
@@ -704,10 +736,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const client = targetCard.dataset.client || 'Falhen';
       const time = targetCard.dataset.time || '1:30';
       const title = targetCard.dataset.title || 'Featured Film';
-      const img = targetCard.dataset.img || '/assets/img/hero.jpg';
+      const img = targetCard.dataset.stageImg || targetCard.dataset.img || '/assets/img/hero.jpg';
+      const fallbackImg = targetCard.dataset.fallbackImg || '/assets/img/hero.jpg';
       const video = targetCard.dataset.video || '';
 
-      crossfadeStageImage(img, title);
+      crossfadeStageImage(img, title, fallbackImg);
 
       const applyMeta = () => {
         if (showcaseCategory) showcaseCategory.textContent = cat;
@@ -716,7 +749,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (showcaseTitle) showcaseTitle.textContent = title;
         if (showcasePlayBtn) showcasePlayBtn.setAttribute('data-video', video);
         if (showcaseFullBtn) showcaseFullBtn.setAttribute('data-video', video);
-        if (showcaseCurrent) showcaseCurrent.textContent = visiblePos + 1;
+        swapCounterNum(String(visiblePos + 1));
         if (showcaseTotal) showcaseTotal.textContent = visibleCards.length;
       };
 
@@ -738,7 +771,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const wrapper = document.querySelector('.showcase-thumbs-wrapper');
         if (wrapper && targetCard) {
           const leftTarget = window.innerWidth <= 768
-            ? targetCard.offsetLeft - 16
+            ? targetCard.offsetLeft - 8
             : targetCard.offsetLeft - (wrapper.offsetWidth / 2) + (targetCard.offsetWidth / 2);
           wrapper.scrollTo({
             left: Math.max(0, leftTarget),
@@ -812,6 +845,24 @@ document.addEventListener('DOMContentLoaded', () => {
         isShowcaseHovering = false;
         startAutoAdvance();
       });
+
+      // Touch swipe navigation on mobile cinema stage
+      let touchStartX = 0;
+      let touchStartY = 0;
+      showcasePlayerWrap.addEventListener('touchstart', (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+      showcasePlayerWrap.addEventListener('touchend', (e) => {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          stepShowcase(dx < 0 ? 1 : -1);
+          startAutoAdvance();
+        }
+      }, { passive: true });
     }
 
     if (showcaseSection) {
@@ -840,7 +891,24 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Category Filter Tabs
+    // Category Filter Tabs (transitions-dev Sliding Pill Orchestration)
+    const tabsPill = document.getElementById('storiesTabsPill');
+    const moveTabsPill = (tab, animate) => {
+      if (!tabsPill || !tab) return;
+      if (!animate) {
+        const prevTrans = tabsPill.style.transition;
+        tabsPill.style.transition = 'none';
+        tabsPill.style.transform = `translateX(${tab.offsetLeft}px)`;
+        tabsPill.style.width = `${tab.offsetWidth}px`;
+        void tabsPill.offsetWidth;
+        tabsPill.style.transition = prevTrans;
+      } else {
+        tabsPill.style.transform = `translateX(${tab.offsetLeft}px)`;
+        tabsPill.style.width = `${tab.offsetWidth}px`;
+      }
+    };
+    const getActiveTab = () => Array.from(filterPillBtns).find(b => b.getAttribute('aria-selected') === 'true') || filterPillBtns[0];
+
     filterPillBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         filterPillBtns.forEach(b => {
@@ -849,6 +917,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         btn.classList.add('active');
         btn.setAttribute('aria-selected', 'true');
+        moveTabsPill(btn, true);
 
         const filterValue = btn.getAttribute('data-filter');
         thumbCards.forEach(card => {
@@ -864,6 +933,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       });
     });
+
+    requestAnimationFrame(() => moveTabsPill(getActiveTab(), false));
+    window.addEventListener('resize', () => moveTabsPill(getActiveTab(), false));
 
     activateShowcaseItem(currentIndex, 1, false);
     startAutoAdvance();
