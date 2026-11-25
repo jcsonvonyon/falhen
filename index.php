@@ -165,12 +165,12 @@ if (empty($visibleBrands)) {
 
         <div class="services-grid">
             <?php
-            $homepageServices = getServicesRepo();
+            $homepageServices = array_values(getServicesRepo());
             foreach ($homepageServices as $sIdx => $sItem):
                 $sBanner = function_exists('getCloudinaryUrl') ? getCloudinaryUrl($sItem['image'], 'f_auto,q_auto:good,w_720,h_450,c_fill') : $sItem['image'];
-                $sNum = str_pad((string)($sIdx + 1), 2, '0', STR_PAD_LEFT);
+                $sNum = str_pad((string)((int)$sIdx + 1), 2, '0', STR_PAD_LEFT);
                 ?>
-                <article class="service-card falhen-reveal" style="--reveal-delay: <?php echo min($sIdx, 5) * 45; ?>ms;">
+                <article class="service-card falhen-reveal" style="--reveal-delay: <?php echo min((int)$sIdx, 5) * 45; ?>ms;">
                     <div class="service-card-banner">
                         <img src="<?php echo htmlspecialchars($sBanner); ?>"
                             alt="<?php echo htmlspecialchars($sItem['title']); ?>" width="720" height="450" loading="lazy"
