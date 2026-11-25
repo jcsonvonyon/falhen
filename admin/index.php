@@ -2117,6 +2117,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             echo json_encode(['success' => true, 'message' => $savedMessage, 'items' => $btsItems]);
             exit;
         }
+        $_SESSION['saved_message'] = $savedMessage;
+        header('Location: /admin/bts?saved=1');
+        exit;
     } else if ($action === 'upload_bts_photo') {
         if (!empty($_FILES['bts_file']['tmp_name'])) {
             $res = uploadToCloudinary($_FILES['bts_file']['tmp_name'], 'falhen/bts');
@@ -5226,15 +5229,196 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         /* Two-Column Form Layout Grid */
         .form-grid-two {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 20px;
             align-items: start;
+            width: 100%;
+            max-width: 100%;
+        }
+
+        .form-grid-two > * {
+            min-width: 0;
+            max-width: 100%;
         }
 
         @media (max-width: 990px) {
             .form-grid-two {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 16px;
             }
+        }
+
+        /* Modular Responsive Grids & Touch Controls */
+        .studio-split-2 {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 14px;
+            width: 100%;
+        }
+        .studio-split-2 > * {
+            min-width: 0;
+        }
+        .studio-media-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            width: 100%;
+        }
+        .studio-media-grid > * {
+            min-width: 0;
+        }
+        .studio-bts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+            gap: 12px;
+            width: 100%;
+        }
+        .studio-stat-row {
+            display: grid;
+            grid-template-columns: 104px minmax(0, 1fr);
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .studio-stat-row > * {
+            min-width: 0;
+        }
+        .studio-subtabs-nav {
+            -webkit-overflow-scrolling: touch;
+            scroll-snap-type: x proximity;
+            scrollbar-width: none;
+        }
+        .studio-subtabs-nav::-webkit-scrollbar {
+            display: none;
+        }
+        .studio-tab-btn {
+            scroll-snap-align: start;
+            flex-shrink: 0;
+        }
+        .studio-highlight-card {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+        }
+        .studio-highlight-top {
+            display: grid;
+            grid-template-columns: 36px minmax(0, 1fr);
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .studio-highlight-icon-box {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: #0f172a;
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            flex-shrink: 0;
+        }
+        .media-upload-box {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: #f8fafc;
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid #cbd5e1;
+            flex-wrap: wrap;
+        }
+        .btn-secondary-clean {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 9px 18px;
+            min-height: 40px;
+            background: #ffffff;
+            color: #1e293b !important;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 0.86rem;
+            font-weight: 600;
+            text-decoration: none !important;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+            white-space: nowrap;
+        }
+        .btn-secondary-clean:hover {
+            background: #f1f5f9;
+            border-color: #94a3b8;
+            color: #0f172a !important;
+        }
+        .card-action-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 6px 12px;
+            min-height: 34px;
+            border-radius: 7px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #1e293b;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .card-action-btn:hover {
+            background: #f1f5f9;
+            border-color: #94a3b8;
+            color: #0f172a;
+        }
+        .card-action-btn.danger {
+            color: #b91c1c;
+            border-color: #fecaca;
+            background: #fff5f5;
+        }
+        .card-action-btn.danger:hover {
+            background: #fee2e2;
+            border-color: #f87171;
+            color: #991b1b;
+        }
+        .studio-action-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .bts-photo-card {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        .bts-photo-remove {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(15, 23, 42, 0.82);
+            color: #ffffff;
+            font-size: 0.78rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.15s ease;
+        }
+        .bts-photo-remove:hover {
+            background: #dc2626;
         }
 
         /* Dashboard Card Boxes */
@@ -5242,9 +5426,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             background-color: var(--card-bg);
             border: 1px solid #e2e8f0;
             border-radius: 12px;
-            padding: 22px 24px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+            padding: 20px 22px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
             margin-bottom: 20px;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
         }
 
         .card-header-row {
@@ -5560,35 +5747,42 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
         .form-label-title {
             display: block;
-            font-size: 0.88rem;
+            font-size: 0.82rem;
             font-weight: 700;
-            color: var(--text-primary);
-            margin-bottom: 6px;
+            color: #1e293b;
+            margin-bottom: 5px;
+            letter-spacing: 0.01em;
         }
 
         .form-label-help {
-            font-size: 0.8rem;
-            color: var(--text-muted);
+            font-size: 0.78rem;
+            color: #475569;
             margin-bottom: 8px;
             line-height: 1.4;
         }
 
         .form-text-input {
             width: 100%;
-            padding: 10px 14px;
-            background-color: var(--input-bg);
-            border: 1px solid var(--input-border);
+            max-width: 100%;
+            box-sizing: border-box;
+            padding: 10px 13px;
+            background-color: #ffffff;
+            border: 1.5px solid #cbd5e1;
             border-radius: 8px;
-            color: var(--text-primary);
-            font-size: 0.92rem;
+            color: #0f172a;
+            font-size: 0.9rem;
             outline: none;
-            transition: border-color 0.2s, box-shadow 0.2s;
+            transition: border-color 0.15s, box-shadow 0.15s;
             font-family: inherit;
+        }
+
+        .form-text-input::placeholder {
+            color: #94a3b8;
         }
 
         .form-text-input:focus {
             border-color: var(--accent-red);
-            box-shadow: 0 0 0 3px var(--accent-red-light);
+            box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
         }
 
         /* Status & Notice Boxes */
@@ -5891,7 +6085,60 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             }
         }
 
-        @media (max-width: 600px) {
+        @media (max-width: 640px) {
+            .content-body {
+                padding: 14px 14px 48px 14px !important;
+            }
+
+            .dashboard-card {
+                padding: 16px !important;
+                border-radius: 12px !important;
+                margin-bottom: 14px !important;
+            }
+
+            .studio-split-2 {
+                grid-template-columns: minmax(0, 1fr) !important;
+                gap: 12px !important;
+            }
+
+            .studio-media-grid {
+                grid-template-columns: minmax(0, 1fr) !important;
+                gap: 12px !important;
+            }
+
+            .studio-bts-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 10px !important;
+            }
+
+            .form-text-input,
+            select.form-text-input,
+            textarea.form-text-input {
+                font-size: 16px !important;
+                padding: 11px 12px !important;
+            }
+
+            .studio-tab-btn {
+                min-height: 40px !important;
+                padding: 8px 13px !important;
+                font-size: 0.82rem !important;
+            }
+
+            .btn-save-primary,
+            .btn-secondary-clean {
+                min-height: 42px !important;
+            }
+
+            .studio-action-row > * {
+                flex: 1 1 100%;
+                justify-content: center;
+            }
+
+            .card-action-btn {
+                min-height: 38px;
+                padding: 7px 14px;
+            }
+
             .stats-grid {
                 grid-template-columns: 1fr !important;
             }
@@ -6638,7 +6885,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <input type="text" id="hero_badge_label_input" name="hero_badge_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['hero_badge_label'] ?? 'EST. 2020 • PRODUCTION STUDIO'); ?>" oninput="updateHeroPreview()">
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+                                    <div class="studio-split-2" style="margin-bottom: 14px;">
                                         <div>
                                             <label class="form-label-title">Headline (White)</label>
                                             <input type="text" id="hero_line1_input" name="hero_headline_line1" class="form-text-input" value="<?php echo htmlspecialchars($settings['hero_headline_line1'] ?? ($settings['hero_headline_white'] ?? 'Creating what the')); ?>" oninput="updateHeroPreview()">
@@ -6652,12 +6899,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <div class="form-field" style="margin-bottom: 14px;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                             <label class="form-label-title" style="margin: 0;">Tagline</label>
-                                            <span id="heroSubCounter" style="font-size: 0.7rem; color: #94a3b8;"></span>
+                                            <span id="heroSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
                                         <textarea id="hero_tagline_input" name="hero_tagline" class="form-text-input" rows="2" oninput="document.getElementById('heroSubCounter').textContent = this.value.length; updateHeroPreview();"><?php echo htmlspecialchars($settings['hero_tagline'] ?? ($settings['hero_subheadline'] ?? "From cinematic campaigns to viral content — we craft the visual stories your audience can't look away from.")); ?></textarea>
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+                                    <div class="studio-split-2" style="margin-bottom: 14px;">
                                         <div>
                                             <label class="form-label-title">Primary Button</label>
                                             <input type="text" id="primary_cta_input" name="hero_primary_cta_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['hero_primary_cta_text'] ?? 'Explore Our Projects'); ?>" oninput="updateHeroPreview()">
@@ -6668,7 +6915,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         </div>
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+                                    <div class="studio-split-2" style="margin-bottom: 14px;">
                                         <div>
                                             <label class="form-label-title">Secondary Button</label>
                                             <input type="text" id="secondary_cta_input" name="hero_secondary_cta_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['hero_secondary_cta_text'] ?? 'Watch Showreel'); ?>" oninput="updateHeroPreview()">
@@ -6830,7 +7077,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <input type="text" name="services_badge_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['services_badge_label'] ?? 'OUR EXPERTISE'); ?>">
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+                                    <div class="studio-split-2" style="margin-bottom: 14px;">
                                         <div>
                                             <label class="form-label-title">Headline (White)</label>
                                             <input type="text" name="services_headline_white" class="form-text-input" value="<?php echo htmlspecialchars($settings['services_headline_white'] ?? 'What We'); ?>">
@@ -6844,7 +7091,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <div class="form-field" style="margin-bottom: 0;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                             <label class="form-label-title" style="margin: 0;">Subtitle</label>
-                                            <span id="servicesSubCounter" style="font-size: 0.7rem; color: #94a3b8;"></span>
+                                            <span id="servicesSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
                                         <textarea name="services_subtitle" id="servicesSubTextarea" class="form-text-input" rows="3" oninput="document.getElementById('servicesSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['services_subtitle'] ?? 'From cinematic commercials to brand documentaries, we deliver world-class visual storytelling that captivates and converts.'); ?></textarea>
                                     </div>
@@ -6871,25 +7118,25 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <div class="card-icon-badge"><i class="fa-solid fa-film"></i></div>
                                             <div class="card-title-text">Featured Videos</div>
                                         </div>
-                                        <a href="/admin/featured?sub_action=add" class="native-editor-btn" style="text-decoration: none; font-size: 0.78rem; height: 32px; padding: 0 12px; font-weight: 700;">
+                                        <a href="/admin/featured?sub_action=add" class="native-editor-btn" style="text-decoration: none; font-size: 0.78rem; height: 34px; padding: 0 12px; font-weight: 700;">
                                             <i class="fa-solid fa-plus" style="color: #dc2626;"></i> Add
                                         </a>
                                     </div>
 
                                     <?php $featuredItems = $settings['featured_work_items'] ?? []; ?>
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                    <div class="studio-media-grid">
                                         <?php foreach ($featuredItems as $fIt): ?>
-                                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column;">
+                                            <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column;">
                                                 <div style="aspect-ratio: 16/9; background: #0f172a; position: relative;">
-                                                    <img src="<?php echo htmlspecialchars($fIt['thumbnail'] ?? '/assets/img/hero.jpg'); ?>" alt="<?php echo htmlspecialchars($fIt['project_name'] ?? ''); ?>" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='/assets/img/hero.jpg';">
-                                                    <span style="position: absolute; bottom: 5px; right: 5px; background: rgba(0,0,0,0.75); color: #ffffff; font-size: 0.64rem; font-weight: 700; padding: 1px 6px; border-radius: 4px;"><?php echo htmlspecialchars($fIt['duration'] ?? '1:30'); ?></span>
+                                                    <img src="<?php echo htmlspecialchars($fIt['thumbnail'] ?? '/assets/img/hero.jpg'); ?>" alt="<?php echo htmlspecialchars($fIt['project_name'] ?? ''); ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.src='/assets/img/hero.jpg';">
+                                                    <span style="position: absolute; bottom: 6px; right: 6px; background: rgba(15,23,42,0.85); color: #ffffff; font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 5px;"><?php echo htmlspecialchars($fIt['duration'] ?? '1:30'); ?></span>
                                                 </div>
-                                                <div style="padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                                                <div style="padding: 9px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                                                     <div style="min-width: 0;">
-                                                        <div style="font-size: 0.8rem; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?php echo htmlspecialchars($fIt['project_name'] ?? ''); ?></div>
-                                                        <span style="font-size: 0.7rem; color: #64748b;"><?php echo htmlspecialchars($fIt['category'] ?? ''); ?></span>
+                                                        <div style="font-size: 0.82rem; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?php echo htmlspecialchars($fIt['project_name'] ?? ''); ?></div>
+                                                        <span style="font-size: 0.72rem; color: #475569; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?php echo htmlspecialchars($fIt['category'] ?? ''); ?></span>
                                                     </div>
-                                                    <a href="/admin/featured?edit_id=<?php echo $fIt['id']; ?>" class="native-editor-btn" style="text-decoration: none; font-size: 0.72rem; height: 26px; padding: 0 8px; font-weight: 600; flex-shrink: 0;">Edit</a>
+                                                    <a href="/admin/featured?edit_id=<?php echo $fIt['id']; ?>" class="card-action-btn" style="padding: 4px 10px; min-height: 30px; font-size: 0.74rem; flex-shrink: 0;">Edit</a>
                                                 </div>
                                             </div>
                                         <?php endforeach; ?>
@@ -6909,7 +7156,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <input type="text" name="featured_work_badge_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['featured_work_badge_label'] ?? 'PORTFOLIO SHOWCASE'); ?>">
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+                                    <div class="studio-split-2" style="margin-bottom: 14px;">
                                         <div>
                                             <label class="form-label-title">Headline (White)</label>
                                             <input type="text" name="featured_work_headline_white" class="form-text-input" value="<?php echo htmlspecialchars($settings['featured_work_headline_white'] ?? 'Stories'); ?>">
@@ -6923,12 +7170,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <div class="form-field" style="margin-bottom: 14px;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                             <label class="form-label-title" style="margin: 0;">Subtitle</label>
-                                            <span id="featuredSubCounter" style="font-size: 0.7rem; color: #94a3b8;"></span>
+                                            <span id="featuredSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
                                         <textarea name="featured_work_subtitle" id="featuredSubTextarea" class="form-text-input" rows="3" oninput="document.getElementById('featuredSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['featured_work_subtitle'] ?? 'Every project is an opportunity to push creative boundaries. Here is a curated selection of our most memorable film and commercial productions.'); ?></textarea>
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                    <div class="studio-split-2">
                                         <div>
                                             <label class="form-label-title">Button Text</label>
                                             <input type="text" name="featured_work_cta_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['featured_work_cta_text'] ?? 'Explore All Projects'); ?>">
@@ -6961,22 +7208,22 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <div class="card-title-text">Preview</div>
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                                        <div style="background: #0f172a; border-radius: 10px; padding: 16px; text-align: center; color: #ffffff;">
+                                    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+                                        <div style="background: #0f172a; border-radius: 10px; padding: 16px 12px; text-align: center; color: #ffffff;">
                                             <div style="font-size: 1.5rem; font-weight: 800; line-height: 1.1;"><?php echo htmlspecialchars($settings['stats_counter_1_number'] ?? '150+'); ?></div>
-                                            <div style="font-size: 0.74rem; color: #94a3b8; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars($settings['stats_counter_1_label'] ?? 'Commercials & Films'); ?></div>
+                                            <div style="font-size: 0.74rem; color: #cbd5e1; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars($settings['stats_counter_1_label'] ?? 'Commercials & Films'); ?></div>
                                         </div>
-                                        <div style="background: #0f172a; border-radius: 10px; padding: 16px; text-align: center; color: #ffffff;">
+                                        <div style="background: #0f172a; border-radius: 10px; padding: 16px 12px; text-align: center; color: #ffffff;">
                                             <div style="font-size: 1.5rem; font-weight: 800; line-height: 1.1;"><?php echo htmlspecialchars($settings['stats_counter_2_number'] ?? '12'); ?></div>
-                                            <div style="font-size: 0.74rem; color: #94a3b8; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars($settings['stats_counter_2_label'] ?? 'Countries Filmed In'); ?></div>
+                                            <div style="font-size: 0.74rem; color: #cbd5e1; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars($settings['stats_counter_2_label'] ?? 'Countries Filmed In'); ?></div>
                                         </div>
-                                        <div style="background: #0f172a; border-radius: 10px; padding: 16px; text-align: center; color: #ffffff;">
+                                        <div style="background: #0f172a; border-radius: 10px; padding: 16px 12px; text-align: center; color: #ffffff;">
                                             <div style="font-size: 1.5rem; font-weight: 800; line-height: 1.1;"><?php echo htmlspecialchars($settings['stats_counter_3_number'] ?? '24'); ?></div>
-                                            <div style="font-size: 0.74rem; color: #94a3b8; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars($settings['stats_counter_3_label'] ?? 'Industry Awards'); ?></div>
+                                            <div style="font-size: 0.74rem; color: #cbd5e1; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars($settings['stats_counter_3_label'] ?? 'Industry Awards'); ?></div>
                                         </div>
-                                        <div style="background: #0f172a; border-radius: 10px; padding: 16px; text-align: center; color: #ffffff;">
+                                        <div style="background: #0f172a; border-radius: 10px; padding: 16px 12px; text-align: center; color: #ffffff;">
                                             <div style="font-size: 1.5rem; font-weight: 800; line-height: 1.1;"><?php echo htmlspecialchars($settings['stats_counter_4_number'] ?? '99%'); ?></div>
-                                            <div style="font-size: 0.74rem; color: #94a3b8; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars($settings['stats_counter_4_label'] ?? 'Client Satisfaction'); ?></div>
+                                            <div style="font-size: 0.74rem; color: #cbd5e1; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars($settings['stats_counter_4_label'] ?? 'Client Satisfaction'); ?></div>
                                         </div>
                                     </div>
                                 </div>
@@ -6989,7 +7236,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <div class="card-title-text">Metrics</div>
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 110px 1fr; gap: 10px; margin-bottom: 12px;">
+                                    <div class="studio-stat-row">
                                         <div>
                                             <label class="form-label-title">Value 1</label>
                                             <input type="text" name="stats_counter_1_number" class="form-text-input" value="<?php echo htmlspecialchars($settings['stats_counter_1_number'] ?? '150+'); ?>">
@@ -6999,7 +7246,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <input type="text" name="stats_counter_1_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['stats_counter_1_label'] ?? 'Commercials & Films'); ?>">
                                         </div>
                                     </div>
-                                    <div style="display: grid; grid-template-columns: 110px 1fr; gap: 10px; margin-bottom: 12px;">
+                                    <div class="studio-stat-row">
                                         <div>
                                             <label class="form-label-title">Value 2</label>
                                             <input type="text" name="stats_counter_2_number" class="form-text-input" value="<?php echo htmlspecialchars($settings['stats_counter_2_number'] ?? '12'); ?>">
@@ -7009,7 +7256,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <input type="text" name="stats_counter_2_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['stats_counter_2_label'] ?? 'Countries Filmed In'); ?>">
                                         </div>
                                     </div>
-                                    <div style="display: grid; grid-template-columns: 110px 1fr; gap: 10px; margin-bottom: 12px;">
+                                    <div class="studio-stat-row">
                                         <div>
                                             <label class="form-label-title">Value 3</label>
                                             <input type="text" name="stats_counter_3_number" class="form-text-input" value="<?php echo htmlspecialchars($settings['stats_counter_3_number'] ?? '24'); ?>">
@@ -7019,7 +7266,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <input type="text" name="stats_counter_3_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['stats_counter_3_label'] ?? 'Industry Awards'); ?>">
                                         </div>
                                     </div>
-                                    <div style="display: grid; grid-template-columns: 110px 1fr; gap: 10px;">
+                                    <div class="studio-stat-row" style="margin-bottom: 0;">
                                         <div>
                                             <label class="form-label-title">Value 4</label>
                                             <input type="text" name="stats_counter_4_number" class="form-text-input" value="<?php echo htmlspecialchars($settings['stats_counter_4_number'] ?? '99%'); ?>">
@@ -7052,31 +7299,46 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <div class="card-icon-badge"><i class="fa-solid fa-quote-left"></i></div>
                                             <div class="card-title-text">Reviews</div>
                                         </div>
-                                        <a href="/admin/index.php?section=testimonials&sub_action=add" class="native-editor-btn" style="text-decoration: none; font-size: 0.78rem; height: 32px; padding: 0 12px; font-weight: 700;">
+                                        <a href="/admin/index.php?section=testimonials&sub_action=add" class="native-editor-btn" style="text-decoration: none; font-size: 0.78rem; height: 34px; padding: 0 12px; font-weight: 700;">
                                             <i class="fa-solid fa-plus" style="color: #dc2626;"></i> Add
                                         </a>
                                     </div>
 
-                                    <?php $testimonials = $settings['testimonials_items'] ?? []; ?>
+                                    <?php $testimonials = function_exists('getTestimonialsRepo') ? getTestimonialsRepo() : ($settings['testimonials_items'] ?? []); ?>
                                     <?php if (empty($testimonials)): ?>
-                                        <div style="padding: 28px 16px; text-align: center; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; color: #64748b; font-size: 0.84rem;">No reviews yet.</div>
+                                        <div style="padding: 28px 16px; text-align: center; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; color: #475569; font-size: 0.84rem;">No reviews yet.</div>
                                     <?php else: ?>
                                         <div style="display: flex; flex-direction: column; gap: 10px;">
-                                            <?php foreach (array_slice($testimonials, 0, 4) as $tItem): ?>
-                                                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px;">
-                                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                                                        <div style="display: flex; align-items: center; gap: 8px;">
-                                                            <img src="<?php echo htmlspecialchars($tItem['author_image'] ?? $tItem['image'] ?? '/assets/img/hero.jpg'); ?>" alt="Author" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover;" onerror="this.src='/assets/img/hero.jpg';">
-                                                            <div>
-                                                                <div style="font-size: 0.82rem; font-weight: 700; color: #0f172a;"><?php echo htmlspecialchars($tItem['author_name'] ?? $tItem['name'] ?? 'Client'); ?></div>
-                                                                <span style="font-size: 0.7rem; color: #64748b;"><?php echo htmlspecialchars($tItem['author_title'] ?? $tItem['role'] ?? ''); ?></span>
+                                            <?php foreach (array_slice($testimonials, 0, 4) as $tItem):
+                                                $tAvatar = $tItem['avatar'] ?? ($tItem['author_image'] ?? ($tItem['image'] ?? ''));
+                                                $tAvatarUrl = !empty($tAvatar) ? getCloudinaryUrl($tAvatar, 'f_auto,q_auto:good,w_120,h_120,c_fill,g_face') : '/assets/img/icons/favicon.png';
+                                                $tStars = max(1, min(5, (int)($tItem['rating'] ?? 5)));
+                                                $tRoleLine = trim(($tItem['role'] ?? ($tItem['author_title'] ?? '')) . (!empty($tItem['company']) ? ', ' . $tItem['company'] : ''));
+                                            ?>
+                                                <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px 14px;">
+                                                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px;">
+                                                        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                                                            <img src="<?php echo htmlspecialchars($tAvatarUrl); ?>" alt="<?php echo htmlspecialchars($tItem['name'] ?? 'Client'); ?>" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 1.5px solid #cbd5e1; flex-shrink: 0;" onerror="this.onerror=null;this.src='/assets/img/icons/favicon.png';">
+                                                            <div style="min-width: 0;">
+                                                                <div style="font-size: 0.86rem; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?php echo htmlspecialchars($tItem['name'] ?? ($tItem['author_name'] ?? 'Client')); ?></div>
+                                                                <div style="font-size: 0.72rem; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?php echo htmlspecialchars($tRoleLine); ?></div>
                                                             </div>
                                                         </div>
-                                                        <div style="color: #f59e0b; font-size: 0.68rem;">★★★★★</div>
+                                                        <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                                                            <span style="color: #d97706; font-size: 0.7rem; letter-spacing: 1px;"><?php echo str_repeat('★', $tStars); ?></span>
+                                                            <?php if (!empty($tItem['id'])): ?>
+                                                            <a href="/admin/index.php?section=testimonials&edit_id=<?php echo (int)$tItem['id']; ?>" class="card-action-btn" style="padding: 4px 10px; min-height: 28px; font-size: 0.74rem;">Edit</a>
+                                                            <?php endif; ?>
+                                                        </div>
                                                     </div>
-                                                    <p style="font-size: 0.75rem; color: #475569; margin: 0; line-height: 1.4;">&ldquo;<?php echo htmlspecialchars(mb_strimwidth($tItem['testimonial_text'] ?? $tItem['quote'] ?? '', 0, 100, '...')); ?>&rdquo;</p>
+                                                    <p style="font-size: 0.78rem; color: #334155; margin: 0; line-height: 1.45;">&ldquo;<?php echo htmlspecialchars(mb_strimwidth($tItem['quote'] ?? ($tItem['testimonial_text'] ?? ''), 0, 115, '...')); ?>&rdquo;</p>
                                                 </div>
                                             <?php endforeach; ?>
+                                        </div>
+                                        <div style="margin-top: 12px; text-align: right;">
+                                            <a href="/admin/index.php?section=testimonials&view=full" style="color: #dc2626; font-size: 0.82rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;">
+                                                Manage All (<?php echo count($testimonials); ?>) <i class="fa-solid fa-arrow-right"></i>
+                                            </a>
                                         </div>
                                     <?php endif; ?>
                                 </div>
@@ -7094,7 +7356,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <input type="text" name="testimonials_badge_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['testimonials_badge_label'] ?? 'TESTIMONIALS'); ?>">
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+                                    <div class="studio-split-2" style="margin-bottom: 14px;">
                                         <div>
                                             <label class="form-label-title">Headline (White)</label>
                                             <input type="text" name="testimonials_headline_white" class="form-text-input" value="<?php echo htmlspecialchars($settings['testimonials_headline_white'] ?? 'What Our'); ?>">
@@ -7108,7 +7370,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <div class="form-field" style="margin-bottom: 0;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                             <label class="form-label-title" style="margin: 0;">Subtitle</label>
-                                            <span id="testimonialsSubCounter" style="font-size: 0.7rem; color: #94a3b8;"></span>
+                                            <span id="testimonialsSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
                                         <textarea name="testimonials_subtitle" id="testimonialsSubTextarea" class="form-text-input" rows="3" oninput="document.getElementById('testimonialsSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['testimonials_subtitle'] ?? 'Trusted by global brands, creative leaders, and visionary couples.'); ?></textarea>
                                     </div>
@@ -7120,8 +7382,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                 <!-- 7. PRODUCTION BTS -->
                 <div id="tabPane_bts" class="studio-tab-pane" style="<?php echo ($activeTab === 'bts') ? 'display: block;' : 'display: none;'; ?>">
-                    <form method="POST" action="/admin/bts">
-                        <input type="hidden" name="action" value="save_bts_header">
+                    <form method="POST" action="/admin/bts" id="btsStudioForm">
+                        <input type="hidden" name="action" value="save_bts">
                         <div class="section-header-bar" style="margin-bottom: 16px;">
                             <h2 class="section-header-title" style="font-size: 1.15rem; font-weight: 700; color: #0f172a; margin: 0;">Production BTS</h2>
                             <button type="submit" class="btn-save-primary"><i class="fa-solid fa-floppy-disk"></i> Save</button>
@@ -7130,23 +7392,35 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <div class="form-grid-two">
                             <div>
                                 <div class="dashboard-card">
-                                    <div class="card-header-row" style="margin-bottom: 14px;">
-                                        <div class="card-icon-badge"><i class="fa-solid fa-camera-retro"></i></div>
-                                        <div class="card-title-text">BTS Gallery</div>
+                                    <div class="card-header-row" style="margin-bottom: 14px; justify-content: space-between;">
+                                        <div style="display: flex; align-items: center; gap: 10px;">
+                                            <div class="card-icon-badge"><i class="fa-solid fa-camera-retro"></i></div>
+                                            <div class="card-title-text">BTS Gallery</div>
+                                        </div>
+                                        <label for="btsQuickUploadInput" id="btsQuickUploadBtn" class="native-editor-btn" style="cursor: pointer; text-decoration: none; font-size: 0.78rem; height: 34px; padding: 0 12px; font-weight: 700; background: #0f172a; color: #ffffff; border: 1px solid #0f172a; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
+                                            <i class="fa-solid fa-cloud-arrow-up" style="color: #ef4444;"></i> Upload Photo
+                                        </label>
+                                        <input type="file" id="btsQuickUploadInput" accept="image/*" style="display: none;" onchange="uploadBtsPhotoAjax(this)">
                                     </div>
 
-                                    <?php $btsPhotos = $settings['bts_photos'] ?? ($settings['bts_items'] ?? []); ?>
-                                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 10px;">
+                                    <?php $btsPhotos = $settings['bts_items'] ?? ($settings['bts_photos'] ?? []); ?>
+                                    <div id="btsModularGrid" class="studio-bts-grid">
                                         <?php foreach ($btsPhotos as $bIdx => $bPhoto): $bImg = $bPhoto['image'] ?? ''; ?>
-                                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
-                                                <div style="aspect-ratio: 16/11; background: #0f172a;">
-                                                    <img src="<?php echo htmlspecialchars($bImg); ?>" alt="BTS" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='/assets/img/hero.jpg';">
+                                            <div class="bts-photo-card">
+                                                <div style="aspect-ratio: 16/10; background: #0f172a; position: relative;">
+                                                    <img src="<?php echo htmlspecialchars($bImg); ?>" alt="BTS Frame" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.src='/assets/img/hero.jpg';">
+                                                    <button type="button" class="bts-photo-remove" onclick="removeBtsPhotoCard(this)" title="Remove photo" aria-label="Remove photo"><i class="fa-solid fa-xmark"></i></button>
                                                 </div>
-                                                <div style="padding: 5px 8px; font-size: 0.7rem; color: #334155; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                                    <?php echo htmlspecialchars($bPhoto['caption'] ?? $bPhoto['title'] ?? 'Frame #' . ($bIdx + 1)); ?>
+                                                <div style="padding: 8px;">
+                                                    <input type="hidden" name="bts_image[]" value="<?php echo htmlspecialchars($bImg); ?>">
+                                                    <input type="hidden" name="bts_subtitle[]" value="<?php echo htmlspecialchars($bPhoto['subtitle'] ?? 'Behind the scenes'); ?>">
+                                                    <input type="text" name="bts_title[]" class="form-text-input" style="padding: 6px 8px; font-size: 0.78rem; font-weight: 600;" placeholder="Caption..." value="<?php echo htmlspecialchars($bPhoto['title'] ?? ($bPhoto['caption'] ?? 'Frame #' . ($bIdx + 1))); ?>">
                                                 </div>
                                             </div>
                                         <?php endforeach; ?>
+                                    </div>
+                                    <div id="btsEmptyState" style="<?php echo empty($btsPhotos) ? 'display: block;' : 'display: none;'; ?> padding: 28px 16px; text-align: center; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; color: #475569; font-size: 0.84rem;">
+                                        No BTS photos yet. Tap <strong>Upload Photo</strong> above.
                                     </div>
                                 </div>
                             </div>
@@ -7163,7 +7437,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <input type="text" name="bts_badge_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['bts_badge_label'] ?? 'PRODUCTION BTS'); ?>">
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+                                    <div class="studio-split-2" style="margin-bottom: 14px;">
                                         <div>
                                             <label class="form-label-title">Headline (White)</label>
                                             <input type="text" name="bts_headline_white" class="form-text-input" value="<?php echo htmlspecialchars($settings['bts_headline_white'] ?? 'Every Frame'); ?>">
@@ -7177,7 +7451,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <div class="form-field" style="margin-bottom: 0;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                             <label class="form-label-title" style="margin: 0;">Description</label>
-                                            <span id="btsSubCounter" style="font-size: 0.7rem; color: #94a3b8;"></span>
+                                            <span id="btsSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
                                         <textarea name="bts_description" id="btsSubTextarea" class="form-text-input" rows="3" oninput="document.getElementById('btsSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['bts_description'] ?? 'A raw look at what it takes to create world-class content — from location scouts to post-production suites.'); ?></textarea>
                                     </div>
@@ -7199,9 +7473,22 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <div class="form-grid-two">
                             <div>
                                 <div class="dashboard-card">
-                                    <div class="card-header-row" style="margin-bottom: 14px;">
-                                        <div class="card-icon-badge"><i class="fa-solid fa-image"></i></div>
-                                        <div class="card-title-text">Media &amp; Form</div>
+                                    <div class="card-header-row" style="margin-bottom: 14px; justify-content: space-between;">
+                                        <div style="display: flex; align-items: center; gap: 10px;">
+                                            <div class="card-icon-badge"><i class="fa-solid fa-image"></i></div>
+                                            <div class="card-title-text">Media &amp; Form</div>
+                                        </div>
+                                        <label for="discCoverUploadInput" id="discCoverUploadBtn" class="native-editor-btn" style="cursor: pointer; font-size: 0.78rem; height: 34px; padding: 0 12px; font-weight: 700; background: #0f172a; color: #ffffff; border: 1px solid #0f172a; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
+                                            <i class="fa-solid fa-cloud-arrow-up" style="color: #ef4444;"></i> Upload
+                                        </label>
+                                        <input type="file" id="discCoverUploadInput" accept="image/*" style="display: none;" onchange="uploadDiscoveryCoverAjax(this)">
+                                    </div>
+
+                                    <div style="aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #0f172a; border: 1px solid #cbd5e1; position: relative; margin-bottom: 12px;">
+                                        <img id="discHeroPreview" src="<?php echo htmlspecialchars($settings['discovery_hero_image'] ?? '/assets/img/discovery_call.jpg'); ?>" alt="Preview" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.src='/assets/img/hero.jpg';">
+                                        <div id="discAvailPreview" style="position: absolute; top: 10px; left: 10px; background: rgba(5,150,105,0.92); padding: 4px 11px; border-radius: 20px; color: #ffffff; font-size: 0.72rem; font-weight: 700;">
+                                            <?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>
+                                        </div>
                                     </div>
 
                                     <div class="form-field" style="margin-bottom: 14px;">
@@ -7209,19 +7496,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <input type="text" id="discHeroInput" name="discovery_hero_image" class="form-text-input" placeholder="https://..." value="<?php echo htmlspecialchars($settings['discovery_hero_image'] ?? '/assets/img/discovery_call.jpg'); ?>" oninput="document.getElementById('discHeroPreview').src=this.value;">
                                     </div>
 
-                                    <div style="aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #0f172a; border: 1px solid #e2e8f0; position: relative; margin-bottom: 14px;">
-                                        <img id="discHeroPreview" src="<?php echo htmlspecialchars($settings['discovery_hero_image'] ?? '/assets/img/discovery_call.jpg'); ?>" alt="Preview" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='/assets/img/hero.jpg';">
-                                        <div style="position: absolute; top: 10px; left: 10px; background: rgba(5,150,105,0.9); padding: 3px 10px; border-radius: 20px; color: #ffffff; font-size: 0.7rem; font-weight: 700;">
-                                            <?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>
-                                        </div>
-                                    </div>
-
                                     <div class="form-field" style="margin-bottom: 14px;">
                                         <label class="form-label-title">Availability Pill</label>
-                                        <input type="text" name="discovery_available_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>">
+                                        <input type="text" name="discovery_available_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>" oninput="document.getElementById('discAvailPreview').textContent=this.value;">
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                    <div class="studio-split-2">
                                         <div>
                                             <label class="form-label-title">Form Title</label>
                                             <input type="text" name="discovery_form_title" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_form_title'] ?? 'Request a Discovery Call'); ?>">
@@ -7246,7 +7526,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <input type="text" name="discovery_badge_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_badge_label'] ?? 'GET IN TOUCH'); ?>">
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                                    <div class="studio-split-2" style="margin-bottom: 12px;">
                                         <div>
                                             <label class="form-label-title">Headline (White)</label>
                                             <input type="text" name="discovery_headline_white" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_headline_white'] ?? 'Book a'); ?>">
@@ -7260,7 +7540,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <div class="form-field" style="margin-bottom: 14px;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                             <label class="form-label-title" style="margin: 0;">Subtitle</label>
-                                            <span id="discSubCounter" style="font-size: 0.7rem; color: #94a3b8;"></span>
+                                            <span id="discSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
                                         <textarea name="discovery_subtitle" id="discSubTextarea" class="form-text-input" rows="2" oninput="document.getElementById('discSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['discovery_subtitle'] ?? 'Schedule a direct consultation with our creative directors to discuss your upcoming production, timeline, and creative vision.'); ?></textarea>
                                     </div>
@@ -7268,19 +7548,25 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <label class="form-label-title" style="margin-bottom: 8px; display: block;">Highlights</label>
                                     <?php 
                                     $discFeatures = $settings['discovery_features'] ?? [
-                                        ['icon' => 'fa-solid fa-camera-movie', 'title' => '4K / 8K Cinema Production', 'desc' => 'Cinema-grade optics, stabilized gimbal rigs, and broadcast sound gear.'],
+                                        ['icon' => 'fa-solid fa-video', 'title' => '4K / 8K Cinema Production', 'desc' => 'Cinema-grade optics, stabilized gimbal rigs, and broadcast sound gear.'],
                                         ['icon' => 'fa-solid fa-wand-magic-sparkles', 'title' => 'Bespoke Creative Direction', 'desc' => 'End-to-end concept scripting, moodboarding, and cinematic staging.'],
                                         ['icon' => 'fa-solid fa-shield-halved', 'title' => 'Guaranteed Turnaround', 'desc' => 'Milestone-driven editing, grading, and sound mastering delivered on schedule.'],
                                         ['icon' => 'fa-solid fa-earth-americas', 'title' => 'Global Crew Capabilities', 'desc' => 'Mobile cinematography units ready for destination shoots worldwide.']
                                     ];
-                                    foreach ($discFeatures as $feat):
+                                    foreach ($discFeatures as $fIdx => $feat):
+                                        $featIcon = $feat['icon'] ?? 'fa-solid fa-check';
                                     ?>
-                                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px;">
-                                            <div style="display: grid; grid-template-columns: 135px 1fr; gap: 6px; margin-bottom: 6px;">
-                                                <input type="text" name="feature_icon[]" class="form-text-input" style="padding: 5px 8px; font-size: 0.74rem;" placeholder="fa-solid fa-check" value="<?php echo htmlspecialchars($feat['icon'] ?? 'fa-solid fa-check'); ?>">
-                                                <input type="text" name="feature_title[]" class="form-text-input" style="padding: 5px 8px; font-size: 0.78rem; font-weight: 700;" placeholder="Title" value="<?php echo htmlspecialchars($feat['title'] ?? ''); ?>">
+                                        <div class="studio-highlight-card">
+                                            <div class="studio-highlight-top">
+                                                <div class="studio-highlight-icon-box" id="discFeatIconPreview_<?php echo $fIdx; ?>">
+                                                    <i class="<?php echo htmlspecialchars($featIcon); ?>"></i>
+                                                </div>
+                                                <input type="text" name="feature_title[]" class="form-text-input" style="padding: 7px 10px; font-size: 0.84rem; font-weight: 700;" placeholder="Title" value="<?php echo htmlspecialchars($feat['title'] ?? ''); ?>">
                                             </div>
-                                            <input type="text" name="feature_desc[]" class="form-text-input" style="padding: 5px 8px; font-size: 0.74rem;" placeholder="Description" value="<?php echo htmlspecialchars($feat['desc'] ?? ''); ?>">
+                                            <div class="studio-split-2" style="gap: 8px;">
+                                                <input type="text" name="feature_desc[]" class="form-text-input" style="padding: 7px 10px; font-size: 0.8rem;" placeholder="Short summary" value="<?php echo htmlspecialchars($feat['desc'] ?? ''); ?>">
+                                                <input type="text" name="feature_icon[]" class="form-text-input" style="padding: 7px 10px; font-size: 0.76rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #334155;" placeholder="fa-solid fa-check" value="<?php echo htmlspecialchars($featIcon); ?>" oninput="var b=document.getElementById('discFeatIconPreview_<?php echo $fIdx; ?>'); if(b){ b.innerHTML='<i class=\''+this.value.replace(/[^a-zA-Z0-9\-\s]/g,'')+'\'></i>'; }">
+                                            </div>
                                         </div>
                                     <?php endforeach; ?>
                                 </div>
@@ -7292,6 +7578,100 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             </div>
 
             <script>
+            async function uploadBtsPhotoAjax(fileInput) {
+                if (!fileInput || !fileInput.files || !fileInput.files[0]) return;
+                var btn = document.getElementById('btsQuickUploadBtn');
+                var origHtml = btn ? btn.innerHTML : '';
+                if (btn) {
+                    btn.style.pointerEvents = 'none';
+                    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
+                }
+                try {
+                    var fd = new FormData();
+                    fd.append('action', 'upload_cloudinary_ajax');
+                    fd.append('folder', 'falhen/bts');
+                    fd.append('file', fileInput.files[0]);
+                    var res = await fetch('/admin/index.php?ajax=upload_cloudinary', { method: 'POST', body: fd });
+                    var data = await res.json();
+                    if (data && data.success && data.url) {
+                        var grid = document.getElementById('btsModularGrid');
+                        var empty = document.getElementById('btsEmptyState');
+                        if (empty) empty.style.display = 'none';
+                        if (grid) {
+                            var card = document.createElement('div');
+                            card.className = 'bts-photo-card';
+                            var safeUrl = data.url.replace(/"/g, '&quot;');
+                            var count = grid.querySelectorAll('.bts-photo-card').length + 1;
+                            card.innerHTML =
+                                '<div style="aspect-ratio: 16/10; background: #0f172a; position: relative;">' +
+                                    '<img src="' + safeUrl + '" alt="BTS Frame" style="width: 100%; height: 100%; object-fit: cover; display: block;">' +
+                                    '<button type="button" class="bts-photo-remove" onclick="removeBtsPhotoCard(this)" title="Remove photo" aria-label="Remove photo"><i class="fa-solid fa-xmark"></i></button>' +
+                                '</div>' +
+                                '<div style="padding: 8px;">' +
+                                    '<input type="hidden" name="bts_image[]" value="' + safeUrl + '">' +
+                                    '<input type="hidden" name="bts_subtitle[]" value="Behind the scenes">' +
+                                    '<input type="text" name="bts_title[]" class="form-text-input" style="padding: 6px 8px; font-size: 0.78rem; font-weight: 600;" placeholder="Caption..." value="BTS Frame #' + count + '">' +
+                                '</div>';
+                            grid.appendChild(card);
+                        }
+                    } else {
+                        alert((data && data.message) ? data.message : 'Upload failed.');
+                    }
+                } catch (e) {
+                    alert('Upload error: ' + e.message);
+                } finally {
+                    fileInput.value = '';
+                    if (btn) {
+                        btn.style.pointerEvents = '';
+                        btn.innerHTML = origHtml;
+                    }
+                }
+            }
+
+            function removeBtsPhotoCard(btn) {
+                var card = btn.closest('.bts-photo-card');
+                if (card) card.remove();
+                var grid = document.getElementById('btsModularGrid');
+                var empty = document.getElementById('btsEmptyState');
+                if (grid && empty && grid.querySelectorAll('.bts-photo-card').length === 0) {
+                    empty.style.display = 'block';
+                }
+            }
+
+            async function uploadDiscoveryCoverAjax(fileInput) {
+                if (!fileInput || !fileInput.files || !fileInput.files[0]) return;
+                var btn = document.getElementById('discCoverUploadBtn');
+                var origHtml = btn ? btn.innerHTML : '';
+                if (btn) {
+                    btn.style.pointerEvents = 'none';
+                    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
+                }
+                try {
+                    var fd = new FormData();
+                    fd.append('action', 'upload_cloudinary_ajax');
+                    fd.append('folder', 'falhen/discovery');
+                    fd.append('file', fileInput.files[0]);
+                    var res = await fetch('/admin/index.php?ajax=upload_cloudinary', { method: 'POST', body: fd });
+                    var data = await res.json();
+                    if (data && data.success && data.url) {
+                        var input = document.getElementById('discHeroInput');
+                        var preview = document.getElementById('discHeroPreview');
+                        if (input) input.value = data.url;
+                        if (preview) preview.src = data.url;
+                    } else {
+                        alert((data && data.message) ? data.message : 'Upload failed.');
+                    }
+                } catch (e) {
+                    alert('Upload error: ' + e.message);
+                } finally {
+                    fileInput.value = '';
+                    if (btn) {
+                        btn.style.pointerEvents = '';
+                        btn.innerHTML = origHtml;
+                    }
+                }
+            }
+
             function switchHomepageTab(tabKey) {
                 document.querySelectorAll('.studio-tab-btn').forEach(function(btn) {
                     btn.classList.remove('active-studio-tab');
@@ -8120,81 +8500,82 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 }
             ?>
                 <!-- Header Bar -->
-                <div class="section-header-bar" style="align-items: center; margin-bottom: 24px;">
-                    <div>
-                        <h1 class="section-header-title" style="font-size: 1.75rem; font-weight: 700; color: #0f172a; margin-bottom: 4px;">Testimonials</h1>
-                        <p class="section-header-desc" style="font-size: 0.88rem; color: #64748b; margin: 0; display: flex; align-items: center; gap: 8px;">
-                            <strong style="color: #0f172a;"><?php echo count($testimonialsItems); ?> client testimonials</strong>
-                        </p>
+                <div class="section-header-bar" style="align-items: center; margin-bottom: 20px;">
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <a href="/admin/testimonials" class="btn-secondary-clean" style="min-height: 36px; padding: 6px 12px; font-size: 0.8rem;">
+                            <i class="fa-solid fa-arrow-left"></i> Studio
+                        </a>
+                        <h1 class="section-header-title" style="font-size: 1.5rem; font-weight: 800; color: #0f172a; margin: 0;">Testimonials</h1>
+                        <span style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #1e293b; font-size: 0.76rem; font-weight: 700; padding: 3px 10px; border-radius: 999px;"><?php echo count($testimonialsItems); ?></span>
                     </div>
                     <?php if ($subAction !== 'add' && $editingTestimonialId === null): ?>
-                        <a href="index.php?section=testimonials&sub_action=add" class="btn-save-primary" style="text-decoration: none; padding: 10px 22px; background-color: #dc2626;">
-                            <i class="fa-solid fa-plus"></i> Add Testimonial
+                        <a href="index.php?section=testimonials&sub_action=add" class="btn-save-primary" style="text-decoration: none;">
+                            <i class="fa-solid fa-plus"></i> Add Review
                         </a>
                     <?php endif; ?>
                 </div>
 
                 <?php if ($subAction === 'add' || $editingTestimonialId !== null): ?>
-                    <!-- EDIT / ADD FORM VIEW (Matching Screenshot 2) -->
-                    <div class="dashboard-card" style="margin-bottom: 28px; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; padding: 28px;">
-                        <h3 style="font-size: 1.15rem; font-weight: 700; color: #0f172a; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-quote-left" style="color: #dc2626;"></i>
-                            <?php echo ($editingTestimonialId !== null) ? 'Edit Testimonial' : 'Add New Testimonial'; ?>
-                        </h3>
+                    <!-- EDIT / ADD FORM VIEW -->
+                    <div class="dashboard-card" style="margin-bottom: 24px;">
+                        <div class="card-header-row" style="margin-bottom: 18px;">
+                            <div class="card-icon-badge" style="color: #dc2626; background: #fff1f2; border-color: #fecdd3;"><i class="fa-solid fa-quote-left"></i></div>
+                            <div class="card-title-text" style="font-size: 1.05rem;"><?php echo ($editingTestimonialId !== null) ? 'Edit Review' : 'New Review'; ?></div>
+                        </div>
 
-                        <form action="index.php?section=testimonials" method="POST" enctype="multipart/form-data">
+                        <form action="index.php?section=testimonials&view=full" method="POST" enctype="multipart/form-data">
                             <input type="hidden" name="action" value="save_testimonial_item">
                             <?php if ($editingTestimonialId !== null): ?>
                                 <input type="hidden" name="id" value="<?php echo $editingTestimonialId; ?>">
                             <?php endif; ?>
 
-                            <!-- 2-Column Inputs Grid -->
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px;" class="form-field">
+                            <!-- Responsive 2-Column Inputs Grid -->
+                            <div class="studio-split-2 form-field">
                                 <div>
-                                    <label class="form-label-title">Client Name</label>
+                                    <label class="form-label-title">Name <span style="color: #dc2626;">*</span></label>
                                     <input type="text" name="name" class="form-text-input" value="<?php echo htmlspecialchars($editingTestimonial['name'] ?? ''); ?>" placeholder="Marcus Webb" required>
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Role</label>
+                                    <label class="form-label-title">Role <span style="color: #dc2626;">*</span></label>
                                     <input type="text" name="role" class="form-text-input" value="<?php echo htmlspecialchars($editingTestimonial['role'] ?? ''); ?>" placeholder="Head of Marketing" required>
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Company</label>
+                                    <label class="form-label-title">Company <span style="color: #dc2626;">*</span></label>
                                     <input type="text" name="company" class="form-text-input" value="<?php echo htmlspecialchars($editingTestimonial['company'] ?? ''); ?>" placeholder="RedBull EMEA" required>
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Project Name</label>
-                                    <input type="text" name="project" class="form-text-input" value="<?php echo htmlspecialchars($editingTestimonial['project'] ?? ''); ?>" placeholder="Energy Unleashed Campaign">
+                                    <label class="form-label-title">Project</label>
+                                    <input type="text" name="project" class="form-text-input" value="<?php echo htmlspecialchars($editingTestimonial['project'] ?? ''); ?>" placeholder="Brand Campaign">
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Avatar Image &amp; URL</label>
-                                    <div style="display: flex; align-items: center; gap: 12px; background: #f8fafc; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--card-border);">
+                                    <label class="form-label-title">Photo</label>
+                                    <div class="media-upload-box">
                                         <img 
                                             id="testimonial_avatar_preview" 
                                             src="<?php echo htmlspecialchars(getCloudinaryUrl($editingTestimonial['avatar'] ?? 'https://res.cloudinary.com/pnabfi91/image/upload/v1786712075/falhen/team/ctxjp9mymgqdh2ecg2hu.jpg')); ?>" 
                                             alt="Avatar Preview" 
-                                            style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.1); flex-shrink: 0;"
+                                            style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 2px solid #ffffff; box-shadow: 0 2px 6px rgba(15,23,42,0.14); flex-shrink: 0;"
                                             onerror="this.onerror=null;this.src='/assets/img/icons/favicon.png';"
                                         >
-                                        <div style="display: flex; flex-direction: column; gap: 6px; flex: 1;">
-                                            <div style="display: flex; gap: 8px;">
+                                        <div style="display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 180px;">
+                                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                                                 <button 
                                                     type="button" 
                                                     onclick="openCropperModal(document.getElementById('testimonial_avatar_preview').src, 'avatar')"
-                                                    style="background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"
+                                                    class="card-action-btn"
                                                 >
-                                                    <i class="fa-solid fa-crop-simple"></i> Re-crop
+                                                    <i class="fa-solid fa-crop-simple"></i> Crop
                                                 </button>
                                                 <button 
                                                     type="button" 
                                                     onclick="document.getElementById('testimonial_avatar_file_input').click()"
-                                                    style="background: #dc2626; color: #ffffff; border: none; border-radius: 6px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"
+                                                    style="background: #dc2626; color: #ffffff; border: none; border-radius: 7px; padding: 6px 12px; min-height: 34px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;"
                                                 >
-                                                    <i class="fa-solid fa-cloud-arrow-up"></i> Upload Cloudinary
+                                                    <i class="fa-solid fa-cloud-arrow-up"></i> Upload
                                                 </button>
                                             </div>
                                             <input 
@@ -8202,9 +8583,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 name="avatar" 
                                                 id="testimonial_avatar_url_input" 
                                                 class="form-text-input" 
-                                                style="font-size: 0.78rem; padding: 5px 8px;" 
+                                                style="font-size: 0.82rem; padding: 7px 10px;" 
                                                 value="<?php echo htmlspecialchars($editingTestimonial['avatar'] ?? ''); ?>" 
-                                                placeholder="https://res.cloudinary.com/..."
+                                                placeholder="https://..."
                                                 oninput="document.getElementById('testimonial_avatar_preview').src = this.value;"
                                             >
                                         </div>
@@ -8227,40 +8608,40 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Rating (1-5)</label>
+                                    <label class="form-label-title">Rating</label>
                                     <select name="rating" class="form-text-input">
-                                        <option value="5" <?php echo ($editingTestimonial['rating'] ?? 5) == 5 ? 'selected' : ''; ?>>5 stars</option>
-                                        <option value="4" <?php echo ($editingTestimonial['rating'] ?? 5) == 4 ? 'selected' : ''; ?>>4 stars</option>
-                                        <option value="3" <?php echo ($editingTestimonial['rating'] ?? 5) == 3 ? 'selected' : ''; ?>>3 stars</option>
-                                        <option value="2" <?php echo ($editingTestimonial['rating'] ?? 5) == 2 ? 'selected' : ''; ?>>2 stars</option>
-                                        <option value="1" <?php echo ($editingTestimonial['rating'] ?? 5) == 1 ? 'selected' : ''; ?>>1 star</option>
+                                        <option value="5" <?php echo ($editingTestimonial['rating'] ?? 5) == 5 ? 'selected' : ''; ?>>5 Stars</option>
+                                        <option value="4" <?php echo ($editingTestimonial['rating'] ?? 5) == 4 ? 'selected' : ''; ?>>4 Stars</option>
+                                        <option value="3" <?php echo ($editingTestimonial['rating'] ?? 5) == 3 ? 'selected' : ''; ?>>3 Stars</option>
+                                        <option value="2" <?php echo ($editingTestimonial['rating'] ?? 5) == 2 ? 'selected' : ''; ?>>2 Stars</option>
+                                        <option value="1" <?php echo ($editingTestimonial['rating'] ?? 5) == 1 ? 'selected' : ''; ?>>1 Star</option>
                                     </select>
                                 </div>
                             </div>
 
                             <!-- Quote Textarea -->
-                            <div style="margin-top: 18px;">
-                                <label class="form-label-title">Quote / Testimonial</label>
+                            <div style="margin-top: 14px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                                    <label class="form-label-title" style="margin: 0;">Quote <span style="color: #dc2626;">*</span></label>
+                                    <span style="font-size: 0.75rem; color: #64748b; font-weight: 600;" id="quote_char_counter"><?php echo strlen($editingTestimonial['quote'] ?? ''); ?>/500</span>
+                                </div>
                                 <textarea 
                                     name="quote" 
                                     class="form-text-input" 
-                                    rows="4" 
+                                    rows="3" 
                                     style="width: 100%; resize: vertical;" 
-                                    placeholder="Enter client quote..."
+                                    placeholder="Client quote..."
                                     oninput="document.getElementById('quote_char_counter').innerText = this.value.length + '/500';"
                                     required
                                 ><?php echo htmlspecialchars($editingTestimonial['quote'] ?? ''); ?></textarea>
-                                <div style="text-align: right; font-size: 0.76rem; color: #94a3b8; margin-top: 4px;" id="quote_char_counter">
-                                    <?php echo strlen($editingTestimonial['quote'] ?? ''); ?>/500
-                                </div>
                             </div>
 
                             <!-- Form Action Buttons -->
-                            <div style="display: flex; gap: 12px; margin-top: 24px;">
-                                <button type="submit" class="btn-save-primary" style="padding: 10px 24px; background-color: #dc2626;">
-                                    Save Changes
+                            <div class="studio-action-row" style="margin-top: 20px;">
+                                <button type="submit" class="btn-save-primary" style="padding: 10px 24px;">
+                                    <i class="fa-solid fa-floppy-disk"></i> Save
                                 </button>
-                                <a href="index.php?section=testimonials" class="btn-live-site" style="text-decoration: none; padding: 10px 20px;">
+                                <a href="index.php?section=testimonials&view=full" class="btn-secondary-clean">
                                     Cancel
                                 </a>
                             </div>
@@ -8268,57 +8649,54 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </div>
                 <?php endif; ?>
 
-                <!-- TESTIMONIALS LIST VIEW CARDS (Matching Screenshots 1 & 3) -->
-                <div style="display: flex; flex-direction: column; gap: 16px;">
+                <!-- TESTIMONIALS MODULAR CARDS GRID -->
+                <div class="studio-split-2" style="gap: 16px;">
                     <?php foreach ($testimonialsItems as $tItem): ?>
-                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-                            <!-- Top Info Row: Avatar, Name, Role & Company -->
-                            <div style="display: flex; align-items: center; gap: 12px;">
-                                <img 
-                                    src="<?php echo htmlspecialchars(getCloudinaryUrl($tItem['avatar'] ?? 'https://res.cloudinary.com/pnabfi91/image/upload/v1786712075/falhen/team/ctxjp9mymgqdh2ecg2hu.jpg')); ?>" 
-                                    alt="<?php echo htmlspecialchars($tItem['name']); ?>" 
-                                    style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid #cbd5e1;"
-                                    onerror="this.onerror=null;this.src='/assets/img/icons/favicon.png';"
-                                >
-                                <div>
-                                    <div style="font-size: 1rem; font-weight: 700; color: #0f172a; line-height: 1.3;">
-                                        <?php echo htmlspecialchars($tItem['name']); ?>
-                                        <span style="font-size: 0.85rem; font-weight: 500; color: #64748b; margin-left: 6px;">
-                                            <?php echo htmlspecialchars(($tItem['role'] ?? '') . (!empty($tItem['company']) ? ', ' . $tItem['company'] : '')); ?>
+                        <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+                            <div style="display: flex; flex-direction: column; gap: 10px;">
+                                <div style="display: flex; align-items: center; gap: 12px;">
+                                    <img 
+                                        src="<?php echo htmlspecialchars(getCloudinaryUrl($tItem['avatar'] ?? 'https://res.cloudinary.com/pnabfi91/image/upload/v1786712075/falhen/team/ctxjp9mymgqdh2ecg2hu.jpg', 'f_auto,q_auto:good,w_120,h_120,c_fill,g_face')); ?>" 
+                                        alt="<?php echo htmlspecialchars($tItem['name']); ?>" 
+                                        style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 1.5px solid #cbd5e1; flex-shrink: 0;"
+                                        onerror="this.onerror=null;this.src='/assets/img/icons/favicon.png';"
+                                    >
+                                    <div style="min-width: 0;">
+                                        <div style="font-size: 0.96rem; font-weight: 700; color: #0f172a; line-height: 1.25;">
+                                            <?php echo htmlspecialchars($tItem['name']); ?>
+                                        </div>
+                                        <div style="font-size: 0.78rem; font-weight: 500; color: #475569; margin-top: 2px;">
+                                            <?php echo htmlspecialchars(($tItem['role'] ?? '') . (!empty($tItem['company']) ? ' · ' . $tItem['company'] : '')); ?>
+                                        </div>
+                                        <div style="color: #d97706; font-size: 0.74rem; margin-top: 3px; letter-spacing: 1px;">
+                                            <?php 
+                                            $stars = max(1, min(5, (int)($tItem['rating'] ?? 5)));
+                                            echo str_repeat('★', $stars);
+                                            ?>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <p style="font-size: 0.88rem; color: #1e293b; margin: 0; line-height: 1.55;">
+                                    &ldquo;<?php echo htmlspecialchars($tItem['quote']); ?>&rdquo;
+                                </p>
+
+                                <?php if (!empty($tItem['project'])): ?>
+                                    <div>
+                                        <span style="display: inline-block; font-size: 0.74rem; color: #334155; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 3px 9px; font-weight: 600;">
+                                            <?php echo htmlspecialchars($tItem['project']); ?>
                                         </span>
                                     </div>
-                                    <!-- Star Rating (Yellow Stars) -->
-                                    <div style="color: #f59e0b; font-size: 0.78rem; margin-top: 3px;">
-                                        <?php 
-                                        $stars = (int)($tItem['rating'] ?? 5);
-                                        for ($i = 0; $i < $stars; $i++) {
-                                            echo '<i class="fa-solid fa-star"></i> ';
-                                        }
-                                        ?>
-                                    </div>
-                                </div>
+                                <?php endif; ?>
                             </div>
 
-                            <!-- Quote Body -->
-                            <p style="font-size: 0.9rem; color: #475569; font-style: italic; margin: 0; line-height: 1.5;">
-                                "<?php echo htmlspecialchars($tItem['quote']); ?>"
-                            </p>
-
-                            <!-- Project Tag -->
-                            <?php if (!empty($tItem['project'])): ?>
-                                <div style="font-size: 0.78rem; color: #94a3b8; font-weight: 500;">
-                                    Project: <?php echo htmlspecialchars($tItem['project']); ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <!-- Bottom Edit / Delete Action Buttons Bar -->
-                            <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #f1f5f9; padding-top: 12px; margin-top: 4px;">
-                                <a href="index.php?section=testimonials&edit_id=<?php echo $tItem['id']; ?>" style="color: #64748b; font-size: 0.82rem; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;" onmouseover="this.style.color='#0f172a'" onmouseout="this.style.color='#64748b'">
-                                    <i class="fa-solid fa-pencil" style="font-size: 0.75rem;"></i> Edit
+                            <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #e2e8f0; padding-top: 12px; gap: 10px;">
+                                <a href="index.php?section=testimonials&edit_id=<?php echo $tItem['id']; ?>" class="card-action-btn">
+                                    <i class="fa-solid fa-pencil" style="font-size: 0.74rem;"></i> Edit
                                 </a>
 
-                                <button type="button" onclick="openDeleteTestimonialModal(<?php echo (int)$tItem['id']; ?>, '<?php echo htmlspecialchars(addslashes($tItem['name']), ENT_QUOTES); ?>')" style="background: none; border: none; color: #94a3b8; font-size: 0.82rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 0;" onmouseover="this.style.color='#dc2626'" onmouseout="this.style.color='#94a3b8'">
-                                    <i class="fa-solid fa-trash-can" style="font-size: 0.75rem;"></i> Delete
+                                <button type="button" onclick="openDeleteTestimonialModal(<?php echo (int)$tItem['id']; ?>, '<?php echo htmlspecialchars(addslashes($tItem['name']), ENT_QUOTES); ?>')" class="card-action-btn danger">
+                                    <i class="fa-solid fa-trash-can" style="font-size: 0.74rem;"></i> Delete
                                 </button>
                             </div>
                         </div>
@@ -9128,33 +9506,78 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <!-- Header Bar -->
                 <div class="section-header-bar" style="align-items: center; margin-bottom: 24px;">
                     <div>
-                        <h1 class="section-header-title" style="font-size: 1.75rem; font-weight: 700; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-layer-group" style="color: #dc2626;"></i> Portfolio Showcase
+                        <h1 class="section-header-title" style="font-size: 1.55rem; font-weight: 800; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
+                            <i class="fa-solid fa-layer-group" style="color: #dc2626;"></i> Portfolio
                         </h1>
-                        <p class="section-header-desc" style="font-size: 0.88rem; color: #64748b; margin: 0; display: flex; align-items: center; gap: 12px;">
-                            <span><strong style="color: #0f172a;"><?php echo count($portfolioItems); ?> total items</strong></span>
-                            <span>&bull;</span>
-                            <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'photo'; })); ?> Photo Albums</span>
-                            <span>&bull;</span>
-                            <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'video'; })); ?> Video Reels</span>
-                            <span>&bull;</span>
+                        <p class="section-header-desc" style="font-size: 0.82rem; color: #475569; margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
+                            <strong style="color: #0f172a;"><?php echo count($portfolioItems); ?> items</strong>
+                            <span>&middot;</span>
+                            <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'photo'; })); ?> Albums</span>
+                            <span>&middot;</span>
+                            <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'video'; })); ?> Reels</span>
+                            <span>&middot;</span>
                             <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'project'; })); ?> Projects</span>
                         </p>
                     </div>
                     <?php if ($subAction !== 'add' && $editingPortfolioId === null): ?>
-                        <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&sub_action=add" class="btn-save-primary" style="text-decoration: none; padding: 10px 22px; background-color: #dc2626; display: inline-flex; align-items: center; gap: 8px;">
-                            <i class="fa-solid fa-plus"></i> Add New Portfolio Item
+                        <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&sub_action=add" class="btn-save-primary" style="text-decoration: none;">
+                            <i class="fa-solid fa-plus"></i> Add Item
                         </a>
                     <?php endif; ?>
                 </div>
 
                 <?php if ($subAction === 'add' || $editingPortfolioId !== null): ?>
+                    <?php
+                    $isSuperAdminViewer = (
+                        strtolower(trim($_SESSION['admin_role'] ?? '')) === 'super admin' ||
+                        strtolower(trim($_SESSION['admin_email'] ?? '')) === 'admin@falhen.com'
+                    );
+                    ?>
                     <!-- EDIT / ADD FORM VIEW -->
-                    <div class="dashboard-card" style="margin-bottom: 28px; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; padding: 28px;">
-                        <h3 style="font-size: 1.15rem; font-weight: 700; color: #0f172a; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-pen-to-square" style="color: #dc2626;"></i>
-                            <?php echo ($editingPortfolioId !== null) ? 'Edit Portfolio Item: ' . htmlspecialchars($editingPortfolio['title'] ?? '') : 'Add New Portfolio Showcase Item'; ?>
-                        </h3>
+                    <div class="dashboard-card" style="margin-bottom: 24px;">
+                        <div class="card-header-row" style="margin-bottom: 18px; justify-content: space-between; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <div class="card-icon-badge" style="color: #dc2626; background: #fff1f2; border-color: #fecdd3;"><i class="fa-solid fa-pen-to-square"></i></div>
+                                <div class="card-title-text" style="font-size: 1.05rem;">
+                                    <?php echo ($editingPortfolioId !== null) ? 'Edit: ' . htmlspecialchars($editingPortfolio['title'] ?? '') : 'New Portfolio Item'; ?>
+                                </div>
+                            </div>
+                            <?php if ($isSuperAdminViewer): ?>
+                            <button type="button" onclick="runSuperAdminFlowTest()" id="btnRunSuperAdminFlowTest" class="card-action-btn" title="Super Admin: Run client.falhen.com backend flow diagnostics">
+                                <i class="fa-solid fa-vial-circle-check" style="color: #dc2626;"></i> Flow Test
+                            </button>
+                            <?php endif; ?>
+                        </div>
+
+                        <?php if ($isSuperAdminViewer): ?>
+                        <pre id="superAdminFlowTestOutput" style="display: none; margin: 0 0 16px 0; padding: 12px 14px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; color: #34d399; font-size: 0.76rem; max-height: 220px; overflow: auto;"></pre>
+                        <script>
+                        async function runSuperAdminFlowTest() {
+                            var btn = document.getElementById('btnRunSuperAdminFlowTest');
+                            var out = document.getElementById('superAdminFlowTestOutput');
+                            if (btn) {
+                                btn.disabled = true;
+                                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Testing...';
+                            }
+                            if (out) {
+                                out.style.display = 'block';
+                                out.textContent = 'Running diagnostics...';
+                            }
+                            try {
+                                var r = await fetch('/api/admin-flow-test.php');
+                                var data = await r.json();
+                                if (out) out.textContent = JSON.stringify(data, null, 2);
+                            } catch (e) {
+                                if (out) out.textContent = 'Error: ' + e.message;
+                            } finally {
+                                if (btn) {
+                                    btn.disabled = false;
+                                    btn.innerHTML = '<i class="fa-solid fa-vial-circle-check" style="color: #dc2626;"></i> Flow Test';
+                                }
+                            }
+                        }
+                        </script>
+                        <?php endif; ?>
 
                         <form action="index.php?section=portfolio" method="POST" enctype="multipart/form-data">
                             <input type="hidden" name="action" value="save_portfolio_item">
@@ -9166,24 +9589,24 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <?php 
                                 $currentMediaType = $editingPortfolio['media_type'] ?? ($typeFilter !== 'all' ? $typeFilter : 'photo');
                             ?>
-                            <!-- 2-Column Inputs Grid -->
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px;" class="form-field">
+                            <!-- Responsive 2-Column Inputs Grid -->
+                            <div class="studio-split-2 form-field">
                                 <div>
-                                    <label class="form-label-title">Project / Showcase Title <span style="color: #ef4444;">*</span></label>
-                                    <input type="text" name="title" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['title'] ?? ''); ?>" placeholder="e.g. Halima's 40th Birthday Shoot" required>
+                                    <label class="form-label-title">Title <span style="color: #dc2626;">*</span></label>
+                                    <input type="text" name="title" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['title'] ?? ''); ?>" placeholder="Halima's 40th Birthday Shoot" required>
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Media Type &amp; Source <span style="color: #ef4444;">*</span></label>
+                                    <label class="form-label-title">Type <span style="color: #dc2626;">*</span></label>
                                     <select name="media_type" id="portfolio_media_type_select" class="form-text-input" onchange="togglePortfolioMediaFields(this.value)">
-                                        <option value="photo" <?php echo $currentMediaType === 'photo' ? 'selected' : ''; ?>>Photo Album (Google Drive Photos)</option>
-                                        <option value="video" <?php echo $currentMediaType === 'video' ? 'selected' : ''; ?>>Video Reel (YouTube Video)</option>
-                                        <option value="project" <?php echo $currentMediaType === 'project' ? 'selected' : ''; ?>>Project / Production (Case Study / Drive Link)</option>
+                                        <option value="photo" <?php echo $currentMediaType === 'photo' ? 'selected' : ''; ?>>Photo Album (Google Drive)</option>
+                                        <option value="video" <?php echo $currentMediaType === 'video' ? 'selected' : ''; ?>>Video Reel (YouTube)</option>
+                                        <option value="project" <?php echo $currentMediaType === 'project' ? 'selected' : ''; ?>>Project / Case Study</option>
                                     </select>
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Category <span style="color: #ef4444;">*</span></label>
+                                    <label class="form-label-title">Category <span style="color: #dc2626;">*</span></label>
                                     <select name="category" class="form-text-input" required>
                                         <?php 
                                         $currentCat = $editingPortfolio['category'] ?? 'Corporate';
@@ -9201,30 +9624,30 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Year / Project Date</label>
-                                    <input type="text" name="year" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['year'] ?? ($editingPortfolio['project_date'] ?? '2024')); ?>" placeholder="e.g. 2024">
+                                    <label class="form-label-title">Year</label>
+                                    <input type="text" name="year" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['year'] ?? ($editingPortfolio['project_date'] ?? '2024')); ?>" placeholder="2024">
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Client Name</label>
-                                    <input type="text" name="client" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['client'] ?? ''); ?>" placeholder="e.g. TechCorp International">
+                                    <label class="form-label-title">Client</label>
+                                    <input type="text" name="client" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['client'] ?? ''); ?>" placeholder="TechCorp International">
                                 </div>
 
                                 <div>
-                                    <label class="form-label-title">Location / Shoot City</label>
-                                    <input type="text" name="location" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['location'] ?? ''); ?>" placeholder="e.g. Lagos, Chicago, London">
+                                    <label class="form-label-title">Location</label>
+                                    <input type="text" name="location" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['location'] ?? ''); ?>" placeholder="Chicago, Lagos, London">
                                 </div>
 
                                 <div id="portfolio_duration_wrapper" style="display: <?php echo $currentMediaType === 'video' ? 'block' : 'none'; ?>;">
-                                    <label class="form-label-title">Video Duration (mm:ss)</label>
+                                    <label class="form-label-title">Duration</label>
                                     <input type="text" name="duration" class="form-text-input" value="<?php echo htmlspecialchars($editingPortfolio['duration'] ?? ''); ?>" placeholder="02:30">
                                 </div>
                             </div>
 
-                            <!-- Google Drive Folder / Share Link Input (For Photo Albums & Projects) -->
-                            <div id="portfolio_gdrive_url_wrapper" style="margin-top: 18px; display: <?php echo ($currentMediaType === 'photo' || $currentMediaType === 'project') ? 'block' : 'none'; ?>;">
+                            <!-- Google Drive Link (Photo Albums & Projects) -->
+                            <div id="portfolio_gdrive_url_wrapper" style="margin-top: 14px; display: <?php echo ($currentMediaType === 'photo' || $currentMediaType === 'project') ? 'block' : 'none'; ?>;">
                                 <label class="form-label-title" style="display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-brands fa-google-drive" style="color: #4285F4; font-size: 1.1rem;"></i> Google Drive Folder or Album Share Link
+                                    <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i> Google Drive Link
                                 </label>
                                 <input 
                                     type="text" 
@@ -9232,64 +9655,15 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     id="portfolio_gdrive_url_input" 
                                     class="form-text-input" 
                                     value="<?php echo htmlspecialchars($editingPortfolio['gdrive_url'] ?? ''); ?>" 
-                                    placeholder="https://drive.google.com/drive/folders/... or https://drive.google.com/file/d/..."
+                                    placeholder="https://drive.google.com/drive/folders/..."
                                     oninput="handleGDriveUrlChange(this.value)"
                                 >
-                                <span style="font-size: 0.76rem; color: #64748b; margin-top: 4px; display: block;">
-                                    Photo album or project gallery images can come from this Google Drive link and sync to <strong>client.falhen.com</strong> via Cloudinary lightweight delivery.
-                                </span>
                             </div>
 
-                            <?php
-                            $isSuperAdminViewer = (
-                                strtolower(trim($_SESSION['admin_role'] ?? '')) === 'super admin' ||
-                                strtolower(trim($_SESSION['admin_email'] ?? '')) === 'admin@falhen.com'
-                            );
-                            if ($isSuperAdminViewer):
-                            ?>
-                            <!-- R5: Super Admin Only — Backend Flow Verification Suite -->
-                            <div id="superAdminFlowTestCard" style="margin-top: 18px; padding: 16px 18px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; color: #f8fafc;">
-                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-                                    <div>
-                                        <div style="font-size: 0.85rem; font-weight: 700; color: #f87171; display: flex; align-items: center; gap: 8px;">
-                                            <i class="fa-solid fa-user-astronaut"></i> Super Admin Only · client.falhen.com Backend Flow Tester
-                                        </div>
-                                        <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 3px;">
-                                            Validates Subdomain Routing, Responsive Masonry/Full View, 6-Digit OTP Gate &amp; Cloudinary ZIP Sync.
-                                        </div>
-                                    </div>
-                                    <button type="button" onclick="runSuperAdminFlowTest()" id="btnRunSuperAdminFlowTest" style="background: #dc2626; color: #fff; border: none; padding: 8px 14px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">
-                                        <i class="fa-solid fa-vial-circle-check"></i> Run Backend Flow Test
-                                    </button>
-                                </div>
-                                <pre id="superAdminFlowTestOutput" style="display: none; margin-top: 12px; padding: 10px 12px; background: #020617; border: 1px solid #1e293b; border-radius: 8px; color: #34d399; font-size: 0.74rem; max-height: 220px; overflow: auto;"></pre>
-                            </div>
-                            <script>
-                            async function runSuperAdminFlowTest() {
-                                const btn = document.getElementById('btnRunSuperAdminFlowTest');
-                                const out = document.getElementById('superAdminFlowTestOutput');
-                                btn.disabled = true;
-                                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Testing R1–R5...';
-                                out.style.display = 'block';
-                                out.textContent = 'Running Super Admin backend diagnostics...';
-                                try {
-                                    const r = await fetch('/api/admin-flow-test.php');
-                                    const data = await r.json();
-                                    out.textContent = JSON.stringify(data, null, 2);
-                                } catch (e) {
-                                    out.textContent = 'Error running flow test: ' + e.message;
-                                } finally {
-                                    btn.disabled = false;
-                                    btn.innerHTML = '<i class="fa-solid fa-vial-circle-check"></i> Run Backend Flow Test';
-                                }
-                            }
-                            </script>
-                            <?php endif; ?>
-
-                            <!-- YouTube URL Input (For Video Reels) -->
-                            <div id="portfolio_video_url_wrapper" style="margin-top: 18px; display: <?php echo $currentMediaType === 'video' ? 'block' : 'none'; ?>;">
+                            <!-- YouTube URL Input (Video Reels) -->
+                            <div id="portfolio_video_url_wrapper" style="margin-top: 14px; display: <?php echo $currentMediaType === 'video' ? 'block' : 'none'; ?>;">
                                 <label class="form-label-title" style="display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-brands fa-youtube" style="color: #FF0000; font-size: 1.1rem;"></i> YouTube Video URL or Video ID
+                                    <i class="fa-brands fa-youtube" style="color: #dc2626;"></i> YouTube URL or ID
                                 </label>
                                 <input 
                                     type="text" 
@@ -9297,41 +9671,38 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     id="portfolio_video_url_input" 
                                     class="form-text-input" 
                                     value="<?php echo htmlspecialchars($editingPortfolio['video_url'] ?? ''); ?>" 
-                                    placeholder="https://www.youtube.com/watch?v=ySus5ZS0b94 or ySus5ZS0b94"
+                                    placeholder="https://www.youtube.com/watch?v=..."
                                     oninput="updateYouTubePreview(this.value)"
                                 >
-                                <span style="font-size: 0.76rem; color: #64748b; margin-top: 4px; display: block;">
-                                    Video reels come from YouTube. The cover thumbnail is automatically picked from YouTube when you enter a URL.
-                                </span>
                             </div>
 
-                            <!-- Thumbnail / Cover Image Selector & Cloudinary Upload -->
-                            <div style="margin-top: 18px;">
-                                <label class="form-label-title">Thumbnail / Cover Image <span style="font-size: 0.76rem; color: #64748b; font-weight: 500;">(Auto-picked from YouTube for videos or customizable)</span></label>
-                                <div style="display: flex; align-items: center; gap: 16px; background: #f8fafc; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--card-border);">
+                            <!-- Cover Image Selector & Cloudinary Upload -->
+                            <div style="margin-top: 16px;">
+                                <label class="form-label-title">Cover Image</label>
+                                <div class="media-upload-box">
                                     <img 
                                         id="portfolio_image_preview" 
                                         src="<?php echo htmlspecialchars(getCloudinaryUrl(!empty($editingPortfolio['image']) ? $editingPortfolio['image'] : (!empty($editingPortfolio['video_url']) ? getYouTubeThumbnailUrl($editingPortfolio['video_url']) : 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg'))); ?>" 
-                                        alt="Thumbnail Preview" 
-                                        style="width: 90px; height: 60px; border-radius: 8px; object-fit: cover; border: 1px solid #cbd5e1; box-shadow: 0 2px 6px rgba(0,0,0,0.1); flex-shrink: 0;"
+                                        alt="Cover Preview" 
+                                        style="width: 108px; height: 68px; border-radius: 8px; object-fit: cover; border: 1px solid #cbd5e1; flex-shrink: 0;"
                                         onerror="this.src='https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg';"
                                     >
-                                    <div style="display: flex; flex-direction: column; gap: 8px; flex: 1;">
-                                        <div style="display: flex; gap: 8px;">
+                                    <div style="display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 200px;">
+                                        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                                             <button 
                                                 type="button" 
                                                 onclick="openCropperModal(document.getElementById('portfolio_image_preview').src, 'portfolio')"
-                                                style="background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 12px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;"
+                                                class="card-action-btn"
                                             >
-                                                <i class="fa-solid fa-crop-simple"></i> Re-crop Image
+                                                <i class="fa-solid fa-crop-simple"></i> Crop
                                             </button>
                                             <button 
                                                 type="button" 
                                                 id="portfolio_upload_btn"
                                                 onclick="document.getElementById('portfolio_image_file_input').click()"
-                                                style="background: #dc2626; color: #ffffff; border: none; border-radius: 6px; padding: 6px 12px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;"
+                                                style="background: #dc2626; color: #ffffff; border: none; border-radius: 7px; padding: 6px 12px; min-height: 34px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;"
                                             >
-                                                <i class="fa-solid fa-cloud-arrow-up"></i> Upload Custom Cover
+                                                <i class="fa-solid fa-cloud-arrow-up"></i> Upload
                                             </button>
                                             <span id="portfolio_upload_status_badge" style="display: none; font-size: 0.75rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; align-items: center; gap: 4px;"></span>
                                         </div>
@@ -9340,9 +9711,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             name="existing_image" 
                                             id="portfolio_image_url_input" 
                                             class="form-text-input" 
-                                            style="font-size: 0.8rem; padding: 6px 10px;" 
+                                            style="font-size: 0.82rem; padding: 7px 10px;" 
                                             value="<?php echo htmlspecialchars($editingPortfolio['image'] ?? ''); ?>" 
-                                            placeholder="Auto-generated thumbnail URL or custom image..."
+                                            placeholder="Image URL (auto for YouTube)"
                                             oninput="document.getElementById('portfolio_image_preview').src = this.value;"
                                         >
                                     </div>
@@ -9365,55 +9736,54 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             </div>
 
                             <!-- Description Textarea -->
-                            <div id="portfolio_desc_wrapper" style="margin-top: 18px; display: block;">
-                                <label class="form-label-title">Project Description / Story</label>
+                            <div id="portfolio_desc_wrapper" style="margin-top: 16px; display: block;">
+                                <label class="form-label-title">Description</label>
                                 <textarea 
                                     name="desc" 
                                     class="form-text-input" 
                                     rows="3" 
                                     style="width: 100%; resize: vertical;" 
-                                    placeholder="Enter project summary or backstory..."
+                                    placeholder="Short project summary..."
                                 ><?php echo htmlspecialchars($editingPortfolio['desc'] ?? ''); ?></textarea>
                             </div>
 
-                            <!-- Services & Keywords Component (Matching readdy.ai reference UI) -->
+                            <!-- Keywords Component -->
                             <?php 
                             $rawServicesVal = $editingPortfolio['services'] ?? ($editingPortfolio['keywords'] ?? '');
                             if (empty($rawServicesVal) && $subAction === 'add') {
                                 $rawServicesVal = 'Video Production, Photography, AV Production, Content Strategy, live production, creative services, event design, event management';
                             }
                             ?>
-                            <div id="portfolio_services_wrapper" style="margin-top: 20px;">
-                                <label class="form-label-title" style="font-size: 0.88rem; font-weight: 700; color: #1e293b; margin-bottom: 8px; display: block;">Services &amp; Keywords</label>
+                            <div id="portfolio_services_wrapper" style="margin-top: 16px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                    <label class="form-label-title" style="margin: 0;">Keywords</label>
+                                    <span style="font-size: 0.76rem; color: #475569; font-weight: 700;"><span id="services_count_display" style="color: #0f172a;">0</span>/25</span>
+                                </div>
                                 
-                                <div class="services-keywords-box" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; transition: border-color 0.2s, box-shadow 0.2s;">
-                                    <!-- Pills / Tags Render Flow -->
-                                    <div id="services_pills_list" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 32px; margin-bottom: 12px;"></div>
+                                <div class="services-keywords-box" style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 12px 14px;">
+                                    <div id="services_pills_list" style="display: flex; flex-wrap: wrap; gap: 7px; align-items: center; min-height: 28px; margin-bottom: 10px;"></div>
                                     
-                                    <!-- Add Another Input Field -->
-                                    <div style="display: flex; align-items: center; gap: 8px; border-top: 1px solid #f1f5f9; padding-top: 10px;">
+                                    <div style="display: flex; align-items: center; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
                                         <input 
                                             type="text" 
                                             id="services_tag_input" 
                                             class="form-text-input" 
-                                            placeholder="Add another..." 
-                                            style="flex: 1; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 14px; font-size: 0.86rem; background: #fafafa;"
+                                            placeholder="Add keyword..." 
+                                            style="flex: 1; padding: 8px 12px; font-size: 0.86rem; background: #f8fafc;"
                                             autocomplete="off"
                                         >
                                         <button 
                                             type="button" 
                                             id="btn_add_service_tag" 
                                             onclick="addCurrentServiceInputTag()" 
-                                            style="background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; border-radius: 8px; padding: 9px 16px; font-size: 0.84rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;"
+                                            style="background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; border-radius: 8px; padding: 8px 14px; min-height: 38px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;"
                                         >
-                                            <i class="fa-solid fa-plus" style="font-size: 0.78rem;"></i> Add
+                                            <i class="fa-solid fa-plus" style="font-size: 0.75rem;"></i> Add
                                         </button>
                                     </div>
                                 </div>
 
-                                <!-- Suggestions Bar -->
-                                <div style="margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
-                                    <span style="font-size: 0.72rem; font-weight: 700; color: #94a3b8; letter-spacing: 0.5px; text-transform: uppercase;">SUGGESTIONS:</span>
+                                <div style="margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
                                     <button type="button" class="btn-service-sugg" onclick="addServiceTag('Audio')">+ Audio</button>
                                     <button type="button" class="btn-service-sugg" onclick="addServiceTag('Conference')">+ Conference</button>
                                     <button type="button" class="btn-service-sugg" onclick="addServiceTag('Projection')">+ Projection</button>
@@ -9423,13 +9793,6 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <button type="button" class="btn-service-sugg" onclick="addServiceTag('Color Grading')">+ Color Grading</button>
                                 </div>
 
-                                <!-- Keywords Count & SEO Structured Data Note -->
-                                <div style="margin-top: 8px; font-size: 0.78rem; color: #64748b; font-weight: 600; display: flex; align-items: center; gap: 6px;">
-                                    <span id="services_count_display" style="color: #0f172a; font-weight: 700;">0</span>/25 keywords 
-                                    <span style="color: #94a3b8; font-weight: 400;">these feed your portfolio SEO structured data</span>
-                                </div>
-
-                                <!-- Hidden input for form submission -->
                                 <input 
                                     type="hidden" 
                                     name="services" 
@@ -9613,19 +9976,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             </script>
 
                             <!-- Featured Checkbox -->
-                            <div style="margin-top: 18px; display: flex; align-items: center; gap: 10px;">
+                            <div style="margin-top: 16px; display: flex; align-items: center; gap: 10px;">
                                 <input type="checkbox" name="featured" id="portfolio_featured_checkbox" value="1" <?php echo !empty($editingPortfolio['featured']) ? 'checked' : ''; ?> style="width: 18px; height: 18px; accent-color: #dc2626; cursor: pointer;">
-                                <label for="portfolio_featured_checkbox" style="font-size: 0.9rem; font-weight: 700; color: #0f172a; cursor: pointer;">
+                                <label for="portfolio_featured_checkbox" style="font-size: 0.88rem; font-weight: 700; color: #0f172a; cursor: pointer;">
                                     Mark as Featured
                                 </label>
                             </div>
 
                             <!-- Form Action Buttons -->
-                            <div style="display: flex; gap: 12px; margin-top: 24px;">
-                                <button type="submit" class="btn-save-primary" style="padding: 10px 28px; background-color: #dc2626; border-radius: 8px; font-weight: 700; font-size: 0.92rem; border: none; cursor: pointer;">
-                                    Save
+                            <div class="studio-action-row" style="margin-top: 20px;">
+                                <button type="submit" class="btn-save-primary" style="padding: 10px 26px;">
+                                    <i class="fa-solid fa-floppy-disk"></i> Save
                                 </button>
-                                <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>" class="btn-live-site" style="text-decoration: none; padding: 10px 22px; background: #f1f5f9; color: #475569; border-radius: 8px; font-weight: 600; font-size: 0.92rem; border: 1px solid #e2e8f0; display: inline-flex; align-items: center;">
+                                <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>" class="btn-secondary-clean">
                                     Cancel
                                 </a>
                             </div>
