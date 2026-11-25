@@ -76,10 +76,12 @@ function getDBConnection($forceNew = false) {
     }
 
     $options = [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES   => false,
-        PDO::ATTR_TIMEOUT            => 4,
+        PDO::ATTR_ERRMODE                  => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE       => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES         => false,
+        PDO::ATTR_TIMEOUT                  => 4,
+        PDO::MYSQL_ATTR_MULTI_STATEMENTS   => false,
+        PDO::MYSQL_ATTR_INIT_COMMAND       => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
     ];
 
     // Priority connection candidates (socket first on cPanel, then TCP)
@@ -115,83 +117,11 @@ function getDBConnection($forceNew = false) {
             if ($conn) {
                 $pdo = $conn;
                 $GLOBALS['falhen_db_active_dsn'] = $dsn;
-                initDatabaseSchema($pdo);
+                initDatabaseSchema($pdo, false);
                 return $pdo;
             }
         } catch (PDOException $e) {
             $lastException = $e;
-        }
-    }
-
-    // Secondary fallback: if authentication failed (1045), probe known cPanel passwords
-    if ($lastException && strpos($lastException->getMessage(), '1045') !== false) {
-        $altPasses = array_values(array_unique([
-            DB_PASS,
-            'FalhenMedia2026!#',
-            'Oluwatosin25#',
-            'FalhenMedia2026!',
-            'FalhenMedia2026',
-            'FalhenMedia2025!#',
-            'FalhenMedia2025!',
-            'Falhen2026!#',
-            'Falhen2026!',
-            'Falhen2026',
-            'Oluwatosin25!',
-            'Oluwatosin2026#',
-            'Password123#',
-            ''
-        ]));
-
-        $altUsers = array_values(array_unique([
-            DB_USER,
-            'henadinnovate_falhen',
-            'henadinnovate_falhenmedia',
-            'henadinn_falhen_user',
-            'henadinn_falhen',
-            'henadinn_user',
-            'henadinn'
-        ]));
-        $altDbs = array_values(array_unique([
-            DB_NAME,
-            'henadinnovate_falhen',
-            'henadinnovate_falhenmedia'
-        ]));
-
-        foreach ($altPasses as $candPass) {
-            foreach ($altUsers as $candUser) {
-                foreach ($altDbs as $candDb) {
-                    $candDsns = [
-                        "mysql:host=localhost;dbname={$candDb};charset=utf8mb4",
-                        "mysql:host=127.0.0.1;port=" . DB_PORT . ";dbname={$candDb};charset=utf8mb4",
-                    ];
-                    foreach ($cpanelSockets as $sock) {
-                        if (@file_exists($sock)) {
-                            array_unshift($candDsns, "mysql:unix_socket={$sock};dbname={$candDb};charset=utf8mb4");
-                        }
-                    }
-                    foreach (array_unique($candDsns) as $dsn) {
-                        try {
-                            $conn = new PDO($dsn, $candUser, $candPass, [
-                                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                                PDO::ATTR_EMULATE_PREPARES   => false,
-                                PDO::ATTR_TIMEOUT            => 2,
-                            ]);
-                            if ($conn) {
-                                $pdo = $conn;
-                                $GLOBALS['falhen_db_active_dsn'] = $dsn;
-                                if (function_exists('saveDBCredentials')) {
-                                    saveDBCredentials(DB_HOST, DB_PORT, $candDb, $candUser, $candPass);
-                                }
-                                initDatabaseSchema($pdo);
-                                return $pdo;
-                            }
-                        } catch (PDOException $e) {
-                            $lastException = $e;
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -201,16 +131,25 @@ function getDBConnection($forceNew = false) {
     return false;
 }
 
-function initDatabaseSchema($pdo = null) {
+function initDatabaseSchema($pdo = null, $force = false) {
     if (!$pdo) {
         $pdo = getDBConnection();
     }
     if (!$pdo) return;
     static $initialized = false;
-    if ($initialized) return;
+    if ($initialized && !$force) return;
+
+    // Skip expensive DDL/SHOW COLUMNS on hot web requests once current schema version is applied
+    $schemaVersion = 'v20261125_opt1';
+    $markerDir = dirname(__DIR__) . '/storage';
+    $markerFile = $markerDir . '/.schema_' . $schemaVersion;
+    if (!$force && file_exists($markerFile)) {
+        $initialized = true;
+        return;
+    }
 
     try {
-        // 1. Ensure admin_users table exists with complete schema
+        // 1. Ensure admin_users table exists with complete indexed schema
         $pdo->exec("CREATE TABLE IF NOT EXISTS `admin_users` (
             `id` INT AUTO_INCREMENT PRIMARY KEY,
             `username` VARCHAR(100) NOT NULL UNIQUE,
@@ -230,10 +169,13 @@ function initDatabaseSchema($pdo = null) {
             `last_login_ip` VARCHAR(45) DEFAULT NULL,
             `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX `idx_admin_users_email_status` (`email`, `status`),
-            INDEX `idx_admin_users_username_status` (`username`, `status`)
+            INDEX `idx_admin_users_username_status` (`username`, `status`),
+            INDEX `idx_admin_users_alt_email` (`alt_email`),
+            INDEX `idx_admin_users_remember_token` (`remember_token`),
+            INDEX `idx_admin_users_status` (`status`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        // 2. Perform non-destructive migrations for existing installations
+        // 2. Non-destructive column migrations for existing installations
         $columns = [];
         try {
             $colStmt = $pdo->query("SHOW COLUMNS FROM `admin_users`");
@@ -247,9 +189,7 @@ function initDatabaseSchema($pdo = null) {
             @$pdo->exec("ALTER TABLE `admin_users` ADD COLUMN `full_name` VARCHAR(150) NOT NULL DEFAULT 'Staff Member' AFTER `password_hash`");
         }
         if (!in_array('avatar', $columns)) {
-            try {
-                $pdo->exec("ALTER TABLE `admin_users` ADD COLUMN `avatar` VARCHAR(500) DEFAULT NULL AFTER `role`");
-            } catch (Exception $e) {}
+            @$pdo->exec("ALTER TABLE `admin_users` ADD COLUMN `avatar` VARCHAR(500) DEFAULT NULL AFTER `role`");
         }
         if (!in_array('is_owner', $columns)) {
             @$pdo->exec("ALTER TABLE `admin_users` ADD COLUMN `is_owner` TINYINT(1) DEFAULT 0 AFTER `role`");
@@ -267,24 +207,11 @@ function initDatabaseSchema($pdo = null) {
             @$pdo->exec("ALTER TABLE `admin_users` ADD COLUMN `last_login_ip` VARCHAR(45) DEFAULT NULL AFTER `last_login_at`");
         }
 
-        // 3. Ensure Henry Falonipe exists as Owner / Super Admin
-        $checkStmt = $pdo->prepare("SELECT id FROM `admin_users` WHERE LOWER(email) = 'henry.falonipe@falhen.com' OR username = 'henry.falonipe' LIMIT 1");
-        $checkStmt->execute();
-        if (!$checkStmt->fetch()) {
-            $defaultHash = password_hash('Password123#', PASSWORD_DEFAULT);
-            $insStmt = $pdo->prepare("INSERT INTO `admin_users` (`username`, `email`, `alt_email`, `password_hash`, `role`, `full_name`, `is_owner`, `status`)
-                VALUES ('henry.falonipe', 'henry.falonipe@falhen.com', 'henry@falhen.com', ?, 'Owner / Super Admin', 'Henry Falonipe', 1, 'active')");
-            $insStmt->execute([$defaultHash]);
-        } else {
-            @$pdo->exec("UPDATE `admin_users` SET `role` = 'Owner / Super Admin', `is_owner` = 1, `status` = 'active', `alt_email` = COALESCE(NULLIF(`alt_email`, ''), 'henry@falhen.com') WHERE LOWER(email) = 'henry.falonipe@falhen.com' OR username = 'henry.falonipe'");
-        }
-
-        // 4. Ensure site_settings, client_download_logs, and system_backups tables exist
+        // 3. Ensure site_settings, client_download_logs, client_download_tokens, system_backups, audit_logs exist
         $pdo->exec("CREATE TABLE IF NOT EXISTS `site_settings` (
             `setting_key` VARCHAR(100) NOT NULL PRIMARY KEY,
             `setting_value` LONGTEXT NOT NULL,
-            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            INDEX `idx_site_settings_key` (`setting_key`)
+            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS `client_download_logs` (
@@ -304,12 +231,11 @@ function initDatabaseSchema($pdo = null) {
             `user_agent` TEXT DEFAULT NULL,
             `downloaded_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX `idx_dl_email` (`client_email`),
-            INDEX `idx_dl_album` (`album_id`),
-            INDEX `idx_dl_tier` (`access_tier`),
+            INDEX `idx_dl_album_tier_id` (`album_id`, `access_tier`, `id`),
+            INDEX `idx_dl_tier_id` (`access_tier`, `id`),
             INDEX `idx_dl_date` (`downloaded_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        // 4b. Persistent client download tokens table (enables secure, signed direct email download links)
         $pdo->exec("CREATE TABLE IF NOT EXISTS `client_download_tokens` (
             `token` VARCHAR(64) NOT NULL PRIMARY KEY,
             `album_id` INT NOT NULL DEFAULT 0,
@@ -319,11 +245,9 @@ function initDatabaseSchema($pdo = null) {
             `access_tier` VARCHAR(64) DEFAULT 'authorized_client',
             `created_at` INT NOT NULL DEFAULT 0,
             `expires_at` INT NOT NULL DEFAULT 0,
-            INDEX `idx_token_album` (`token`, `album_id`),
             INDEX `idx_expires` (`expires_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        // Schema migration: ensure new audit columns exist on client_download_logs
         $dlColumns = [];
         try {
             $colStmt = $pdo->query("SHOW COLUMNS FROM `client_download_logs`");
@@ -338,7 +262,6 @@ function initDatabaseSchema($pdo = null) {
         }
         if (!in_array('access_tier', $dlColumns)) {
             @$pdo->exec("ALTER TABLE `client_download_logs` ADD COLUMN `access_tier` VARCHAR(50) NOT NULL DEFAULT 'authorized_client' AFTER `download_reason`");
-            @$pdo->exec("ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_tier` (`access_tier`)");
         }
         if (!in_array('email_sent', $dlColumns)) {
             @$pdo->exec("ALTER TABLE `client_download_logs` ADD COLUMN `email_sent` TINYINT(1) NOT NULL DEFAULT 0 AFTER `access_tier`");
@@ -370,23 +293,63 @@ function initDatabaseSchema($pdo = null) {
             `ip_address` VARCHAR(45) DEFAULT NULL,
             `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX `idx_audit_actor` (`actor_username`),
-            INDEX `idx_audit_action` (`action_type`),
+            INDEX `idx_audit_action_created` (`action_type`, `created_at`),
             INDEX `idx_audit_entity` (`entity_type`, `entity_id`),
             INDEX `idx_audit_created` (`created_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        // 5. Run additional project DDL if present
-        $schemaFile = __DIR__ . '/schema.sql';
-        if (!file_exists($schemaFile)) {
-            $schemaFile = dirname(__DIR__) . '/database/schema.sql';
-        }
+        // 4. Run additional project DDL (clean statements without CREATE DATABASE/USE)
+        $schemaFile = dirname(__DIR__) . '/database/schema.sql';
         if (file_exists($schemaFile)) {
             $sql = file_get_contents($schemaFile);
             if (!empty($sql)) {
-                $pdo->exec($sql);
+                $statements = array_filter(array_map('trim', preg_split('/;\s*(?:\r?\n|$)/', $sql)));
+                foreach ($statements as $stmtSql) {
+                    if ($stmtSql === '' || strpos($stmtSql, '--') === 0) continue;
+                    try {
+                        $pdo->exec($stmtSql);
+                    } catch (Exception $e) {}
+                }
             }
         }
 
+        // 5. Idempotent Index Optimization (add missing composite indexes & drop redundant indexes)
+        $indexCheck = $pdo->prepare("SELECT COUNT(1) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?");
+        $ensureIndex = function ($table, $indexName, $ddl) use ($pdo, $indexCheck) {
+            try {
+                $indexCheck->execute([$table, $indexName]);
+                if ((int)$indexCheck->fetchColumn() === 0) {
+                    $pdo->exec($ddl);
+                }
+            } catch (Exception $e) {}
+        };
+        $dropIndexIfExists = function ($table, $indexName) use ($pdo, $indexCheck) {
+            try {
+                $indexCheck->execute([$table, $indexName]);
+                if ((int)$indexCheck->fetchColumn() > 0) {
+                    $pdo->exec("ALTER TABLE `{$table}` DROP INDEX `{$indexName}`");
+                }
+            } catch (Exception $e) {}
+        };
+
+        $ensureIndex('admin_users', 'idx_admin_users_remember_token', "ALTER TABLE `admin_users` ADD INDEX `idx_admin_users_remember_token` (`remember_token`)");
+        $ensureIndex('admin_users', 'idx_admin_users_alt_email', "ALTER TABLE `admin_users` ADD INDEX `idx_admin_users_alt_email` (`alt_email`)");
+        $ensureIndex('admin_users', 'idx_admin_users_status', "ALTER TABLE `admin_users` ADD INDEX `idx_admin_users_status` (`status`)");
+        $ensureIndex('inquiries', 'idx_inquiries_status_created', "ALTER TABLE `inquiries` ADD INDEX `idx_inquiries_status_created` (`status`, `created_at`)");
+        $ensureIndex('inquiries', 'idx_inquiries_email_created', "ALTER TABLE `inquiries` ADD INDEX `idx_inquiries_email_created` (`email`, `created_at`)");
+        $ensureIndex('client_download_logs', 'idx_dl_album_tier_id', "ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_album_tier_id` (`album_id`, `access_tier`, `id`)");
+        $ensureIndex('client_download_logs', 'idx_dl_tier_id', "ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_tier_id` (`access_tier`, `id`)");
+        $ensureIndex('audit_logs', 'idx_audit_action_created', "ALTER TABLE `audit_logs` ADD INDEX `idx_audit_action_created` (`action_type`, `created_at`)");
+
+        // Drop redundant indexes that duplicate PRIMARY KEY prefixes
+        $dropIndexIfExists('site_settings', 'idx_site_settings_key');
+        $dropIndexIfExists('client_download_tokens', 'idx_token_album');
+
+        // Persist schema version marker so subsequent web requests skip DDL completely
+        if (!is_dir($markerDir)) {
+            @mkdir($markerDir, 0755, true);
+        }
+        @file_put_contents($markerFile, date('c'));
         $initialized = true;
     } catch (Exception $e) {
         error_log("Schema Init Warning: " . $e->getMessage());
@@ -398,9 +361,11 @@ function initDatabaseSchema($pdo = null) {
  */
 function testCustomDBConnection($host, $port, $name, $user, $pass) {
     $options = [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_TIMEOUT            => 4,
+        PDO::ATTR_ERRMODE                  => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE       => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES         => false,
+        PDO::ATTR_TIMEOUT                  => 4,
+        PDO::MYSQL_ATTR_MULTI_STATEMENTS   => false,
     ];
     $candidates = [
         "mysql:host={$host};dbname={$name};charset=utf8mb4",

@@ -78,42 +78,32 @@ function isClientAuthorizedForFolder(string $email, int $albumId, string $albumT
         return false;
     }
 
-    // 3. Match against the folder-specific client_email configured for THIS album
+    // 3. Match against the folder-specific client_email configured for THIS album (strict: no fallthrough!)
     $albumEmailConfig = trim($targetAlbum['client_email'] ?? '');
-    if (!empty($albumEmailConfig)) {
+    if ($albumEmailConfig !== '') {
         $allowedFolderEmails = array_filter(array_map('trim', preg_split('/[,;\s]+/', strtolower($albumEmailConfig))));
-        if (in_array($cleanEmail, $allowedFolderEmails, true)) {
-            return true;
-        }
+        return in_array($cleanEmail, $allowedFolderEmails, true);
     }
 
-    // 4. Fallback: If no client_email configured yet on this specific album, check client name match for this album
+    // 4. Fallback when album has no explicit client_email: require exact normalized client name/prefix match (min 4 chars)
     $albClient = strtolower(trim($targetAlbum['client'] ?? ''));
-    if (!empty($albClient)) {
+    if ($albClient !== '') {
         $clientClean = preg_replace('/[^a-z0-9]/', '', $albClient);
         $emailPrefixClean = preg_replace('/[^a-z0-9]/', '', strstr($cleanEmail, '@', true) ?: $cleanEmail);
-        if (!empty($clientClean) && (strpos($emailPrefixClean, $clientClean) !== false || strpos($clientClean, $emailPrefixClean) !== false)) {
+        if (strlen($clientClean) >= 4 && $emailPrefixClean === $clientClean) {
             return true;
         }
         $nameClean = preg_replace('/[^a-z0-9]/', '', strtolower($name));
-        if (!empty($nameClean) && !empty($clientClean) && (strpos($nameClean, $clientClean) !== false || strpos($clientClean, $nameClean) !== false)) {
+        if (strlen($clientClean) >= 4 && $nameClean === $clientClean) {
             return true;
         }
     }
 
-    // 5. Check Database: clients / inquiries matching this specific email AND client name
+    // 5. Check Database: inquiries matching this exact email AND client name (using real column full_name)
     $pdo = getDBConnection();
-    if ($pdo && !empty($albClient)) {
+    if ($pdo && $albClient !== '') {
         try {
-            $stmt = $pdo->prepare("SELECT id FROM clients WHERE LOWER(email) = :email AND LOWER(name) LIKE :cname LIMIT 1");
-            $stmt->execute([':email' => $cleanEmail, ':cname' => '%' . $albClient . '%']);
-            if ($stmt->fetch()) {
-                return true;
-            }
-        } catch (Exception $e) {}
-
-        try {
-            $stmt = $pdo->prepare("SELECT id FROM inquiries WHERE LOWER(email) = :email AND LOWER(name) LIKE :cname LIMIT 1");
+            $stmt = $pdo->prepare("SELECT id FROM `inquiries` WHERE `email` = :email AND `full_name` LIKE :cname LIMIT 1");
             $stmt->execute([':email' => $cleanEmail, ':cname' => '%' . $albClient . '%']);
             if ($stmt->fetch()) {
                 return true;
@@ -177,17 +167,23 @@ if ($action === 'request_code' || ($action === 'verify_client_download' && !empt
         exit;
     }
 
+    // Rate-limit OTP dispatch (prevents email bombing & brute-force reset abuse)
+    if (function_exists('falhenRateLimitCheck')) {
+        if (!falhenRateLimitCheck('otp_ip', 10, 600) || !falhenRateLimitCheck('otp_email_' . $email, 1, 45)) {
+            http_response_code(429);
+            echo json_encode(['success' => false, 'message' => 'Please wait 45 seconds before requesting another access code.']);
+            exit;
+        }
+    }
+
     $isAuthorized = isClientAuthorizedForFolder($email, $albumId, $albumTitle, $name, $adminAuthorizedEmails);
     $accessTier = $isAuthorized ? 'authorized_client' : 'public_verified';
     $organization = trim($_POST['organization'] ?? '');
     $downloadReason = trim($_POST['download_reason'] ?? '');
 
-    // Streamlined Access: Whether pre-authorized client or event attendee/guest,
-    // immediately dispatch a 6-digit OTP code to verify their email address without interrogation.
-    // Generate cryptographically secure 6-digit OTP
+    // Generate cryptographically secure 6-digit OTP (hashed only; never store plaintext OTP in session)
     $code = (string)random_int(100000, 999999);
     $_SESSION['download_code_hash']    = hash('sha256', $code);
-    $_SESSION['download_code_plain']   = $code; // Kept in server session for Super Admin flow test verification
     $_SESSION['download_code_expires'] = time() + 600; // 10 minutes TTL
     $_SESSION['download_code_attempts']= 0;
     $_SESSION['download_email']        = $email;
@@ -329,10 +325,11 @@ if ($action === 'verify_code') {
         session_write_close();
     }
 
-    // Build absolute download link
-    $host = $_SERVER['HTTP_HOST'] ?? 'client.falhen.com';
-    $proto = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $downloadZipUrl = "{$proto}://{$host}/api/download-album.php?album_id={$verifiedAlbumId}&token=" . urlencode($downloadToken);
+    // Build absolute download link using strict host allowlist (prevents Host header injection)
+    $rawHost = strtolower(preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? 'client.falhen.com')));
+    $allowedHosts = ['client.falhen.com', 'www.falhen.com', 'falhen.com'];
+    $host = in_array($rawHost, $allowedHosts, true) ? $rawHost : 'client.falhen.com';
+    $downloadZipUrl = "https://{$host}/api/download-album.php?album_id={$verifiedAlbumId}&token=" . urlencode($downloadToken);
 
     // Resolve album metadata for email delivery
     $portfolioRepo = getPortfolioRepo();
@@ -399,9 +396,19 @@ if ($action === 'verify_code') {
 }
 
 // ============================================================================
-// LEGACY / DIRECT CLIENT VERIFICATION (Also requires Name, Email, Phone)
+// LEGACY / DIRECT VERIFICATION (Strictly gated to active authenticated Admin session;
+// all external clients MUST complete the 6-digit OTP challenge via request_code + verify_code)
 // ============================================================================
 if ($action === 'verify_client_download') {
+    if (!function_exists('isAdminLoggedIn') || !isAdminLoggedIn()) {
+        http_response_code(403);
+        echo json_encode([
+            'success'      => false,
+            'otp_required' => true,
+            'message'      => 'Security Verification Required: Please request and verify a 6-digit email access code.'
+        ]);
+        exit;
+    }
     if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         echo json_encode(['success' => false, 'message' => 'Please provide a valid email address.']);
         exit;

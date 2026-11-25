@@ -1,23 +1,20 @@
-# Falhen Productions - cPanel .htaccess Configuration
+# Falhen Productions - Hardened cPanel .htaccess Configuration
+Options -Indexes
 ErrorDocument 404 /404.php
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /
 
-    # Force HTTPS (optional based on cPanel SSL setup)
-    # RewriteCond %{HTTPS} off
-    # RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-
     # 0. Block direct IP access (Force all traffic through Cloudflare proxied domains)
     RewriteCond %{HTTP_HOST} ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(?::[0-9]+)?$
     RewriteRule ^ https://www.falhen.com%{REQUEST_URI} [R=301,L]
 
+    # 0a. Block public HTTP access to internal, VCS, cron, config, backup, and storage directories
+    RewriteRule ^(?:\.git|\.agent|\.agents|cron|includes|config|backups|database|storage|uploads/vendors)(?:/|$) - [F,L,NC]
+
     # Disable LiteSpeed connection timeout and abort for bulk gallery download endpoint
     RewriteRule ^api/download-album\.php$ - [E=noabort:1,E=noconntimeout:1]
-
-    # Block public web access to sensitive markdown/config files that could expose infrastructure details
-    RewriteRule ^(?:SSH_CONFIG|CPANEL_MIGRATION_GUIDE)\.md$ - [F,L,NC]
 
     # 0b. Route dynamic sitemap.xml to sitemap.php
     RewriteRule ^sitemap\.xml$ sitemap.php [L]
@@ -58,7 +55,7 @@ ErrorDocument 404 /404.php
     RewriteRule ^client-portal/?$ client-portal.php [QSA,L]
     RewriteRule ^dashboard/?$ admin/login.php [QSA,L]
     RewriteRule ^admin/login/?$ admin/login.php [QSA,L]
-    RewriteRule ^admin/logout/?$ admin/logout.php [QSA,L]
+    RewriteRule ^admin/logout/?$ admin/login.php?action=logout [QSA,L]
     RewriteRule ^admin/?$ admin/index.php [QSA,L]
 
     # Clean Admin Module Routing (e.g. /admin/hero -> admin/index.php?section=hero)
@@ -80,12 +77,13 @@ ErrorDocument 404 /404.php
 
 # Security Headers & Cloudflare Origin Protection Settings
 <IfModule mod_headers.c>
-    Header set X-Content-Type-Options "nosniff"
-    Header set X-Frame-Options "SAMEORIGIN"
-    Header set X-XSS-Protection "1; mode=block"
-    Header set Referrer-Policy "strict-origin-when-cross-origin"
-    Header unset X-Powered-By
-    Header unset Server
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Header always unset X-Powered-By
+    Header always unset Server
 </IfModule>
 
 # Caching & Compression for Core Web Vitals & PageSpeed Performance
@@ -107,8 +105,8 @@ ErrorDocument 404 /404.php
     ExpiresByType font/woff "access plus 1 year"
 </IfModule>
 
-# Block public access to sensitive config, environment, and INI files
-<FilesMatch "^(\.user\.ini|php\.ini|\.env.*|\.git.*)$">
+# Block public access to sensitive config, environment, markdown, SQL, and log files
+<FilesMatch "(^(\.user\.ini|php\.ini|\.env.*|\.git.*|error_log)$|\.(md|sql|env|ini|log|bak|swp|sh|yml|yaml)$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

@@ -1217,7 +1217,7 @@ $csrfToken = generateCSRFToken();
                     </div>
 
                     <div style="display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 26px;">
-                        <a id="btnDownloadAgreement" href="#" target="_blank" class="btn-continue" style="background: var(--dark); text-decoration: none; margin: 0;">
+                        <a id="btnDownloadAgreement" href="#" target="_blank" rel="noopener noreferrer" class="btn-continue" style="background: var(--dark); text-decoration: none; margin: 0;">
                             <i class="fa-solid fa-file-pdf"></i> Download Signed Agreement
                         </a>
                         <a href="/" class="btn-back-step" style="text-decoration: none;">

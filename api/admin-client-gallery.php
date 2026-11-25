@@ -25,13 +25,48 @@ if (!function_exists('isAdminLoggedIn') || !isAdminLoggedIn()) {
     exit;
 }
 
+$action = trim($_POST['action'] ?? $_GET['action'] ?? '');
+
+// Enforce POST + CSRF token on all mutating actions (before releasing session)
+$mutatingActions = ['sync_chunk', 'add_category', 'direct_upload', 'sync_cloudinary_folder', 'start_background_sync'];
+if (in_array($action, $mutatingActions, true)) {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'message' => 'POST request required for this action.']);
+        exit;
+    }
+    $csrfToken = (string)($_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+    if (function_exists('validateCSRFToken') && !validateCSRFToken($csrfToken)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Invalid or expired security token. Please refresh and retry.']);
+        exit;
+    }
+}
+
 // CRITICAL: Immediately release PHP session write lock!
 // Prevents long-running background sync or concurrent requests from blocking subsequent page loads in the admin panel or client portal.
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
 
-$action = trim($_POST['action'] ?? $_GET['action'] ?? '');
+// Strict allowlist for remote photo URLs (prevents local file exfiltration & SSRF via uploadToCloudinary)
+$isAllowedRemotePhotoUrl = function ($url) {
+    $url = trim((string)$url);
+    if (!preg_match('/^https:\/\//i', $url)) {
+        return false;
+    }
+    $host = strtolower((string)(parse_url($url, PHP_URL_HOST) ?? ''));
+    if ($host === '') {
+        return false;
+    }
+    $allowedHosts = ['lh3.googleusercontent.com', 'drive.google.com', 'res.cloudinary.com'];
+    foreach ($allowedHosts as $ok) {
+        if ($host === $ok || substr($host, -strlen('.' . $ok)) === '.' . $ok) {
+            return true;
+        }
+    }
+    return false;
+};
 
 switch ($action) {
 
@@ -100,7 +135,17 @@ switch ($action) {
 
         foreach ($photos as $rawPhotoUrl) {
             $rawPhotoUrl = trim((string)$rawPhotoUrl);
-            if (empty($rawPhotoUrl)) continue;
+            if (empty($rawPhotoUrl) || !$isAllowedRemotePhotoUrl($rawPhotoUrl)) {
+                $results[] = [
+                    'success'      => false,
+                    'original_url' => $rawPhotoUrl,
+                    'synced_url'   => '',
+                    'error'        => 'Rejected: only Google Drive and Cloudinary HTTPS URLs are permitted.',
+                    'index'        => $currentIndex
+                ];
+                $currentIndex++;
+                continue;
+            }
 
             $syncRes = syncSinglePhotoToCloudinary($rawPhotoUrl, $slug, $currentIndex);
             if (!empty($syncRes['success'])) {
@@ -166,8 +211,21 @@ switch ($action) {
         $slug = trim($_POST['slug'] ?? 'general');
         $index = (int)($_POST['index'] ?? 1);
 
-        if (empty($_FILES['file']['tmp_name'])) {
-            echo json_encode(['success' => false, 'message' => 'No upload file payload received.']);
+        if (empty($_FILES['file']['tmp_name']) || !is_uploaded_file($_FILES['file']['tmp_name'])) {
+            echo json_encode(['success' => false, 'message' => 'No valid upload file payload received.']);
+            exit;
+        }
+        $fileSize = (int)($_FILES['file']['size'] ?? 0);
+        if ($fileSize <= 0 || $fileSize > 25 * 1024 * 1024) {
+            echo json_encode(['success' => false, 'message' => 'Image file must be under 25MB.']);
+            exit;
+        }
+        $finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : null;
+        $mime = $finfo ? (string)finfo_file($finfo, $_FILES['file']['tmp_name']) : '';
+        if ($finfo) finfo_close($finfo);
+        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        if ($mime !== '' && !in_array($mime, $allowedMimes, true)) {
+            echo json_encode(['success' => false, 'message' => 'Unsupported image type. Allowed: JPEG, PNG, WebP, GIF.']);
             exit;
         }
 
@@ -189,8 +247,8 @@ switch ($action) {
 
     // 5. Automatic Cloudinary Gallery Sync back into client gallery record
     case 'sync_cloudinary_folder':
-        $albumSlug = trim($_POST['slug'] ?? $_GET['slug'] ?? '');
-        $albumId = isset($_POST['album_id']) ? (int)$_POST['album_id'] : (isset($_GET['album_id']) ? (int)$_GET['album_id'] : null);
+        $albumSlug = trim($_POST['slug'] ?? '');
+        $albumId = isset($_POST['album_id']) ? (int)$_POST['album_id'] : null;
 
         if (empty($albumSlug) && $albumId === null) {
             echo json_encode(['success' => false, 'message' => 'Please provide an album slug or ID.']);
@@ -205,17 +263,23 @@ switch ($action) {
     case 'start_background_sync':
         $slug = trim($_POST['slug'] ?? 'gallery');
         $albumId = (int)($_POST['album_id'] ?? 0);
-        $photos = $_POST['photos'] ?? [];
+        $rawPhotos = $_POST['photos'] ?? [];
+        $photos = is_array($rawPhotos) ? array_values(array_filter($rawPhotos, $isAllowedRemotePhotoUrl)) : [];
 
-        if (!is_array($photos) || empty($photos)) {
-            echo json_encode(['success' => false, 'message' => 'No photo list provided for background synchronization.']);
+        if (empty($photos)) {
+            echo json_encode(['success' => false, 'message' => 'No valid Google Drive or Cloudinary HTTPS photo URLs provided.']);
             exit;
         }
 
-        $jobId = 'sync_' . substr(md5(uniqid(mt_rand(), true)), 0, 10);
+        $jobId = 'sync_' . bin2hex(random_bytes(5));
         $jobsFile = __DIR__ . '/../config/cloudinary_sync_jobs.json';
         $jobs = file_exists($jobsFile) ? @json_decode(file_get_contents($jobsFile), true) : [];
         if (!is_array($jobs)) $jobs = [];
+
+        // Prune older sync jobs (keep last 25) to prevent unbounded growth
+        if (count($jobs) > 25) {
+            $jobs = array_slice($jobs, -25, null, true);
+        }
 
         $jobs[$jobId] = [
             'job_id'        => $jobId,
@@ -226,7 +290,7 @@ switch ($action) {
             'percent'       => 0,
             'status'        => 'queued',
             'started_at'    => date('c'),
-            'photos'        => array_values($photos),
+            'photos'        => $photos,
             'synced_photos' => []
         ];
         @file_put_contents($jobsFile, json_encode($jobs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
@@ -253,10 +317,12 @@ switch ($action) {
             $cmd = "nohup php " . escapeshellarg($workerScript) . " " . escapeshellarg($jobId) . " </dev/null >/dev/null 2>&1 &";
             @exec($cmd);
         } else {
-            // Since browser HTTP connection was already closed above, inline execution is safe and non-blocking
+            // Since browser HTTP connection was already closed above, inline execution via internal constant
             if (file_exists($workerScript)) {
-                $_GET['key'] = 'falhen_deploy_2026';
-                $_GET['job_id'] = $jobId;
+                if (!defined('FALHEN_INTERNAL_WORKER')) {
+                    define('FALHEN_INTERNAL_WORKER', true);
+                }
+                $GLOBALS['FALHEN_INTERNAL_JOB_ID'] = $jobId;
                 @include $workerScript;
             }
         }

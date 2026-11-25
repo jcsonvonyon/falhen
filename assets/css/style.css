@@ -4923,7 +4923,7 @@ textarea.form-control {
   --gen-surface: #09090b;
 }
 
-/* Atmospheric Studio Section Backdrops & Seamless Hairline Seams */
+/* Atmospheric Studio Section Backdrops, Seamless Hairline Seams & Modern Paint Optimization */
 .services-section,
 .stories-section,
 .testimonials-section,
@@ -4931,6 +4931,8 @@ textarea.form-control {
 .discovery-section {
   position: relative;
   isolation: isolate;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
 }
 
 .services-section::before,

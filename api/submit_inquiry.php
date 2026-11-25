@@ -31,13 +31,21 @@ if ($honeypot !== '') {
     sendJSONResponse(true, 'Thank you! Your request has been received.');
 }
 
-// Extract and sanitize input data
-$fullName       = sanitizeInput($_POST['full_name'] ?? '');
-$email          = filter_var(trim((string)($_POST['email'] ?? '')), FILTER_VALIDATE_EMAIL);
-$phone          = sanitizeInput($_POST['phone'] ?? '');
-$serviceType    = sanitizeInput($_POST['service_type'] ?? '');
-$budgetRange    = sanitizeInput($_POST['budget_range'] ?? '');
-$projectDetails = sanitizeInput($_POST['project_details'] ?? ($_POST['project_desc'] ?? ($_POST['about_project'] ?? '')));
+// Per-IP rate limit: max 6 inquiries per 10 minutes
+if (function_exists('falhenRateLimitCheck') && !falhenRateLimitCheck('discovery_inquiry', 6, 600)) {
+    http_response_code(429);
+    sendJSONResponse(false, 'Too many requests. Please wait a few minutes before submitting again.');
+}
+
+// Extract and clean raw input data (store clean plain text; escape only on HTML output)
+$fullName       = function_exists('cleanTextInput') ? cleanTextInput($_POST['full_name'] ?? '', 150) : sanitizeInput($_POST['full_name'] ?? '');
+$email          = function_exists('cleanEmailInput') ? cleanEmailInput($_POST['email'] ?? '') : filter_var(trim((string)($_POST['email'] ?? '')), FILTER_VALIDATE_EMAIL);
+$phone          = function_exists('cleanPhoneInput') ? cleanPhoneInput($_POST['phone'] ?? '') : sanitizeInput($_POST['phone'] ?? '');
+$serviceType    = function_exists('cleanTextInput') ? cleanTextInput($_POST['service_type'] ?? '', 120) : sanitizeInput($_POST['service_type'] ?? '');
+$budgetRange    = function_exists('cleanTextInput') ? cleanTextInput($_POST['budget_range'] ?? '', 100) : sanitizeInput($_POST['budget_range'] ?? '');
+$projectDetails = function_exists('cleanTextInput')
+    ? cleanTextInput($_POST['project_details'] ?? ($_POST['project_desc'] ?? ($_POST['about_project'] ?? '')), 3000)
+    : sanitizeInput($_POST['project_details'] ?? ($_POST['project_desc'] ?? ($_POST['about_project'] ?? '')));
 
 if ($fullName === '') {
     sendJSONResponse(false, 'Please enter your full name.');

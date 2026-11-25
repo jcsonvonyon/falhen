@@ -11480,7 +11480,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             const originalHtml = btn.innerHTML;
                             btn.disabled = true;
                             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-                            fetch('/api/admin-client-gallery.php?action=sync_cloudinary_folder&album_id=' + id + '&slug=' + encodeURIComponent(slug))
+                            const fd = new FormData();
+                            fd.append('action', 'sync_cloudinary_folder');
+                            fd.append('album_id', id);
+                            fd.append('slug', slug);
+                            fetch('/api/admin-client-gallery.php', { method: 'POST', body: fd })
                                 .then(r => r.json())
                                 .then(data => {
                                     btn.disabled = false;
@@ -26771,7 +26775,29 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         if (m) m.style.display = 'none';
     }
 
-    // Auto-inject CSRF token into all administrative POST forms
+    // Auto-inject CSRF token into all administrative POST forms and same-origin fetch() calls
+    (function() {
+        var tokenMeta = document.querySelector('meta[name="csrf-token"]');
+        var token = tokenMeta ? tokenMeta.getAttribute('content') : '';
+        if (token && typeof window.fetch === 'function') {
+            var origFetch = window.fetch.bind(window);
+            window.fetch = function(input, init) {
+                init = init || {};
+                var url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+                var method = (init.method || (typeof input !== 'string' && input && input.method) || 'GET').toUpperCase();
+                var isSameOrigin = !/^https?:\/\//i.test(url) || url.indexOf(window.location.origin) === 0;
+                if (isSameOrigin && ['POST', 'PUT', 'PATCH', 'DELETE'].indexOf(method) !== -1) {
+                    var headers = new Headers(init.headers || (typeof input !== 'string' && input && input.headers) || {});
+                    if (!headers.has('X-CSRF-Token')) {
+                        headers.set('X-CSRF-Token', token);
+                    }
+                    init = Object.assign({}, init, { headers: headers });
+                }
+                return origFetch(input, init);
+            };
+        }
+    })();
+
     document.addEventListener('DOMContentLoaded', function() {
         var tokenMeta = document.querySelector('meta[name="csrf-token"]');
         var token = tokenMeta ? tokenMeta.getAttribute('content') : '';

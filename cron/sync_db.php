@@ -1,8 +1,14 @@
 <?php
 /**
- * Falhen Productions Database Sync Worker
- * Bi-Directional Data Synchronization Engine (JSON <-> MySQL)
+ * Falhen Productions Database Sync & Maintenance Worker (CLI Only)
+ * Synchronizes staff accounts (JSON <-> MySQL admin_users) and prunes expired tokens/logs.
  */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit("Forbidden: CLI execution only.\n");
+}
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/functions.php';
@@ -10,83 +16,49 @@ require_once __DIR__ . '/../includes/functions.php';
 $pdo = getDBConnection();
 
 if (!$pdo) {
-    echo "[" . date('Y-m-d H:i:s') . "] DB Sync Aborted: Relational MySQL database connection offline. Operating on JSON file repository fallback." . PHP_EOL;
+    echo "[" . date('Y-m-d H:i:s') . "] DB Sync Aborted: MySQL connection offline." . PHP_EOL;
     exit(0);
 }
 
-echo "[" . date('Y-m-d H:i:s') . "] Starting Falhen Productions Database Synchronization Worker..." . PHP_EOL;
+echo "[" . date('Y-m-d H:i:s') . "] Starting Falhen Productions Database Sync & Maintenance Worker..." . PHP_EOL;
 
-// 1. Sync Staff Accounts Repository
-$staffRepo = getStaffAccountsRepo();
-$syncedStaff = 0;
-
-$staffStmt = $pdo->prepare("INSERT INTO `staff_accounts` 
-    (`full_name`, `username`, `email`, `alt_email`, `password_hash`, `role`, `status`, `activation_status`, `activation_code`, `avatar`, `bio`, `dob`) 
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) 
-    ON DUPLICATE KEY UPDATE 
-        `full_name` = VALUES(`full_name`),
-        `alt_email` = VALUES(`alt_email`),
-        `role` = VALUES(`role`),
-        `status` = VALUES(`status`),
-        `activation_status` = VALUES(`activation_status`),
-        `activation_code` = VALUES(`activation_code`),
-        `avatar` = VALUES(`avatar`),
-        `bio` = VALUES(`bio`),
-        `dob` = VALUES(`dob`)");
-
-foreach ($staffRepo as $st) {
-    if (empty($st['username']) || empty($st['email'])) continue;
-    
-    $staffStmt->execute([
-        $st['full_name'] ?? $st['username'],
-        $st['username'],
-        $st['email'],
-        $st['alt_email'] ?? null,
-        $st['password_hash'] ?? null,
-        $st['role'] ?? 'Staff',
-        $st['status'] ?? 'pending_activation',
-        $st['activation_status'] ?? 'unverified',
-        $st['activation_code'] ?? null,
-        $st['avatar'] ?? null,
-        $st['bio'] ?? null,
-        !empty($st['dob']) ? $st['dob'] : null
-    ]);
-    $syncedStaff++;
+// 1. Canonical Team & Staff Sync across settings.json and MySQL admin_users
+if (function_exists('syncTeamAndStaffAccounts')) {
+    $syncReport = syncTeamAndStaffAccounts();
+    echo "  [OK] Staff accounts synchronized (added: " . (int)($syncReport['added'] ?? 0)
+        . ", updated: " . (int)($syncReport['updated'] ?? 0)
+        . ", total: " . (int)($syncReport['total'] ?? 0) . ")." . PHP_EOL;
 }
-echo "  [✓] Staff Accounts Synced: {$syncedStaff} records." . PHP_EOL;
 
-// 2. Sync Leave Applications Repository
-$leaveRepo = getLeaveRequests();
-$syncedLeaves = 0;
+// 2. Database Hygiene: Prune expired download tokens (>30d past expiry) & old audit logs (>180d)
+try {
+    $prunedTokens = $pdo->exec("DELETE FROM `client_download_tokens` WHERE `expires_at` > 0 AND `expires_at` < UNIX_TIMESTAMP() - 2592000 LIMIT 5000");
+    echo "  [OK] Pruned expired download tokens: " . (int)$prunedTokens . PHP_EOL;
+} catch (Throwable $e) {
+    error_log("cron/sync_db token prune error: " . $e->getMessage());
+}
 
-$leaveStmt = $pdo->prepare("INSERT INTO `leave_requests` 
-    (`username`, `leave_type`, `start_date`, `end_date`, `reason`, `status`, `reviewed_by`) 
-    VALUES (?, ?, ?, ?, ?, ?, ?)");
+try {
+    $prunedAudits = $pdo->exec("DELETE FROM `audit_logs` WHERE `created_at` < NOW() - INTERVAL 180 DAY LIMIT 5000");
+    echo "  [OK] Pruned stale audit logs (>180d): " . (int)$prunedAudits . PHP_EOL;
+} catch (Throwable $e) {
+    error_log("cron/sync_db audit prune error: " . $e->getMessage());
+}
 
-foreach ($leaveRepo as $l) {
-    if (empty($l['username'])) continue;
-    $startDate = !empty($l['start_date']) ? $l['start_date'] : date('Y-m-d');
-    $endDate = !empty($l['end_date']) ? $l['end_date'] : date('Y-m-d');
-    
-    // Check if record exists
-    $chk = $pdo->prepare("SELECT id FROM `leave_requests` WHERE `username` = ? AND `created_at` = ? LIMIT 1");
-    $chk->execute([$l['username'], $l['created_at'] ?? '']);
-    if (!$chk->fetch()) {
-        $leaveStmt->execute([
-            $l['username'],
-            $l['type'] ?? 'Annual Leave',
-            $startDate,
-            $endDate,
-            $l['reason'] ?? '',
-            $l['status_type'] ?? 'pending',
-            $l['reviewed_by'] ?? null
-        ]);
-        $syncedLeaves++;
+// 3. Prune stale cached gallery ZIP archives (>7 days old) in storage/archives/
+$archiveDir = __DIR__ . '/../storage/archives';
+$prunedZips = 0;
+if (is_dir($archiveDir)) {
+    $cutoff = time() - (7 * 86400);
+    foreach (glob($archiveDir . '/*.zip') ?: [] as $zipFile) {
+        if (is_file($zipFile) && @filemtime($zipFile) < $cutoff) {
+            if (@unlink($zipFile)) {
+                $prunedZips++;
+            }
+        }
     }
 }
-echo "  [✓] Leave Applications Synced: {$syncedLeaves} new records." . PHP_EOL;
+echo "  [OK] Pruned cached ZIP archives (>7d): {$prunedZips}" . PHP_EOL;
 
-// Log Sync Execution in Audit Trail
-logDatabaseAudit('System Cron Worker', 'DB_SYNC_COMPLETED', 'system', null, "Automated database synchronization completed successfully.");
-
-echo "[" . date('Y-m-d H:i:s') . "] Database Synchronization Completed Successfully!" . PHP_EOL;
+logDatabaseAudit('System Cron Worker', 'DB_SYNC_COMPLETED', 'system', null, 'Automated DB sync and retention pruning completed.');
+echo "[" . date('Y-m-d H:i:s') . "] Database Synchronization & Maintenance Completed." . PHP_EOL;

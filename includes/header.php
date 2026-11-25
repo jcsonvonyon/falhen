@@ -5,8 +5,8 @@ if (!defined('BASE_URL')) {
 if (!headers_sent()) {
     header('X-Frame-Options: SAMEORIGIN');
     header('X-Content-Type-Options: nosniff');
-    header('X-XSS-Protection: 1; mode=block');
     header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()');
 }
 
 require_once __DIR__ . '/seo_helper.php';
@@ -41,13 +41,14 @@ $pageSeo = getSeoConfig($activePageKey, [
 
     <!-- Essential High-Priority Resource Hints (Trimmed to avoid >4 preconnect penalty) -->
     <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
+    <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
     <?php if (!empty($heroMedia) && is_array($heroMedia)): ?>
-        <link rel="preload" as="image" href="<?php echo htmlspecialchars($heroMedia['poster_mobile']); ?>"
+        <link rel="preload" as="image" href="<?php echo htmlspecialchars($heroMedia['poster_mobile'], ENT_QUOTES, 'UTF-8'); ?>"
             media="(max-width: 768px)" fetchpriority="high">
-        <link rel="preload" as="image" href="<?php echo htmlspecialchars($heroMedia['poster_desktop']); ?>"
+        <link rel="preload" as="image" href="<?php echo htmlspecialchars($heroMedia['poster_desktop'], ENT_QUOTES, 'UTF-8'); ?>"
             media="(min-width: 769px)" fetchpriority="high">
     <?php endif; ?>
 
@@ -57,14 +58,14 @@ $pageSeo = getSeoConfig($activePageKey, [
 
     <!-- Non-blocking Icon Libraries (Eliminates 850ms Render-Blocking Penalty) -->
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" as="style"
-        onload="this.onload=null;this.rel='stylesheet'">
+        crossorigin="anonymous" onload="this.onload=null;this.rel='stylesheet'">
     <noscript>
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous">
     </noscript>
     <link rel="preload" href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" as="style"
-        onload="this.onload=null;this.rel='stylesheet'">
+        crossorigin="anonymous" onload="this.onload=null;this.rel='stylesheet'">
     <noscript>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" crossorigin="anonymous">
     </noscript>
 
     <!-- Favicon -->

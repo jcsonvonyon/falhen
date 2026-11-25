@@ -143,9 +143,11 @@ foreach ($masterPortfolioItems as $item) {
         break;
     }
 }
-if (!$currentAlbum && !empty($masterPortfolioItems)) {
-    $currentAlbum = reset($masterPortfolioItems);
-    $albumId = (int)($currentAlbum['id'] ?? 1);
+if (!$currentAlbum) {
+    http_response_code(404);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'message' => 'Requested album not found.']);
+    exit;
 }
 
 $albumTitle = $currentAlbum['title'] ?? 'Falhen_Client_Gallery';
@@ -300,8 +302,8 @@ function packagePhotosToZipInParallel(array $urls, ZipArchive $zip, string $clea
                 CURLOPT_TIMEOUT        => 30,
                 CURLOPT_CONNECTTIMEOUT => 6,
                 CURLOPT_USERAGENT      => 'FalhenProductionsClientPortal/3.0',
-                CURLOPT_SSL_VERIFYPEER => false,
-                CURLOPT_SSL_VERIFYHOST => false,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
             ]);
             curl_multi_add_handle($mh, $ch);
             $handles[$idx] = $ch;
@@ -389,7 +391,8 @@ if ($photoIndex >= 0 && isset($photoItems[$photoIndex])) {
             CURLOPT_FILE           => $fp,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_TIMEOUT        => 25,
-            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_USERAGENT      => 'FalhenProductionsClientPortal/3.0',
         ]);
         curl_exec($ch);

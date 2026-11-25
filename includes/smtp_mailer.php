@@ -846,7 +846,7 @@ function sendVerificationCodeEmail($toEmail, $code, $recipientName = '') {
                                 <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin: 0 auto 22px auto;">
                                     <tr>
                                         <td align="center" style="background-color: #09090b; padding: 10px 24px; border-radius: 9999px; border: 1px solid #27272a;">
-                                            <a href="https://falhen.com" target="_blank" style="text-decoration: none; display: block;">
+                                            <a href="https://falhen.com" target="_blank" rel="noopener noreferrer" style="text-decoration: none; display: block;">
                                                 <img src="https://falhen.com/assets/img/icons/wordmark-nighttime.png" alt="Falhen Productions" width="128" height="28" style="display: block; margin: 0 auto; height: 28px; width: auto; border: 0;">
                                             </a>
                                         </td>
@@ -1302,7 +1302,7 @@ function sendClientGalleryDownloadDeliveryEmail($toEmail, $recipientName, $album
                                 <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin: 0 auto 22px auto;">
                                     <tr>
                                         <td align="center" style="background-color: #09090b; padding: 10px 24px; border-radius: 9999px; border: 1px solid #27272a;">
-                                            <a href="https://falhen.com" target="_blank" style="text-decoration: none; display: block;">
+                                            <a href="https://falhen.com" target="_blank" rel="noopener noreferrer" style="text-decoration: none; display: block;">
                                                 <img src="https://falhen.com/assets/img/icons/wordmark-nighttime.png" alt="Falhen Productions" width="128" height="28" style="display: block; margin: 0 auto; height: 28px; width: auto; border: 0;">
                                             </a>
                                         </td>

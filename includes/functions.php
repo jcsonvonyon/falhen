@@ -75,7 +75,7 @@ if (file_exists(__DIR__ . '/../config/gdrive.php')) {
 }
 
 /**
- * Sanitize string input for XSS prevention
+ * Sanitize string input for HTML output / legacy callers
  */
 function sanitizeInput($data)
 {
@@ -83,6 +83,133 @@ function sanitizeInput($data)
         return array_map('sanitizeInput', $data);
     }
     return htmlspecialchars(trim((string) $data), ENT_QUOTES, 'UTF-8');
+}
+
+/**
+ * Data Autocleaning: Normalize raw text for DB/JSON persistence (NO HTML double-encoding).
+ * Scrubs invalid UTF-8, strips null bytes/control/zero-width chars, normalizes whitespace, clamps max length.
+ */
+function cleanTextInput($value, $maxLen = 255, $allowNewlines = false)
+{
+    $str = (string) $value;
+    if (function_exists('mb_scrub')) {
+        $str = mb_scrub($str, 'UTF-8');
+    }
+    // Strip zero-width & control chars (preserve \n and \t only if allowed)
+    $str = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]/u', '', $str);
+    if ($allowNewlines) {
+        $str = str_replace(["\r\n", "\r"], "\n", $str);
+        $str = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $str);
+        $str = preg_replace("/\n{3,}/", "\n\n", $str);
+    } else {
+        $str = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $str);
+        $str = preg_replace('/\s{2,}/u', ' ', $str);
+    }
+    $str = trim($str);
+    if ($maxLen > 0) {
+        $str = function_exists('mb_substr') ? mb_substr($str, 0, $maxLen, 'UTF-8') : substr($str, 0, $maxLen);
+    }
+    return $str;
+}
+
+/**
+ * Data Autocleaning: Normalize & validate email address (lowercased, trimmed).
+ */
+function cleanEmailInput($value)
+{
+    $email = strtolower(trim((string) $value));
+    $valid = filter_var($email, FILTER_VALIDATE_EMAIL);
+    return $valid ? substr($valid, 0, 150) : '';
+}
+
+/**
+ * Data Autocleaning: Normalize phone string safely.
+ */
+function cleanPhoneInput($value, $maxLen = 40)
+{
+    $phone = preg_replace('/[^0-9+\-\s().]/', '', trim((string) $value));
+    $phone = preg_replace('/\s{2,}/', ' ', $phone);
+    return substr(trim($phone), 0, $maxLen);
+}
+
+/**
+ * Data Autocleaning: Strict http/https URL validator (blocks javascript: / data: XSS URIs).
+ */
+function cleanUrlInput($value, $maxLen = 500)
+{
+    $url = trim((string) $value);
+    if ($url === '') {
+        return '';
+    }
+    if (!preg_match('/^https?:\/\//i', $url)) {
+        $url = 'https://' . ltrim($url, '/');
+    }
+    $valid = filter_var($url, FILTER_VALIDATE_URL);
+    if (!$valid) {
+        return '';
+    }
+    $scheme = strtolower((string) parse_url($valid, PHP_URL_SCHEME));
+    if (!in_array($scheme, ['http', 'https'], true)) {
+        return '';
+    }
+    return substr($valid, 0, $maxLen);
+}
+
+/**
+ * Lightweight file-backed sliding-window rate limiter (LOCK_EX safe across concurrent PHP-FPM workers).
+ * Returns true if request is allowed, false if rate limit exceeded.
+ */
+function falhenRateLimitCheck($bucket, $maxRequests = 8, $windowSeconds = 600)
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+    $key = hash('sha256', $bucket . '|' . $ip);
+    $file = rtrim(sys_get_temp_dir(), '/\\') . '/falhen_api_rl.json';
+    $now = time();
+
+    $fp = @fopen($file, 'c+');
+    if (!$fp) {
+        return true; // Fail open only if tmp dir unwritable
+    }
+    $allowed = true;
+    if (@flock($fp, LOCK_EX)) {
+        $raw = stream_get_contents($fp);
+        $ledger = $raw ? (@json_decode($raw, true) ?: []) : [];
+        if (!is_array($ledger)) {
+            $ledger = [];
+        }
+
+        // Opportunistic prune to keep ledger tiny
+        if (count($ledger) > 400) {
+            foreach ($ledger as $k => $hits) {
+                $recent = array_values(array_filter((array) $hits, function ($ts) use ($now) {
+                    return ($now - (int) $ts) < 3600;
+                }));
+                if (empty($recent)) {
+                    unset($ledger[$k]);
+                } else {
+                    $ledger[$k] = $recent;
+                }
+            }
+        }
+
+        $hits = isset($ledger[$key]) && is_array($ledger[$key]) ? $ledger[$key] : [];
+        $hits = array_values(array_filter($hits, function ($ts) use ($now, $windowSeconds) {
+            return ($now - (int) $ts) < $windowSeconds;
+        }));
+
+        if (count($hits) >= $maxRequests) {
+            $allowed = false;
+        } else {
+            $hits[] = $now;
+            $ledger[$key] = $hits;
+            ftruncate($fp, 0);
+            rewind($fp);
+            fwrite($fp, json_encode($ledger));
+        }
+        flock($fp, LOCK_UN);
+    }
+    fclose($fp);
+    return $allowed;
 }
 
 /**
@@ -763,11 +890,15 @@ function getYouTubeThumbnailUrl($urlOrId, $quality = 'maxresdefault')
 }
 
 /**
- * Get Site Settings: Database-First with local file fallback & auto-seeding
+ * Get Site Settings: Database-First with zero unnecessary disk reads when MySQL is populated
  */
-function getSiteSettings($forceReload = false)
+function getSiteSettings($forceReload = false, $overrideCache = null)
 {
     static $cachedSettings = null;
+    if (is_array($overrideCache)) {
+        $cachedSettings = $overrideCache;
+        return $cachedSettings;
+    }
     if ($cachedSettings !== null && !$forceReload) {
         return $cachedSettings;
     }
@@ -791,7 +922,13 @@ function getSiteSettings($forceReload = false)
         }
     }
 
-    // Read local disk file as base/fallback
+    // Fast path: MySQL has canonical settings — skip reading & JSON-parsing the 143 KB disk file!
+    if (!empty($dbSettings)) {
+        $cachedSettings = $dbSettings;
+        return $cachedSettings;
+    }
+
+    // Fallback / first-boot seed from local disk JSON
     $file = __DIR__ . '/../config/settings.json';
     $fileSettings = [];
     if (file_exists($file)) {
@@ -799,21 +936,19 @@ function getSiteSettings($forceReload = false)
         $fileSettings = json_decode($json, true) ?: [];
     }
 
-    // If database has settings, it is canonical!
-    if (!empty($dbSettings)) {
-        $cachedSettings = array_merge($fileSettings, $dbSettings);
-        return $cachedSettings;
-    }
-
-    // If database was empty but file exists, seed database!
     if (!empty($fileSettings) && $pdo) {
         try {
+            $pdo->beginTransaction();
             $ins = $pdo->prepare("INSERT INTO `site_settings` (`setting_key`, `setting_value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)");
             foreach ($fileSettings as $k => $v) {
                 $valStr = is_string($v) ? $v : json_encode($v, JSON_UNESCAPED_SLASHES);
                 $ins->execute([$k, $valStr]);
             }
+            $pdo->commit();
         } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
         }
     }
 
@@ -831,48 +966,64 @@ function getSiteSettings($forceReload = false)
 }
 
 /**
- * Get Single Setting Value with in-memory memoization
+ * Get Single Setting Value (delegates directly to memoized getSiteSettings to avoid stale cache drift)
  */
 function getSiteSetting($key, $default = '')
 {
-    static $singleKeyCache = [];
-    if (array_key_exists($key, $singleKeyCache)) {
-        return $singleKeyCache[$key];
-    }
     $settings = getSiteSettings();
-    $val = $settings[$key] ?? $default;
-    $singleKeyCache[$key] = $val;
-    return $val;
+    return array_key_exists($key, $settings) ? $settings[$key] : $default;
 }
 
 /**
- * Save Site Settings array: writes to Database (canonical) AND disk cache
+ * Save Site Settings array: diffs changed keys, upserts inside a single DB transaction, updates in-memory cache in-place
  */
 function saveSiteSettings($newSettings)
 {
     $current = getSiteSettings();
     $updated = array_merge($current, $newSettings);
 
-    // 1. Write to database (canonical persistent store)
+    // Diff changed keys to eliminate write amplification when callers pass full $settings
+    $changedEntries = [];
+    foreach ($newSettings as $k => $v) {
+        $newStr = is_string($v) ? $v : json_encode($v, JSON_UNESCAPED_SLASHES);
+        $hasOld = array_key_exists($k, $current);
+        $oldStr = $hasOld ? (is_string($current[$k]) ? $current[$k] : json_encode($current[$k], JSON_UNESCAPED_SLASHES)) : null;
+        if (!$hasOld || $newStr !== $oldStr) {
+            $changedEntries[$k] = $newStr;
+        }
+    }
+
+    // 1. Batch-upsert ONLY changed keys inside one MySQL transaction
     $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
-    if ($pdo) {
+    if ($pdo && !empty($changedEntries)) {
         try {
+            $inTx = $pdo->inTransaction();
+            if (!$inTx) {
+                $pdo->beginTransaction();
+            }
             $ins = $pdo->prepare("INSERT INTO `site_settings` (`setting_key`, `setting_value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)");
-            foreach ($newSettings as $k => $v) {
-                $valStr = is_string($v) ? $v : json_encode($v, JSON_UNESCAPED_SLASHES);
+            foreach ($changedEntries as $k => $valStr) {
                 $ins->execute([$k, $valStr]);
             }
+            if (!$inTx && $pdo->inTransaction()) {
+                $pdo->commit();
+            }
         } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             error_log("Settings DB save error: " . $e->getMessage());
         }
     }
 
-    // 2. Write to local JSON file for disk caching and backups
-    $file = __DIR__ . '/../config/settings.json';
-    file_put_contents($file, json_encode($updated, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
+    // 2. Write to local JSON file for disk caching and backups (only when changed)
+    if (!empty($changedEntries)) {
+        $file = __DIR__ . '/../config/settings.json';
+        @file_put_contents($file, json_encode($updated, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
+    }
 
-    // 3. Clear in-memory memoized cache
-    getSiteSettings(true);
+    // 3. Update static cache in-place (zero redundant full-table DB reload!)
+    getSiteSettings(false, $updated);
 
     return $updated;
 }
@@ -1483,6 +1634,24 @@ function pruneOldBackups($retentionLimit = 30)
         $toDelete = array_slice($archives, $retentionLimit);
         foreach ($toDelete as $item) {
             @unlink($item['path']);
+        }
+    }
+
+    // Prune expired DB tokens (>30d), stale audit logs (>180d), and stale cached ZIP archives (>7d)
+    $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
+    if ($pdo) {
+        try {
+            $pdo->exec("DELETE FROM `client_download_tokens` WHERE `expires_at` > 0 AND `expires_at` < UNIX_TIMESTAMP() - 2592000 LIMIT 5000");
+            $pdo->exec("DELETE FROM `audit_logs` WHERE `created_at` < NOW() - INTERVAL 180 DAY LIMIT 5000");
+        } catch (Exception $e) {}
+    }
+    $archiveDir = __DIR__ . '/../storage/archives';
+    if (is_dir($archiveDir)) {
+        $cutoff = time() - (7 * 86400);
+        foreach (glob($archiveDir . '/*.zip') ?: [] as $zipFile) {
+            if (is_file($zipFile) && @filemtime($zipFile) < $cutoff) {
+                @unlink($zipFile);
+            }
         }
     }
 }

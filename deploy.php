@@ -322,7 +322,7 @@ if ($action === 'sync_team_accounts') {
     require_once $repoDir . '/includes/functions.php';
     $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
     if ($pdo && function_exists('initDatabaseSchema')) {
-        initDatabaseSchema($pdo);
+        initDatabaseSchema($pdo, true);
     }
     $syncRes = function_exists('syncTeamAndStaffAccounts') ? syncTeamAndStaffAccounts(true) : ['added' => 0, 'updated' => 0, 'error' => 'Function unavailable'];
     if (function_exists('opcache_reset')) { @opcache_reset(); }
@@ -434,8 +434,8 @@ if (function_exists('initDatabaseSchema')) {
     try {
         $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
         if ($pdo) {
-            initDatabaseSchema($pdo);
-            $output[] = "Database schema verified & initialized (admin_users, site_settings, client_download_logs, system_backups).";
+            initDatabaseSchema($pdo, true);
+            $output[] = "Database schema & indexes verified and initialized (admin_users, site_settings, client_download_logs, system_backups).";
         }
     } catch (Throwable $e) {
         $output[] = "Database schema init notice: " . $e->getMessage();

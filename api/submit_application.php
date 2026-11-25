@@ -1,34 +1,58 @@
 <?php
-// api/submit_application.php - Handle Candidate Job Application Submissions
+// api/submit_application.php - Hardened Candidate Job Application Handler
 require_once __DIR__ . '/../includes/functions.php';
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    http_response_code(405);
     sendJSONResponse(false, 'Invalid request method.');
 }
 
-$jobId = (int)($_POST['job_id'] ?? 0);
-$jobTitle = sanitizeInput($_POST['job_title'] ?? '');
-$fullName = sanitizeInput($_POST['full_name'] ?? '');
-$email = sanitizeInput($_POST['email'] ?? '');
-$phone = sanitizeInput($_POST['phone'] ?? '');
-$portfolioUrl = sanitizeInput($_POST['portfolio_url'] ?? '');
-$linkedinUrl = sanitizeInput($_POST['linkedin_url'] ?? '');
-$coverNote = sanitizeInput($_POST['cover_note'] ?? '');
-
-if (empty($fullName) || empty($email)) {
-    sendJSONResponse(false, 'Please fill in your Full Name and Email Address.');
+// Honeypot spam trap
+if (trim((string)($_POST['website_url'] ?? '')) !== '') {
+    sendJSONResponse(true, 'Your application has been submitted successfully.');
 }
 
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    sendJSONResponse(false, 'Please provide a valid Email Address.');
+// Sliding-window rate limit (max 5 applications per 10 minutes per IP)
+if (function_exists('falhenRateLimitCheck') && !falhenRateLimitCheck('job_application', 5, 600)) {
+    http_response_code(429);
+    sendJSONResponse(false, 'Too many submissions. Please wait a few minutes before retrying.');
+}
+
+// Data Autocleaning (clean raw UTF-8 + strict http/https URL validation)
+$jobId        = (int)($_POST['job_id'] ?? 0);
+$jobTitle     = cleanTextInput($_POST['job_title'] ?? '', 150, false);
+$fullName     = cleanTextInput($_POST['full_name'] ?? '', 150, false);
+$email        = cleanEmailInput($_POST['email'] ?? '');
+$phone        = cleanPhoneInput($_POST['phone'] ?? '', 40);
+$portfolioUrl = cleanUrlInput($_POST['portfolio_url'] ?? '', 500);
+$linkedinUrl  = cleanUrlInput($_POST['linkedin_url'] ?? '', 500);
+$coverNote    = cleanTextInput($_POST['cover_note'] ?? '', 3000, true);
+
+if ($fullName === '' || $email === '') {
+    sendJSONResponse(false, 'Please fill in your Full Name and a valid Email Address.');
 }
 
 $currentSettings = getSiteSettings();
 $applications = $currentSettings['job_applications'] ?? [];
 if (!is_array($applications)) {
     $applications = [];
+}
+
+// Short-window deduplication (same email + job_id within 24 hours)
+$cutoff = time() - 86400;
+foreach ($applications as $existing) {
+    if (
+        strtolower((string)($existing['email'] ?? '')) === $email &&
+        (int)($existing['job_id'] ?? 0) === $jobId &&
+        strtotime((string)($existing['applied_at'] ?? '')) >= $cutoff
+    ) {
+        sendJSONResponse(true, 'Your application for this role is already on file. Our talent team will reach out soon.', [
+            'application_id' => (int)($existing['id'] ?? 0),
+            'duplicate'      => true
+        ]);
+    }
 }
 
 $maxId = 0;
@@ -40,21 +64,20 @@ foreach ($applications as $app) {
 }
 $newAppId = $maxId + 1;
 
-$newApp = [
-    'id' => $newAppId,
-    'job_id' => $jobId,
-    'job_title' => !empty($jobTitle) ? $jobTitle : 'General Application',
-    'full_name' => $fullName,
-    'email' => $email,
-    'phone' => $phone,
+$applications[] = [
+    'id'            => $newAppId,
+    'job_id'        => $jobId,
+    'job_title'     => $jobTitle !== '' ? $jobTitle : 'General Application',
+    'full_name'     => $fullName,
+    'email'         => $email,
+    'phone'         => $phone,
     'portfolio_url' => $portfolioUrl,
-    'linkedin_url' => $linkedinUrl,
-    'cover_note' => $coverNote,
-    'status' => 'new',
-    'applied_at' => date('Y-m-d H:i:s')
+    'linkedin_url'  => $linkedinUrl,
+    'cover_note'    => $coverNote,
+    'status'        => 'new',
+    'applied_at'    => date('Y-m-d H:i:s')
 ];
 
-$applications[] = $newApp;
 saveSiteSettings(['job_applications' => $applications]);
 
 sendJSONResponse(true, 'Your application has been submitted successfully! Our talent team will review your application and contact you soon.', [

@@ -14,10 +14,10 @@ $gaId = 'G-LJ91C0YXCH';
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
 
-  gtag('config', '<?php echo htmlspecialchars($gaId); ?>', {
+  gtag('config', '<?php echo htmlspecialchars($gaId, ENT_QUOTES, 'UTF-8'); ?>', {
     'send_page_view': true,
     'anonymize_ip': true,
-    'cookie_flags': 'SameSite=None;Secure'
+    'cookie_flags': 'SameSite=Lax;Secure'
   });
 
   // Client-side Custom Event Helper

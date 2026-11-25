@@ -471,28 +471,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // 4. Portfolio Filter Tabs
-  const filterBtns = document.querySelectorAll('.filter-btn');
-  const portfolioItems = document.querySelectorAll('.portfolio-card');
-
-  filterBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      filterBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-
-      const filter = btn.getAttribute('data-filter');
-
-      portfolioItems.forEach(item => {
-        const cat = item.getAttribute('data-category');
-        if (filter === 'all' || cat === filter) {
-          item.style.display = 'block';
-        } else {
-          item.style.display = 'none';
-        }
-      });
-    });
-  });
-
   // 5. Contact & Quote AJAX Form Handler
   const inquiryForm = document.getElementById('inquiryForm');
   const formFeedback = document.getElementById('formFeedback');
@@ -554,59 +532,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Character Counter
-    const projectDescInput = inquiryForm.querySelector('#projectDetails') || inquiryForm.querySelector('#projectDesc');
+    const projectDescInput = inquiryForm.querySelector('#projectDetails');
     const charCountEl = document.getElementById('charCount');
     if (projectDescInput && charCountEl) {
       projectDescInput.addEventListener('input', () => {
         charCountEl.textContent = `${projectDescInput.value.length}/500`;
       });
-    }
-  }
-
-  // 6. Impact / Hero Counter Scroll & Load Animation
-  const counterElements = document.querySelectorAll('.stat-counter-val[data-target], .impact-number[data-count]');
-  if (counterElements.length > 0) {
-    const animateCounter = (el) => {
-      if (el.dataset.animated === 'true') return;
-      el.dataset.animated = 'true';
-      const rawTarget = el.getAttribute('data-target') || el.getAttribute('data-count');
-      const target = parseInt(rawTarget, 10);
-      if (isNaN(target)) return;
-
-      const duration = 1600;
-      const startTime = performance.now();
-
-      const update = (now) => {
-        const elapsed = now - startTime;
-        const progress = Math.min(elapsed / duration, 1);
-        // Ease out expo
-        const ease = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
-        const current = Math.floor(ease * target);
-        el.textContent = current.toLocaleString();
-
-        if (progress < 1) {
-          requestAnimationFrame(update);
-        } else {
-          el.textContent = target.toLocaleString();
-        }
-      };
-
-      requestAnimationFrame(update);
-    };
-
-    if ('IntersectionObserver' in window) {
-      const counterObserver = new IntersectionObserver((entries, obs) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            animateCounter(entry.target);
-            obs.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.15 });
-
-      counterElements.forEach(el => counterObserver.observe(el));
-    } else {
-      counterElements.forEach(animateCounter);
     }
   }
 
@@ -976,17 +907,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // 9. Discovery Form Character Counter
-  const projectDesc = document.getElementById('projectDesc');
-  const charCount = document.getElementById('charCount');
-
-  if (projectDesc && charCount) {
-    projectDesc.addEventListener('input', () => {
-      const currentLength = projectDesc.value.length;
-      charCount.textContent = `${currentLength}/500`;
-    });
-  }
-
   // 10. Scroll To Top Button
   const scrollTopBtn = document.getElementById('scrollTopBtn');
   if (scrollTopBtn) {
@@ -996,7 +916,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         scrollTopBtn.classList.remove('visible');
       }
-    });
+    }, { passive: true });
 
     scrollTopBtn.addEventListener('click', () => {
       window.scrollTo({
@@ -1383,76 +1303,6 @@ document.addEventListener('DOMContentLoaded', () => {
           servicesScrollTicking = false;
         });
         servicesScrollTicking = true;
-      }
-    }, { passive: true });
-  }
-
-  // 13. Mobile Team Swiping Carousel Handler
-  const teamGrid = document.querySelector('.team-grid');
-  const teamPrevBtn = document.getElementById('teamPrevBtn');
-  const teamNextBtn = document.getElementById('teamNextBtn');
-  const teamDots = document.querySelectorAll('.team-dot');
-  const teamCards = document.querySelectorAll('.team-grid .team-card');
-
-  if (teamGrid && teamCards.length > 0) {
-    let activeTeamIndex = 0;
-
-    const updateActiveTeamDot = (index) => {
-      if (index < 0) index = 0;
-      if (index >= teamCards.length) index = teamCards.length - 1;
-      activeTeamIndex = index;
-
-      teamDots.forEach((dot, idx) => {
-        dot.classList.toggle('active', idx === activeTeamIndex);
-      });
-    };
-
-    const scrollToTeamCard = (index) => {
-      if (index < 0) index = teamCards.length - 1;
-      if (index >= teamCards.length) index = 0;
-      const targetCard = teamCards[index];
-      if (targetCard && teamGrid) {
-        teamGrid.scrollTo({
-          left: targetCard.offsetLeft,
-          behavior: 'smooth'
-        });
-        updateActiveTeamDot(index);
-      }
-    };
-
-    if (teamPrevBtn) {
-      teamPrevBtn.addEventListener('click', () => {
-        scrollToTeamCard(activeTeamIndex - 1);
-      });
-    }
-
-    if (teamNextBtn) {
-      teamNextBtn.addEventListener('click', () => {
-        scrollToTeamCard(activeTeamIndex + 1);
-      });
-    }
-
-    teamDots.forEach((dot, idx) => {
-      dot.addEventListener('click', () => {
-        scrollToTeamCard(idx);
-      });
-    });
-
-    let teamScrollTicking = false;
-    teamGrid.addEventListener('scroll', () => {
-      if (!teamScrollTicking) {
-        requestAnimationFrame(() => {
-          if (window.innerWidth <= 768) {
-            const scrollPos = teamGrid.scrollLeft;
-            const cardWidth = teamGrid.clientWidth;
-            if (cardWidth > 0) {
-              const newIndex = Math.round(scrollPos / cardWidth);
-              updateActiveTeamDot(newIndex);
-            }
-          }
-          teamScrollTicking = false;
-        });
-        teamScrollTicking = true;
       }
     }, { passive: true });
   }

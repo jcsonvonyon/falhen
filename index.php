@@ -15,21 +15,6 @@ $settings = getSiteSettings();
 $heroMedia = resolveHeroMediaConfig($settings);
 
 require_once __DIR__ . '/includes/header.php';
-
-// Fetch services from DB if available
-$pdo = getDBConnection();
-$services = [];
-$portfolioItems = [];
-$testimonials = [];
-
-if ($pdo) {
-    try {
-        $services = $pdo->query("SELECT * FROM `services` ORDER BY `featured` DESC, `id` ASC LIMIT 6")->fetchAll();
-        $portfolioItems = $pdo->query("SELECT * FROM `portfolio` ORDER BY `id` DESC LIMIT 6")->fetchAll();
-        $testimonials = $pdo->query("SELECT * FROM `testimonials` ORDER BY `id` ASC LIMIT 3")->fetchAll();
-    } catch (Exception $e) {
-    }
-}
 ?>
 
 <!-- Hero Section: Instant Poster Backup + Chromeless Autoplay Video Stage -->

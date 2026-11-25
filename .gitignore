@@ -26,10 +26,14 @@ Thumbs.db
 # Temporary storage / uploads
 scratch/
 tmp/
-storage/
+storage/*
+!storage/.htaccess
 storage/archives/
 backups/*gdrive_cache*
 config/downloads_log.json
 config/cloudinary_sync_map.json
+.agent/
 .agents/
 graphify-out/
+uploads/vendors/*
+!uploads/vendors/.htaccess

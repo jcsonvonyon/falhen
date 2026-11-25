@@ -1,11 +1,9 @@
-# Protect sensitive configuration files and archives from direct HTTP access
-<FilesMatch "\.(json|sql|env|ini|log|sock|zip|csv|tar|gz|bak)$">
-    <IfModule mod_authz_core.c>
-        Require all denied
-    </IfModule>
-    <IfModule !mod_authz_core.c>
-        Order allow,deny
-        Deny from all
-    </IfModule>
-</FilesMatch>
-
+# Deny ALL direct HTTP access to config/ (including PHP config scripts and JSON stores)
+Options -Indexes
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
