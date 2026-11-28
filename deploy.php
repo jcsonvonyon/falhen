@@ -164,6 +164,151 @@ if ($action === 'cat_error_log') {
     exit;
 }
 
+if ($action === 'sso_directory_export') {
+    header('Content-Type: application/json; charset=UTF-8');
+    require_once $repoDir . '/config/db.php';
+    require_once $repoDir . '/includes/functions.php';
+    $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
+    $byEmail = [];
+    foreach (getStaffAccountsRepo() as $st) {
+        $em = strtolower(trim((string)($st['email'] ?? '')));
+        if ($em === '') continue;
+        $acc = findStaffAccountByIdentifier($em, true) ?: $st;
+        $byEmail[$em] = [
+            'id' => $acc['id'] ?? ($st['id'] ?? 0),
+            'username' => $acc['username'] ?? ($st['username'] ?? ''),
+            'email' => $em,
+            'alt_email' => strtolower(trim((string)($acc['alt_email'] ?? ($st['alt_email'] ?? '')))),
+            'full_name' => $acc['full_name'] ?? ($st['full_name'] ?? ''),
+            'role' => $acc['role'] ?? ($st['role'] ?? 'Staff'),
+            'is_owner' => !empty($acc['is_owner']) ? 1 : 0,
+            'status' => $acc['status'] ?? 'active',
+            'password_hash' => (string)($acc['password_hash'] ?? ''),
+            'alt_hashes' => $acc['_alt_password_hashes'] ?? []
+        ];
+    }
+    if ($pdo) {
+        try {
+            $rows = $pdo->query("SELECT id, username, email, alt_email, full_name, role, is_owner, status, password_hash FROM `admin_users` ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $r) {
+                $em = strtolower(trim((string)($r['email'] ?? '')));
+                if ($em === '') continue;
+                if (!isset($byEmail[$em])) {
+                    $byEmail[$em] = [
+                        'id' => $r['id'],
+                        'username' => $r['username'],
+                        'email' => $em,
+                        'alt_email' => strtolower(trim((string)($r['alt_email'] ?? ''))),
+                        'full_name' => $r['full_name'],
+                        'role' => $r['role'],
+                        'is_owner' => (int)$r['is_owner'],
+                        'status' => $r['status'],
+                        'password_hash' => (string)$r['password_hash'],
+                        'alt_hashes' => []
+                    ];
+                } else {
+                    if (!empty($r['alt_email'])) $byEmail[$em]['alt_email'] = strtolower(trim((string)$r['alt_email']));
+                    if (!empty($r['password_hash']) && $r['password_hash'] !== $byEmail[$em]['password_hash']) {
+                        $byEmail[$em]['alt_hashes'][] = $byEmail[$em]['password_hash'];
+                        $byEmail[$em]['password_hash'] = (string)$r['password_hash'];
+                    }
+                }
+            }
+        } catch (Throwable $e) {}
+    }
+    echo json_encode(['success' => true, 'accounts' => array_values($byEmail)]);
+    exit;
+}
+
+if ($action === 'sso_verify_password') {
+    header('Content-Type: application/json; charset=UTF-8');
+    require_once $repoDir . '/config/db.php';
+    require_once $repoDir . '/includes/functions.php';
+    require_once $repoDir . '/includes/mxroute_auth.php';
+    $rawIn = file_get_contents('php://input');
+    $jsonIn = $rawIn ? (@json_decode($rawIn, true) ?: []) : [];
+    $identifier = trim((string)($_POST['email'] ?? $_GET['email'] ?? $jsonIn['email'] ?? $jsonIn['identifier'] ?? ''));
+    $password = (string)($_POST['password'] ?? $jsonIn['password'] ?? '');
+    if ($identifier === '' || $password === '') {
+        echo json_encode(['authenticated' => false, 'error' => 'Missing credentials']);
+        exit;
+    }
+    $acc = findStaffAccountByIdentifier($identifier, true);
+    $matched = false;
+    if ($acc) {
+        if (!empty($acc['password_hash']) && password_verify($password, (string)$acc['password_hash'])) {
+            $matched = true;
+        } elseif (!empty($acc['_alt_password_hashes']) && is_array($acc['_alt_password_hashes'])) {
+            foreach ($acc['_alt_password_hashes'] as $ah) {
+                if ($ah && password_verify($password, (string)$ah)) {
+                    $matched = true;
+                    syncStaffPasswordAcrossStores($acc['email'] ?? $identifier, $acc['username'] ?? '', (string)$ah);
+                    break;
+                }
+            }
+        }
+    }
+    if ($matched && $acc) {
+        echo json_encode([
+            'authenticated' => true,
+            'email' => strtolower(trim((string)($acc['email'] ?? $identifier))),
+            'username' => $acc['username'] ?? '',
+            'full_name' => $acc['full_name'] ?? '',
+            'role' => !empty($acc['is_owner']) ? 'Super Admin' : ($acc['role'] ?? 'Member'),
+            'alt_email' => strtolower(trim((string)($acc['alt_email'] ?? ''))),
+            'is_owner' => !empty($acc['is_owner']) ? 1 : 0
+        ]);
+        exit;
+    }
+    echo json_encode(['authenticated' => false]);
+    exit;
+}
+
+if ($action === 'sso_sync_password') {
+    header('Content-Type: application/json; charset=UTF-8');
+    require_once $repoDir . '/config/db.php';
+    require_once $repoDir . '/includes/functions.php';
+    require_once $repoDir . '/includes/mxroute_auth.php';
+    $rawIn = file_get_contents('php://input');
+    $jsonIn = $rawIn ? (@json_decode($rawIn, true) ?: []) : [];
+    $identifier = trim((string)($_POST['email'] ?? $jsonIn['email'] ?? ''));
+    $newPassword = (string)($_POST['new_password'] ?? $jsonIn['new_password'] ?? $jsonIn['newPassword'] ?? '');
+    if ($identifier === '' || strlen($newPassword) < 8) {
+        echo json_encode(['success' => false, 'error' => 'Invalid email or password length']);
+        exit;
+    }
+    $acc = findStaffAccountByIdentifier($identifier, true);
+    $targetEmail = strtolower(trim((string)($acc['email'] ?? $identifier)));
+    $targetUser = strtolower(trim((string)($acc['username'] ?? explode('@', $targetEmail)[0])));
+    $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
+    $synced = syncStaffPasswordAcrossStores($targetEmail, $targetUser, $newHash);
+    echo json_encode(['success' => (bool)$synced, 'email' => $targetEmail, 'username' => $targetUser]);
+    exit;
+}
+
+if ($action === 'sso_send_otp') {
+    header('Content-Type: application/json; charset=UTF-8');
+    require_once $repoDir . '/config/db.php';
+    require_once $repoDir . '/includes/functions.php';
+    require_once $repoDir . '/includes/smtp_mailer.php';
+    $rawIn = file_get_contents('php://input');
+    $jsonIn = $rawIn ? (@json_decode($rawIn, true) ?: []) : [];
+    $recipient = trim((string)($_POST['to'] ?? $jsonIn['to'] ?? ''));
+    $code = trim((string)($_POST['code'] ?? $jsonIn['code'] ?? ''));
+    $fullName = trim((string)($_POST['full_name'] ?? $jsonIn['full_name'] ?? 'Falhen Staff'));
+    $username = trim((string)($_POST['username'] ?? $jsonIn['username'] ?? ''));
+    $corpEmail = trim((string)($_POST['corp_email'] ?? $jsonIn['corp_email'] ?? ''));
+    if ($recipient === '' || $code === '') {
+        echo json_encode(['success' => false, 'error' => 'Missing recipient or code']);
+        exit;
+    }
+    $GLOBALS['falhen_last_mail_result'] = null;
+    $sent = (bool)sendStaffPasswordResetOtpEmail($recipient, $code, $fullName, $username ?: explode('@', $corpEmail ?: $recipient)[0], $corpEmail ?: $recipient);
+    $meta = is_array($GLOBALS['falhen_last_mail_result'] ?? null) ? $GLOBALS['falhen_last_mail_result'] : [];
+    echo json_encode(['success' => $sent, 'delivered_to' => $recipient, 'meta' => $meta]);
+    exit;
+}
+
 if ($action === 'diag_auth') {
     require_once $repoDir . '/config/db.php';
     require_once $repoDir . '/includes/functions.php';
