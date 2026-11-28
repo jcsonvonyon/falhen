@@ -286,6 +286,61 @@ if ($action === 'sso_sync_password') {
     exit;
 }
 
+if ($action === 'sso_sync_alt_email') {
+    header('Content-Type: application/json; charset=UTF-8');
+    require_once $repoDir . '/config/db.php';
+    require_once $repoDir . '/includes/functions.php';
+    $rawIn = file_get_contents('php://input');
+    $jsonIn = $rawIn ? (@json_decode($rawIn, true) ?: []) : [];
+    $identifier = strtolower(trim((string)($_POST['email'] ?? $jsonIn['email'] ?? '')));
+    $altEmail = strtolower(trim((string)($_POST['alt_email'] ?? $jsonIn['alt_email'] ?? $jsonIn['personalEmail'] ?? '')));
+    if ($identifier === '') {
+        echo json_encode(['success' => false, 'error' => 'Missing email identifier']);
+        exit;
+    }
+    if ($altEmail !== '' && (!filter_var($altEmail, FILTER_VALIDATE_EMAIL) || str_ends_with($altEmail, '@falhen.com'))) {
+        echo json_encode(['success' => false, 'error' => 'Alternate email must be a valid external email address outside @falhen.com']);
+        exit;
+    }
+    $acc = findStaffAccountByIdentifier($identifier, true);
+    $targetEmail = strtolower(trim((string)($acc['email'] ?? $identifier)));
+    $targetUser = strtolower(trim((string)($acc['username'] ?? explode('@', $targetEmail)[0])));
+
+    $updatedDb = false;
+    $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
+    if ($pdo) {
+        try {
+            $stmt = $pdo->prepare("UPDATE `admin_users` SET `alt_email` = ? WHERE LOWER(`email`) = ? OR LOWER(`username`) = ?");
+            $stmt->execute([$altEmail, $targetEmail, $targetUser]);
+            $updatedDb = true;
+        } catch (Throwable $e) {}
+    }
+
+    $updatedRepo = false;
+    $repo = getStaffAccountsRepo();
+    foreach ($repo as &$r) {
+        $rEm = strtolower(trim((string)($r['email'] ?? '')));
+        $rUs = strtolower(trim((string)($r['username'] ?? '')));
+        if ($rEm === $targetEmail || $rUs === $targetUser) {
+            $r['alt_email'] = $altEmail;
+            $updatedRepo = true;
+        }
+    }
+    unset($r);
+    if ($updatedRepo && function_exists('saveStaffAccountsRepo')) {
+        saveStaffAccountsRepo($repo);
+    }
+
+    echo json_encode([
+        'success' => ($updatedDb || $updatedRepo),
+        'email' => $targetEmail,
+        'alt_email' => $altEmail,
+        'updated_db' => $updatedDb,
+        'updated_repo' => $updatedRepo
+    ]);
+    exit;
+}
+
 if ($action === 'sso_send_otp') {
     header('Content-Type: application/json; charset=UTF-8');
     require_once $repoDir . '/config/db.php';
