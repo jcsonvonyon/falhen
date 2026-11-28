@@ -370,27 +370,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
 
                         if ($view === 'staff' && empty($error)) {
-                            // Tier 1: Local Password Hash Verification (MySQL admin_users / settings.json with split-brain auto-heal)
+                            // Tier 1: Single Authoritative Password Hash Verification (MySQL admin_users synced with settings.json)
                             $localHashMatched = false;
-                            $matchedAltHash = null;
-                            if ($account) {
-                                if (!empty($account['password_hash']) && password_verify($password, $account['password_hash'])) {
-                                    $localHashMatched = true;
-                                } elseif (!empty($account['_alt_password_hashes']) && is_array($account['_alt_password_hashes'])) {
-                                    foreach ($account['_alt_password_hashes'] as $altH) {
-                                        if (!empty($altH) && password_verify($password, $altH)) {
-                                            $localHashMatched = true;
-                                            $matchedAltHash = $altH;
-                                            break;
-                                        }
-                                    }
-                                }
+                            if ($account && !empty($account['password_hash']) && password_verify($password, $account['password_hash'])) {
+                                $localHashMatched = true;
                             }
                             if ($account && $localHashMatched) {
-                                if ($matchedAltHash !== null) {
-                                    // Auto-heal divergent hash across DB and settings.json immediately
-                                    syncStaffPasswordAcrossStores($account['email'] ?? $cleanInput, $account['username'] ?? '', $matchedAltHash);
-                                }
                                 $stStatus = strtolower(trim((string) ($account['status'] ?? 'active')));
                                 $actStatus = strtolower(trim((string) ($account['activation_status'] ?? 'activated')));
                                 if ($stStatus === 'pending_activation' || $actStatus === 'pending') {
@@ -413,8 +398,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 }
                             }
 
-                            // Tier 2: Live MXroute IMAP SSL Protocol Fallback + Seamless Password Sync
-                            if (!$authenticated && $view === 'staff' && empty($error)) {
+                            // Tier 2: Live MXroute IMAP SSL Protocol Fallback ONLY when no local password hash is set yet
+                            if (!$authenticated && $view === 'staff' && empty($error) && (empty($account) || empty($account['password_hash']))) {
                                 $targetCorpEmail = $isEmailInput
                                     ? strtolower($cleanInput)
                                     : strtolower(trim((string) ($account['email'] ?? '')));

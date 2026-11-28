@@ -234,23 +234,15 @@ if ($action === 'sso_verify_password') {
         exit;
     }
     $acc = findStaffAccountByIdentifier($identifier, true);
+    $hasAuthoritativePassword = ($acc && !empty($acc['password_hash']));
     $matched = false;
-    if ($acc) {
-        if (!empty($acc['password_hash']) && password_verify($password, (string)$acc['password_hash'])) {
-            $matched = true;
-        } elseif (!empty($acc['_alt_password_hashes']) && is_array($acc['_alt_password_hashes'])) {
-            foreach ($acc['_alt_password_hashes'] as $ah) {
-                if ($ah && password_verify($password, (string)$ah)) {
-                    $matched = true;
-                    syncStaffPasswordAcrossStores($acc['email'] ?? $identifier, $acc['username'] ?? '', (string)$ah);
-                    break;
-                }
-            }
-        }
+    if ($hasAuthoritativePassword && password_verify($password, (string)$acc['password_hash'])) {
+        $matched = true;
     }
     if ($matched && $acc) {
         echo json_encode([
             'authenticated' => true,
+            'has_authoritative_password' => true,
             'email' => strtolower(trim((string)($acc['email'] ?? $identifier))),
             'username' => $acc['username'] ?? '',
             'full_name' => $acc['full_name'] ?? '',
@@ -260,7 +252,10 @@ if ($action === 'sso_verify_password') {
         ]);
         exit;
     }
-    echo json_encode(['authenticated' => false]);
+    echo json_encode([
+        'authenticated' => false,
+        'has_authoritative_password' => $hasAuthoritativePassword
+    ]);
     exit;
 }
 

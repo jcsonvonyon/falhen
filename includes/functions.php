@@ -4092,22 +4092,24 @@ function findStaffAccountByIdentifier($input, $allowAltEmailForRecovery = false)
         : ($staffRow['password_hash'] ?? '');
     $unified['is_owner'] = (!empty($dbRow['is_owner']) || !empty($staffRow['is_owner']) || isOwnerUser($unified['email'], $unified['username'])) ? 1 : 0;
 
-    // Collect distinct secondary hashes across stores so login can auto-heal any split-brain hash mismatch
-    $altHashes = [];
-    if (!empty($staffRow['password_hash']) && $staffRow['password_hash'] !== $unified['password_hash']) {
-        $altHashes[] = (string) $staffRow['password_hash'];
-    }
-    if ($unified['is_owner']) {
-        $adminProf = getAdminUserProfile();
-        if (!empty($adminProf['password_hash'])) {
-            if (empty($unified['password_hash'])) {
-                $unified['password_hash'] = $adminProf['password_hash'];
-            } elseif ($adminProf['password_hash'] !== $unified['password_hash'] && !in_array($adminProf['password_hash'], $altHashes, true)) {
-                $altHashes[] = (string) $adminProf['password_hash'];
+    // Enforce single authoritative password hash per account (MySQL admin_users is authoritative;
+    // if settings.json or admin_profile carries a stale divergent hash, auto-overwrite them with the authoritative hash)
+    if (!empty($unified['password_hash'])) {
+        if (!empty($staffRow['password_hash']) && $staffRow['password_hash'] !== $unified['password_hash']) {
+            syncStaffPasswordAcrossStores($unified['email'], $unified['username'], (string) $unified['password_hash']);
+        } elseif ($unified['is_owner']) {
+            $adminProf = getAdminUserProfile();
+            if (!empty($adminProf['password_hash']) && $adminProf['password_hash'] !== $unified['password_hash']) {
+                syncStaffPasswordAcrossStores($unified['email'], $unified['username'], (string) $unified['password_hash']);
             }
         }
+    } elseif ($unified['is_owner']) {
+        $adminProf = getAdminUserProfile();
+        if (!empty($adminProf['password_hash'])) {
+            $unified['password_hash'] = (string) $adminProf['password_hash'];
+        }
     }
-    $unified['_alt_password_hashes'] = $altHashes;
+    $unified['_alt_password_hashes'] = [];
 
     // Final corporate email sanity check
     if (!empty($unified['email']) && !isValidCorporateFalhenEmail($unified['email'])) {
