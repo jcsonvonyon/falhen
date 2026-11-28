@@ -322,8 +322,8 @@ if ($action === 'sso_sync_alt_email') {
         }
     }
     unset($r);
-    if ($updatedRepo && function_exists('saveStaffAccountsRepo')) {
-        saveStaffAccountsRepo($repo);
+    if ($updatedRepo) {
+        saveSiteSettings(['staff_accounts' => array_values($repo)]);
     }
 
     echo json_encode([

@@ -3612,7 +3612,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $username = strtolower(trim(explode('@', $email)[0]));
         }
         $dob = trim(strip_tags($_POST['dob'] ?? ''));
-        $altEmail = trim(strip_tags($_POST['alt_email'] ?? $_POST['alternative_email'] ?? ''));
+        $altEmail = strtolower(trim(strip_tags($_POST['alt_email'] ?? $_POST['alternative_email'] ?? '')));
+        if ($altEmail !== '') {
+            if (!filter_var($altEmail, FILTER_VALIDATE_EMAIL) || str_ends_with($altEmail, '@falhen.com') || str_ends_with($altEmail, '@falhenmedia.com')) {
+                $redirTarget = ($sId > 0) ? ('index.php?section=staff_accounts&edit_id=' . $sId) : 'index.php?section=staff_accounts&sub_action=add';
+                header('Location: ' . $redirTarget . '&error=' . urlencode('Invalid Alternative Email Address. Please enter a valid external email address (e.g. Gmail, Yahoo, iCloud) outside @falhen.com for OTP recovery.'));
+                exit;
+            }
+        }
         $role = trim(strip_tags($_POST['role'] ?? 'Staff'));
         $designation = trim(strip_tags($_POST['designation'] ?? ''));
         if (empty($designation)) {
@@ -3649,10 +3656,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $items = array_values(getStaffAccountsRepo());
         $found = false;
         $activeCodeUsed = '';
+        $previousAltEmail = '';
         $newPwdHash = !empty($password) ? password_hash($password, PASSWORD_DEFAULT) : null;
 
         foreach ($items as &$it) {
             if ((int)($it['id'] ?? 0) === $sId) {
+                $previousAltEmail = strtolower(trim((string)($it['alt_email'] ?? '')));
                 $it['full_name']   = $fullName;
                 $it['username']    = $username;
                 $it['email']       = $email;
@@ -3668,7 +3677,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $it['activation_code'] = generateStaffActivationCode();
                     $it['activation_status'] = ($status === 'active' ? 'activated' : 'pending');
                 }
-                $activeCodeUsed = $it['activation_code'];
+                if ($status === 'pending_activation' || $regenCode) {
+                    $activeCodeUsed = $it['activation_code'];
+                }
 
                 if ($newPwdHash !== null) {
                     $it['password_hash'] = $newPwdHash;
@@ -3733,17 +3744,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        // Dispatch 6-digit Activation Code via SMTP to Alternative Email
+        // Dispatch 6-digit Activation Code via SMTP to Alternative Email only when pending activation or explicitly regenerated
         if (!empty($altEmail) && !empty($activeCodeUsed)) {
             sendStaffActivationEmail($altEmail, $activeCodeUsed, $fullName, $email);
         }
 
-        if (!empty($activeCodeUsed)) {
-            $_SESSION['flash_activation_notice'] = [
-                'code' => $activeCodeUsed,
-                'alt_email' => $altEmail,
-            ];
-        }
+        $_SESSION['flash_activation_notice'] = [
+            'staff_name' => $fullName,
+            'email' => $email,
+            'alt_email' => $altEmail,
+            'alt_email_updated' => ($altEmail !== '' && $altEmail !== $previousAltEmail),
+            'activation_dispatched' => (!empty($altEmail) && !empty($activeCodeUsed)),
+        ];
 
         header('Location: index.php?section=staff_accounts&edit_id=' . $targetId . '&saved=1');
         exit;
@@ -13930,21 +13942,52 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </div>
                 <?php endif; ?>
 
-                <?php if (isset($_GET['saved'])): ?>
-                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 14px 20px; border-radius: 12px; font-weight: 700; font-size: 0.9rem; margin-bottom: 24px; display: flex; flex-direction: column; gap: 6px;">
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-circle-check" style="color: #22c55e; font-size: 1.1rem;"></i> <span>Staff account details saved successfully!</span>
+                <?php if (isset($_GET['saved'])):
+                    $flashActivationNotice = $_SESSION['flash_activation_notice'] ?? null;
+                    unset($_SESSION['flash_activation_notice']);
+                    $popStaffName = $flashActivationNotice['staff_name'] ?? ($editingStaff['full_name'] ?? 'Staff Member');
+                    $popAltEmail = $flashActivationNotice['alt_email'] ?? ($editingStaff['alt_email'] ?? '');
+                    $popAltUpdated = !empty($flashActivationNotice['alt_email_updated']);
+                ?>
+                    <div id="staff-update-popup-toast" role="status" aria-live="polite" style="position: fixed; top: 24px; right: 24px; z-index: 9999; width: min(410px, calc(100vw - 32px)); background: #0f172a; color: #f8fafc; border: 1px solid rgba(255,255,255,0.12); border-left: 4px solid #10b981; border-radius: 16px; padding: 16px 18px; box-shadow: 0 24px 48px -12px rgba(15,23,42,0.45); display: flex; align-items: flex-start; gap: 14px; animation: fhStaffPopupIn 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;">
+                        <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(16, 185, 129, 0.16); color: #34d399; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.05rem;">
+                            <i class="fa-solid fa-circle-check"></i>
                         </div>
-                        <?php
-                        $flashActivationNotice = $_SESSION['flash_activation_notice'] ?? null;
-                        unset($_SESSION['flash_activation_notice']);
-                        ?>
-                        <?php if (!empty($flashActivationNotice['code'])): ?>
-                            <div style="margin-top: 6px; padding-top: 8px; border-top: 1px solid #dcfce7; color: #0f172a; font-size: 0.86rem; font-weight: 600;">
-                                <i class="fa-solid fa-envelope-circle-check" style="color: #2563eb;"></i> <strong>Activation Code Dispatched:</strong> 6-Digit Activation Code <strong style="font-size: 1.15rem; color: #dc2626; letter-spacing: 2px; padding: 2px 8px; background: #ffffff; border: 1px solid #fecaca; border-radius: 6px;"><?php echo htmlspecialchars($flashActivationNotice['code']); ?></strong> has been sent to the staff member's alternative email (<strong><?php echo htmlspecialchars($flashActivationNotice['alt_email'] ?: 'Alternative Email'); ?></strong>) to activate login access.
+                        <div style="flex: 1; min-width: 0;">
+                            <div style="font-weight: 800; font-size: 0.92rem; color: #ffffff; margin-bottom: 3px; letter-spacing: -0.01em;">
+                                <?php echo $popAltUpdated ? 'Alternate Recovery Email Updated' : 'Staff Account Updated'; ?>
                             </div>
-                        <?php endif; ?>
+                            <div style="font-size: 0.81rem; color: #cbd5e1; line-height: 1.45;">
+                                <?php if (!empty($popAltEmail)): ?>
+                                    <strong><?php echo htmlspecialchars($popStaffName); ?></strong> &bull; Primary OTP recovery routed to <strong style="color: #6ee7b7;"><?php echo htmlspecialchars($popAltEmail); ?></strong>.
+                                <?php else: ?>
+                                    <strong><?php echo htmlspecialchars($popStaffName); ?></strong> profile changes saved and synchronized across Falhen Workspace.
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <button type="button" onclick="var el=document.getElementById('staff-update-popup-toast'); if(el){el.style.opacity='0'; el.style.transform='translateY(-8px) scale(0.96)'; setTimeout(function(){el.remove();},220);}" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 4px; font-size: 0.95rem; line-height: 1;" aria-label="Dismiss notification">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
                     </div>
+                    <style>
+                        @keyframes fhStaffPopupIn {
+                            from { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.95); }
+                            to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+                        }
+                        #staff-update-popup-toast {
+                            transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+                        }
+                    </style>
+                    <script>
+                        setTimeout(function() {
+                            var pop = document.getElementById('staff-update-popup-toast');
+                            if (pop) {
+                                pop.style.opacity = '0';
+                                pop.style.transform = 'translateY(-8px) scale(0.96)';
+                                setTimeout(function() { if (pop.parentNode) pop.remove(); }, 220);
+                            }
+                        }, 5500);
+                    </script>
                 <?php endif; ?>
 
                 <?php if (isset($_GET['deleted'])): ?>
@@ -14240,10 +14283,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         </div>
                                     <?php endif; ?>
 
-                                    <?php if (($stItem['status'] ?? '') === 'pending_activation' && !empty($stItem['activation_code'])): ?>
-                                        <div style="font-size: 0.78rem; color: #dc2626; margin-bottom: 10px; background: #fef2f2; border: 1px solid #fecaca; padding: 4px 10px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; font-weight: 700;">
-                                            <span><i class="fa-solid fa-key"></i> Code: <strong style="letter-spacing: 1px; font-family: monospace; font-size: 0.88rem;"><?php echo htmlspecialchars($stItem['activation_code']); ?></strong></span>
-                                            <span style="font-size: 0.7rem; color: #b91c1c; background: #ffffff; padding: 1px 6px; border-radius: 4px; border: 1px solid #fca5a5;">Code Sent</span>
+                                    <?php if (($stItem['status'] ?? '') === 'pending_activation'): ?>
+                                        <div style="font-size: 0.78rem; color: #b45309; margin-bottom: 10px; background: #fffbeb; border: 1px solid #fde68a; padding: 4px 10px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; font-weight: 700;">
+                                            <span><i class="fa-solid fa-envelope-circle-check"></i> Activation Email Sent</span>
+                                            <span style="font-size: 0.7rem; color: #b45309; background: #ffffff; padding: 1px 6px; border-radius: 4px; border: 1px solid #fcd34d;">Awaiting Verification</span>
                                         </div>
                                     <?php endif; ?>
                                 </div>

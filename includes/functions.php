@@ -3740,7 +3740,43 @@ function getStaffAccountsRepo()
                 $modified = true;
             }
         }
+    }
 
+    // Hydrate alt_email and status from MySQL admin_users so admin edit forms and profiles stay strictly in sync
+    if (function_exists('getDBConnection')) {
+        $pdo = getDBConnection();
+        if ($pdo) {
+            try {
+                $dbRows = $pdo->query("SELECT username, email, alt_email, status FROM `admin_users`")->fetchAll(PDO::FETCH_ASSOC);
+                $dbByEmail = [];
+                $dbByUser = [];
+                foreach ($dbRows as $dr) {
+                    $dEm = strtolower(trim((string) ($dr['email'] ?? '')));
+                    $dUs = strtolower(trim((string) ($dr['username'] ?? '')));
+                    if ($dEm !== '') $dbByEmail[$dEm] = $dr;
+                    if ($dUs !== '') $dbByUser[$dUs] = $dr;
+                }
+                foreach ($items as $idx => &$item) {
+                    $iEm = strtolower(trim((string) ($item['email'] ?? '')));
+                    $iUs = strtolower(trim((string) ($item['username'] ?? '')));
+                    $matchDr = $dbByEmail[$iEm] ?? ($dbByUser[$iUs] ?? null);
+                    if ($matchDr) {
+                        $dbAlt = trim((string) ($matchDr['alt_email'] ?? ''));
+                        $currAlt = trim((string) ($item['alt_email'] ?? ''));
+                        if ($dbAlt !== '' && ($currAlt === '' || str_ends_with(strtolower($currAlt), '@falhen.com'))) {
+                            $item['alt_email'] = $dbAlt;
+                            $modified = true;
+                        }
+                    }
+                }
+                unset($item);
+            } catch (Exception $e) {
+            }
+        }
+    }
+
+    foreach ($items as $item) {
+        $id = (int) ($item['id'] ?? 0);
         if ($id > 0) {
             $keyed[$id] = $item;
         } else if (!empty($item['username'])) {
