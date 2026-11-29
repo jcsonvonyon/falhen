@@ -32,8 +32,8 @@ if (!$isCli) {
 }
 
 $jobId = $isCli
-    ? trim((string)($argv[1] ?? ''))
-    : trim((string)($GLOBALS['FALHEN_INTERNAL_JOB_ID'] ?? ''));
+    ? trim((string) ($argv[1] ?? ''))
+    : trim((string) ($GLOBALS['FALHEN_INTERNAL_JOB_ID'] ?? ''));
 
 // Strict job ID format validation (prevents injection / XSS)
 if ($jobId !== '' && !preg_match('/^sync_[a-f0-9]{10}$/', $jobId)) {
@@ -44,6 +44,28 @@ $jobsFile = __DIR__ . '/../config/cloudinary_sync_jobs.json';
 if (!file_exists($jobsFile)) {
     exit("No active sync jobs found.\n");
 }
+
+$updateJobAtomic = function (string $targetJobId, callable $mutator) use ($jobsFile): ?array {
+    $fp = @fopen($jobsFile, 'c+');
+    if (!$fp) return null;
+    @flock($fp, LOCK_EX);
+    @rewind($fp);
+    $allJobs = @json_decode((string)stream_get_contents($fp), true);
+    if (!is_array($allJobs)) $allJobs = [];
+    if (empty($allJobs[$targetJobId])) {
+        @flock($fp, LOCK_UN);
+        @fclose($fp);
+        return null;
+    }
+    $mutator($allJobs[$targetJobId]);
+    @ftruncate($fp, 0);
+    @rewind($fp);
+    @fwrite($fp, json_encode($allJobs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    @fflush($fp);
+    @flock($fp, LOCK_UN);
+    @fclose($fp);
+    return $allJobs[$targetJobId];
+};
 
 $jobs = @json_decode(file_get_contents($jobsFile), true) ?: [];
 if ($jobId === '') {
@@ -59,43 +81,54 @@ if ($jobId === '' || empty($jobs[$jobId])) {
     exit("Sync job not found or already completed.\n");
 }
 
-$job = &$jobs[$jobId];
-$job['status'] = 'processing';
-$job['updated_at'] = date('c');
-@file_put_contents($jobsFile, json_encode($jobs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
+$job = $updateJobAtomic($jobId, function (&$j) {
+    $j['status'] = 'processing';
+    $j['updated_at'] = date('c');
+});
+if (!$job) {
+    exit("Sync job could not be locked.\n");
+}
 
 $slug = $job['slug'] ?? 'gallery';
-$albumId = (int)($job['album_id'] ?? 0);
+$albumId = (int) ($job['album_id'] ?? 0);
+$driveFolderId = trim((string)($job['drive_folder_id'] ?? ''));
+$forceRefresh = !empty($job['force_refresh']);
 $photos = $job['photos'] ?? [];
 $total = count($photos);
 $syncedPhotos = $job['synced_photos'] ?? [];
 $processed = count($syncedPhotos);
 
-echo "[" . date('Y-m-d H:i:s') . "] Background Sync Worker started for Job [{$jobId}] — Total: {$total}\n";
+echo "[" . date('Y-m-d H:i:s') . "] Background Sync Worker started for Job [{$jobId}] (Folder: " . ($driveFolderId ?: 'direct') . ") — Total: {$total}\n";
 
 foreach (array_slice($photos, $processed) as $rawPhoto) {
     $currIdx = $processed + 1;
-    $syncRes = syncSinglePhotoToCloudinary($rawPhoto, $slug, $currIdx);
+    $syncRes = syncSinglePhotoToCloudinary($rawPhoto, $slug, $currIdx, $driveFolderId, $forceRefresh);
     $syncedPhotos[] = (!empty($syncRes['success']) && !empty($syncRes['url'])) ? $syncRes['url'] : $rawPhoto;
 
     $processed++;
-    $job['processed'] = $processed;
-    $job['percent'] = ($total > 0) ? min(100, round(($processed / $total) * 100)) : 100;
-    $job['synced_photos'] = $syncedPhotos;
-    $job['updated_at'] = date('c');
+    $pct = ($total > 0) ? min(100, round(($processed / $total) * 100)) : 100;
 
     if ($processed % 4 === 0 || $processed === $total) {
-        @file_put_contents($jobsFile, json_encode($jobs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
-        echo "Progress: {$processed}/{$total} (" . $job['percent'] . "%)\n";
+        $updateJobAtomic($jobId, function (&$j) use ($processed, $pct, $syncedPhotos) {
+            $j['processed'] = $processed;
+            $j['percent'] = $pct;
+            $j['synced_photos'] = $syncedPhotos;
+            $j['updated_at'] = date('c');
+        });
+        echo "Progress: {$processed}/{$total} ({$pct}%)\n";
     }
 
-    usleep(100000);
+    usleep(80000);
 }
 
-$job['status'] = 'completed';
-$job['percent'] = 100;
-$job['completed_at'] = date('c');
-@file_put_contents($jobsFile, json_encode($jobs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
+$updateJobAtomic($jobId, function (&$j) use ($processed, $syncedPhotos) {
+    $j['status'] = 'completed';
+    $j['processed'] = $processed;
+    $j['percent'] = 100;
+    $j['synced_photos'] = $syncedPhotos;
+    $j['completed_at'] = date('c');
+    $j['updated_at'] = date('c');
+});
 
 if ($albumId > 0 && !empty($syncedPhotos)) {
     $settings = getSiteSettings();
@@ -103,12 +136,12 @@ if ($albumId > 0 && !empty($syncedPhotos)) {
     $updated = false;
 
     foreach ($portfolioItems as &$pItem) {
-        if ((int)($pItem['id'] ?? 0) === $albumId) {
-            $pItem['gallery_photos'] = $syncedPhotos;
-            if (empty($pItem['image']) && !empty($syncedPhotos[0])) {
-                $pItem['image'] = $syncedPhotos[0];
+        if ((int) ($pItem['id'] ?? 0) === $albumId) {
+            $pItem['gallery_photos'] = array_values(array_unique($syncedPhotos));
+            if (empty($pItem['image']) && !empty($pItem['gallery_photos'][0])) {
+                $pItem['image'] = $pItem['gallery_photos'][0];
             }
-            $pItem['photosCount'] = count($syncedPhotos);
+            $pItem['photosCount'] = count($pItem['gallery_photos']);
             $updated = true;
             break;
         }
@@ -117,6 +150,13 @@ if ($albumId > 0 && !empty($syncedPhotos)) {
 
     if ($updated) {
         saveSiteSettings(['portfolio_items' => $portfolioItems]);
+        // Invalidate any stale ZIP archive cache for this album
+        $archiveDir = __DIR__ . '/../storage/archives';
+        if (is_dir($archiveDir)) {
+            foreach (glob($archiveDir . '/falhen_gallery_album_' . $albumId . '_*.zip') ?: [] as $zf) {
+                @unlink($zf);
+            }
+        }
     }
 }
 

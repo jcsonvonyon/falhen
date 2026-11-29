@@ -2612,6 +2612,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         saveSiteSettings(['portfolio_items' => $items]);
+
+        // Invalidate any stale bulk ZIP archive for this updated gallery so clients get the freshly audited photos
+        if ($pId > 0) {
+            $archiveDir = __DIR__ . '/../storage/archives';
+            if (is_dir($archiveDir)) {
+                foreach (glob($archiveDir . '/falhen_gallery_album_' . $pId . '_*.zip') ?: [] as $zf) {
+                    @unlink($zf);
+                }
+            }
+        }
         $redirectType = trim(strip_tags($_POST['type_filter'] ?? $_GET['type'] ?? ''));
         if (empty($redirectType) || $redirectType === 'all') {
             $redirectType = $mediaType ?? 'all';
@@ -2656,7 +2666,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         $location = trim(strip_tags($_POST['location'] ?? ''));
-        $year = trim(strip_tags($_POST['year'] ?? date('Y')));
+        $year = trim(strip_tags($_POST['year'] ?? ''));
+        if ($year === '' && !empty($_POST['legacy_year'])) {
+            $year = trim(strip_tags($_POST['legacy_year']));
+        }
         $desc = trim($_POST['desc'] ?? '');
         $gdriveUrl = trim(strip_tags($_POST['gdrive_url'] ?? ''));
         $slug = generateSlug(!empty($_POST['slug']) ? $_POST['slug'] : $title);
@@ -2791,6 +2804,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         saveSiteSettings(['portfolio_items' => $items]);
 
+        // Invalidate any stale bulk ZIP archive for this updated gallery so clients get the freshly audited photos
+        if ($pId > 0) {
+            $archiveDir = __DIR__ . '/../storage/archives';
+            if (is_dir($archiveDir)) {
+                foreach (glob($archiveDir . '/falhen_gallery_album_' . $pId . '_*.zip') ?: [] as $zf) {
+                    @unlink($zf);
+                }
+            }
+        }
+
         // Register each valid client email in authorized list for OTP gate
         if (!empty($parsedEmails)) {
             $settings = getSiteSettings();
@@ -2811,12 +2834,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     } else if ($action === 'delete_client_gallery') {
         $pId = (int)($_POST['id'] ?? 0);
+        $purgeDbCache = !isset($_POST['purge_database_cache']) || !empty($_POST['purge_database_cache']);
+        $purgeCloudinary = !empty($_POST['purge_cloudinary']);
+
         $items = getPortfolioRepo();
+        $deletedAlbum = null;
+        foreach ($items as $it) {
+            if ((int)($it['id'] ?? 0) === $pId) {
+                $deletedAlbum = $it;
+                break;
+            }
+        }
+
         $newItems = array_values(array_filter($items, function($it) use ($pId) {
             return (int)($it['id'] ?? 0) !== $pId;
         }));
         saveSiteSettings(['portfolio_items' => $newItems]);
-        header('Location: index.php?section=client_galleries&deleted=1');
+
+        // Deep purge sync map, Drive cache, ZIP archives, background jobs (and optionally Cloudinary assets)
+        if ($purgeDbCache && $deletedAlbum !== null && function_exists('purgeGalleryAssetsFromStorage')) {
+            purgeGalleryAssetsFromStorage([
+                'album_id'          => $pId,
+                'slug'              => $deletedAlbum['slug'] ?? '',
+                'gdrive_url'        => $deletedAlbum['gdrive_url'] ?? '',
+                'urls'              => is_array($deletedAlbum['gallery_photos'] ?? null) ? $deletedAlbum['gallery_photos'] : [],
+                'purge_all'         => true,
+                'delete_cloudinary' => $purgeCloudinary
+            ]);
+        }
+
+        header('Location: index.php?section=client_galleries&deleted=1&purged=' . ($purgeDbCache ? '1' : '0'));
         exit;
     } else if ($action === 'save_team_member') {
         $tId = (int)($_POST['id'] ?? 0);
@@ -10502,17 +10549,23 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <input type="text" name="client" id="cg_client_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['client'] ?? ''); ?>" placeholder="e.g. King David" required oninput="handleClientInputChange(this.value)">
                                         </div>
                                         <div>
-                                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; gap: 6px;">
                                                 <label class="form-label-title" style="font-weight: 700; margin-bottom: 0;">Category <span style="color: #ef4444;">*</span></label>
-                                                <button type="button" onclick="toggleAddCategoryBox()" style="background: none; border: none; color: #2563eb; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 4px;">
-                                                    <i class="fa-solid fa-plus"></i> New Category
-                                                </button>
+                                                <div style="display: inline-flex; align-items: center; gap: 10px;">
+                                                    <button type="button" onclick="toggleAddCategoryBox()" style="background: none; border: none; color: #2563eb; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 3px;">
+                                                        <i class="fa-solid fa-plus"></i> New
+                                                    </button>
+                                                    <button type="button" onclick="toggleManageCategoriesBox()" style="background: none; border: none; color: #dc2626; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 3px;">
+                                                        <i class="fa-solid fa-sliders"></i> Manage / Delete
+                                                    </button>
+                                                </div>
                                             </div>
                                             <select name="category" id="cg_category_select" class="form-text-input" required onchange="handleCategoryChange(this.value)">
                                                 <?php 
                                                 $curCat = trim($editingGallery['category'] ?? 'Portrait');
                                                 if (strcasecmp($curCat, 'Event') === 0) $curCat = 'Events';
                                                 $categories = function_exists('getGalleryCategories') ? getGalleryCategories() : ['Portrait', 'Wedding', 'Birthday', 'Events', 'Corporate', 'Commercials', 'Graduation', 'Fashion Show', 'Baby Shower', 'Proposal', 'Documentary', 'Music Video'];
+                                                $catUsageCounts = function_exists('getGalleryCategoryUsageCounts') ? getGalleryCategoryUsageCounts() : [];
                                                 foreach ($categories as $catOpt): ?>
                                                     <option value="<?php echo htmlspecialchars($catOpt); ?>" <?php echo (strcasecmp($curCat, $catOpt) === 0) ? 'selected' : ''; ?>>
                                                         <?php echo htmlspecialchars($catOpt); ?>
@@ -10525,6 +10578,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     Add
                                                 </button>
                                             </div>
+                                            <div id="cg_manage_cats_box" style="display: none; margin-top: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px;">
+                                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                                                    <span style="font-size: 0.74rem; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.04em;">Delete Unused / Duplicate Categories</span>
+                                                    <button type="button" onclick="toggleManageCategoriesBox()" style="background: none; border: none; color: #64748b; cursor: pointer; font-size: 0.8rem; padding: 0 4px;">&times;</button>
+                                                </div>
+                                                <div id="cg_manage_cats_list" style="display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto;"></div>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -10534,7 +10594,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <i class="fa-solid fa-shield-halved" style="color: #dc2626;"></i> Client Security &amp; OTP Access Gate
                                         </div>
                                         <p style="font-size: 0.78rem; color: #64748b; margin-bottom: 12px; line-height: 1.5;">
-                                            Enter one or more authorized client emails separated by commas. Any listed email receives direct 6-digit OTP verification. Unlisted public guests will be prompted for verified PII &amp; download reason.
+                                            Enter one or more authorized client emails separated by commas. Clients and guests verify via 6-digit email passcode before downloading.
                                         </p>
                                         <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px;">
                                             <div>
@@ -10548,14 +10608,28 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         </div>
                                     </div>
 
+                                    <?php
+                                        $rawShootDate = trim((string)($editingGallery['project_date'] ?? ($editingGallery['year'] ?? '')));
+                                        $isoShootDate = '';
+                                        $legacyShootYear = '';
+                                        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawShootDate)) {
+                                            $isoShootDate = $rawShootDate;
+                                        } elseif ($rawShootDate !== '') {
+                                            $legacyShootYear = $rawShootDate;
+                                        }
+                                    ?>
                                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                                         <div>
-                                            <label class="form-label-title">Shoot Year / Date</label>
-                                            <input type="text" name="year" id="cg_year_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['year'] ?? date('Y')); ?>" placeholder="2026" oninput="updateSeoPreview()">
+                                            <label class="form-label-title" for="cg_year_input">Shoot Date</label>
+                                            <input type="date" name="year" id="cg_year_input" class="form-text-input" value="<?php echo htmlspecialchars($isoShootDate); ?>" onchange="updateSeoPreview()">
+                                            <?php if ($legacyShootYear !== ''): ?>
+                                                <input type="hidden" name="legacy_year" value="<?php echo htmlspecialchars($legacyShootYear); ?>">
+                                                <span style="display: block; font-size: 0.72rem; color: #64748b; margin-top: 4px;">Saved year: <?php echo htmlspecialchars($legacyShootYear); ?> (pick a calendar date to update)</span>
+                                            <?php endif; ?>
                                         </div>
                                         <div>
-                                            <label class="form-label-title">Location / City</label>
-                                            <input type="text" name="location" id="cg_location_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['location'] ?? 'Lagos'); ?>" placeholder="Lagos, Chicago" oninput="updateSeoPreview()">
+                                            <label class="form-label-title" for="cg_location_input">Location / City <span style="font-weight: 400; color: #94a3b8;">(Optional)</span></label>
+                                            <input type="text" name="location" id="cg_location_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['location'] ?? ''); ?>" placeholder="Optional — e.g. Chicago, IL or Lagos" oninput="updateSeoPreview()">
                                         </div>
                                     </div>
 
@@ -10621,9 +10695,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                     <!-- 2. Google Drive API & Cloudinary Sync Console -->
                                     <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                                        <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-                                            <i class="fa-brands fa-google-drive" style="color: #4285F4;"></i>
-                                            Google Drive &amp; Cloudinary CDN Sync
+                                        <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                                            <span style="display: inline-flex; align-items: center; gap: 8px;">
+                                                <i class="fa-brands fa-google-drive" style="color: #4285F4;"></i>
+                                                Google Drive &amp; Cloudinary CDN Sync
+                                            </span>
+                                            <span id="cg_drive_verified_badge" style="display: none; font-size: 0.71rem; font-weight: 700; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 999px;">
+                                                <i class="fa-solid fa-shield-check"></i> Folder Verified
+                                            </span>
                                         </div>
 
                                         <div style="margin-bottom: 12px;">
@@ -10631,51 +10710,75 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <div style="display: flex; gap: 8px;">
                                                 <input type="text" name="gdrive_url" id="cg_gdrive_url_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['gdrive_url'] ?? ''); ?>" placeholder="https://drive.google.com/drive/folders/..." style="font-size: 0.82rem;">
                                                 <button type="button" onclick="previewGoogleDriveFolder()" id="btn_fetch_gdrive" style="background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 0 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
-                                                    <i class="fa-solid fa-cloud-arrow-down"></i> Fetch Photos
+                                                    <i class="fa-solid fa-cloud-arrow-down"></i> Fetch &amp; Verify
                                                 </button>
                                             </div>
+                                            <input type="hidden" id="cg_verified_folder_id" value="<?php echo htmlspecialchars(function_exists('extractGoogleDriveFolderId') ? extractGoogleDriveFolderId($editingGallery['gdrive_url'] ?? '') : ''); ?>">
                                         </div>
 
                                         <!-- Sync Action & Progress Bar -->
-                                        <div id="sync_progress_card" style="display: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
-                                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.8rem; font-weight: 600;">
-                                                <span id="sync_status_label">Syncing to Cloudinary CDN...</span>
-                                                <span id="sync_percent_label" style="color: #dc2626;">0%</span>
+                                        <div id="sync_progress_card" style="display: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
+                                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.8rem; font-weight: 600; gap: 8px;">
+                                                <span id="sync_status_label" style="color: #0f172a;">Syncing to Cloudinary CDN...</span>
+                                                <span id="sync_percent_label" style="color: #dc2626; font-weight: 800;">0%</span>
                                             </div>
                                             <div style="width: 100%; height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden;">
                                                 <div id="sync_progress_bar" style="width: 0%; height: 100%; background: #dc2626; transition: width 0.25s ease;"></div>
                                             </div>
                                         </div>
 
-                                        <div style="display: flex; gap: 8px; margin-bottom: 14px;">
-                                            <button type="button" onclick="startCloudinarySync()" id="btn_start_sync" style="flex: 1.2; background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-size: 0.84rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-                                                <i class="fa-solid fa-bolt"></i> Fast Concurrent Sync
+                                        <!-- Clearly Differentiated Sync Modes -->
+                                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+                                            <button type="button" onclick="startCloudinarySync()" id="btn_start_sync" style="background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;" title="Real-time verified batch sync while keeping this tab open. Best for immediate preview and under 100 photos.">
+                                                <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-bolt"></i> Live Sync Now</span>
+                                                <span style="font-size: 0.68rem; font-weight: 500; opacity: 0.9;">Stay on page · live preview</span>
                                             </button>
-                                            <button type="button" onclick="startBackgroundCloudinarySync()" id="btn_bg_sync" style="flex: 1; background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-size: 0.84rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" title="Runs synchronization asynchronously in background so you can close this tab">
-                                                <i class="fa-solid fa-clock-rotate-left"></i> Sync in Background
+                                            <button type="button" onclick="startBackgroundCloudinarySync()" id="btn_bg_sync" style="background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;" title="Dispatches an isolated server CLI job that auto-saves to database even if you close this tab. Best for 100-500+ photos.">
+                                                <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-server"></i> Queue Server Sync</span>
+                                                <span style="font-size: 0.68rem; font-weight: 500; opacity: 0.85;">Close-tab safe · 100+ photos</span>
                                             </button>
                                         </div>
 
-                                        <!-- Thumbnails Grid -->
-                                        <div style="font-size: 0.78rem; font-weight: 700; color: #64748b; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
+                                        <label style="display: flex; align-items: center; gap: 7px; font-size: 0.76rem; color: #475569; margin-bottom: 14px; cursor: pointer; user-select: none;">
+                                            <input type="checkbox" id="cg_force_resync_checkbox" style="accent-color: #dc2626; width: 14px; height: 14px;">
+                                            <span>Force fresh re-upload from Drive (bypass cached Cloudinary map for this folder)</span>
+                                        </label>
+
+                                        <!-- Gallery Assets Audit & Batch Selection Header -->
+                                        <div style="font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
                                             <span>GALLERY ASSETS (<span id="photo_count_label"><?php echo count($curPhotos); ?></span>)</span>
                                             <div style="display: flex; gap: 10px; align-items: center;">
-                                                <span style="font-weight: 400; color: #94a3b8; font-size: 0.74rem;">Click: Set Cover · &times;: Delete</span>
-                                                <button type="button" onclick="clearAllGalleryPhotos()" style="background: none; border: none; color: #ef4444; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0;">
-                                                    <i class="fa-solid fa-trash-can"></i> Clear All
+                                                <button type="button" id="btn_toggle_audit_mode" onclick="toggleAuditSelectMode()" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a; font-size: 0.73rem; font-weight: 700; border-radius: 6px; padding: 4px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                                    <i class="fa-regular fa-square-check"></i> Batch Select
+                                                </button>
+                                                <button type="button" onclick="openPurgeModal('all')" style="background: none; border: none; color: #dc2626; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 4px;">
+                                                    <i class="fa-solid fa-trash-can"></i> Purge All
                                                 </button>
                                             </div>
                                         </div>
-                                        <div id="photos_preview_container" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 240px; overflow-y: auto; padding: 4px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">
-                                            <?php foreach ($curPhotos as $pIdx => $pUrl): ?>
-                                                <div class="cg-thumb-cell <?php echo ($pUrl === ($editingGallery['image'] ?? '')) ? 'is-cover' : ''; ?>" onclick="setAsCoverImage('<?php echo htmlspecialchars($pUrl); ?>', this)" style="aspect-ratio: 1; border-radius: 6px; overflow: hidden; position: relative; cursor: pointer; border: 2px solid transparent;">
-                                                    <img src="<?php echo htmlspecialchars($pUrl); ?>" style="width: 100%; height: 100%; object-fit: cover;" loading="lazy">
-                                                    <button type="button" class="cg-thumb-del-btn" title="Remove photo from gallery" onclick="event.stopPropagation(); removeSinglePhoto(<?php echo $pIdx; ?>);">
-                                                        <i class="fa-solid fa-xmark"></i>
-                                                    </button>
-                                                </div>
-                                            <?php endforeach; ?>
+
+                                        <!-- Batch Audit Action Bar (Visible in Audit Mode or when >=1 photo selected) -->
+                                        <div id="cg_batch_audit_bar" style="display: none; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                                            <div style="display: flex; align-items: center; gap: 8px; font-size: 0.76rem; font-weight: 700; color: #991b1b;">
+                                                <span id="cg_selected_count_label">0 selected</span>
+                                                <button type="button" onclick="selectAllAuditPhotos()" style="background: #ffffff; border: 1px solid #fca5a5; color: #991b1b; border-radius: 5px; padding: 2px 7px; font-size: 0.72rem; font-weight: 700; cursor: pointer;">All</button>
+                                                <button type="button" onclick="clearAuditSelection()" style="background: #ffffff; border: 1px solid #cbd5e1; color: #475569; border-radius: 5px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; cursor: pointer;">None</button>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 6px;">
+                                                <button type="button" onclick="deleteSelectedPhotosDraftOnly()" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155; border-radius: 6px; padding: 4px 9px; font-size: 0.73rem; font-weight: 700; cursor: pointer;">
+                                                    Remove Draft
+                                                </button>
+                                                <button type="button" onclick="openPurgeModal('selected')" style="background: #dc2626; border: none; color: #ffffff; border-radius: 6px; padding: 4px 10px; font-size: 0.73rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                                    <i class="fa-solid fa-database"></i> Delete &amp; Purge DB
+                                                </button>
+                                            </div>
                                         </div>
+
+                                        <div style="font-size: 0.71rem; color: #64748b; margin-bottom: 6px;">
+                                            Click image to set Cover &middot; Checkboxes (or Shift+Click in Batch Select) to audit &amp; purge multiple photos.
+                                        </div>
+
+                                        <div id="photos_preview_container" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 260px; overflow-y: auto; padding: 6px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;"></div>
 
                                         <!-- Cover Image Hidden Input -->
                                         <input type="hidden" name="existing_image" id="cg_existing_image" value="<?php echo htmlspecialchars($editingGallery['image'] ?? ''); ?>">
@@ -10695,8 +10798,71 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         </form>
                     </div>
 
+                    <!-- Confirm Delete & Purge From Database Modal (for Single, Selected Batch, or All Photos) -->
+                    <div id="cgPurgeModal" style="position: fixed; inset: 0; background: rgba(15,23,42,0.72); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 10000; padding: 16px;">
+                        <div style="background: #ffffff; border-radius: 16px; padding: 24px; max-width: 460px; width: 100%; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.35);">
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #fef2f2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.05rem;">
+                                    <i class="fa-solid fa-database"></i>
+                                </div>
+                                <h3 id="cgPurgeModalTitle" style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin: 0;">Confirm Delete &amp; Purge from Database</h3>
+                            </div>
+                            <p id="cgPurgeModalDesc" style="font-size: 0.85rem; color: #475569; line-height: 1.5; margin-bottom: 16px;"></p>
+
+                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px;">
+                                <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #0f172a; cursor: pointer; font-weight: 600;">
+                                    <input type="checkbox" id="cg_purge_db_check" checked style="margin-top: 2px; accent-color: #dc2626; width: 15px; height: 15px;">
+                                    <span>Confirm Delete from Database, Sync Cache, Drive Cache &amp; ZIP Archives <span style="display:block; font-weight:400; color:#64748b; font-size:0.75rem;">Eradicates cached pointers so deleted or mixed images cannot resurface when re-syncing.</span></span>
+                                </label>
+                                <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #0f172a; cursor: pointer; font-weight: 600;">
+                                    <input type="checkbox" id="cg_purge_cloudinary_check" style="margin-top: 2px; accent-color: #dc2626; width: 15px; height: 15px;">
+                                    <span>Also destroy remote asset copies on Cloudinary CDN <span style="display:block; font-weight:400; color:#64748b; font-size:0.75rem;">Permanently removes uploaded copies from Cloudinary (up to 40 per batch).</span></span>
+                                </label>
+                            </div>
+
+                            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                                <button type="button" onclick="closePurgeModal()" style="background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer;">Cancel</button>
+                                <button type="button" id="btn_confirm_purge_db" onclick="executeConfirmedPurge()" style="background: #dc2626; color: #ffffff; border: none; border-radius: 8px; padding: 9px 18px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                    <i class="fa-solid fa-trash-can"></i> Confirm Purge from Database
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
                     <script>
                     let currentPhotosList = <?php echo json_encode($curPhotos); ?> || [];
+                    let galleryCategoriesList = <?php echo json_encode(array_values($categories)); ?> || [];
+                    let galleryCategoryUsage = <?php echo json_encode($catUsageCounts); ?> || {};
+                    let activeVerifiedFolderId = document.getElementById('cg_verified_folder_id') ? document.getElementById('cg_verified_folder_id').value.trim() : '';
+                    let auditSelectMode = false;
+                    let selectedPhotoIndices = new Set();
+                    let lastClickedAuditIdx = null;
+                    let pendingPurgeContext = { mode: 'selected', indices: [] };
+
+                    function extractDriveFolderIdJS(url) {
+                        const raw = (url || '').trim();
+                        if (!raw) return '';
+                        let m = raw.match(/\/folders\/([a-zA-Z0-9_-]+)/i);
+                        if (m && m[1]) return m[1];
+                        m = raw.match(/\/file\/d\/([a-zA-Z0-9_-]+)/i) || raw.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
+                        if (m && m[1]) return 'file_' + m[1];
+                        return '';
+                    }
+
+                    function updateVerifiedFolderBadge(folderId, count) {
+                        const badge = document.getElementById('cg_drive_verified_badge');
+                        const hid = document.getElementById('cg_verified_folder_id');
+                        if (hid) hid.value = folderId || '';
+                        activeVerifiedFolderId = folderId || '';
+                        if (!badge) return;
+                        if (folderId) {
+                            const shortId = folderId.length > 14 ? (folderId.substring(0, 12) + '…') : folderId;
+                            badge.style.display = 'inline-flex';
+                            badge.innerHTML = `<i class="fa-solid fa-shield-check"></i> Verified Drive: ${shortId}` + (typeof count === 'number' ? ` (${count})` : '');
+                        } else {
+                            badge.style.display = 'none';
+                        }
+                    }
 
                     function handleTitleInputChange(val) {
                         const slugInp = document.getElementById('cg_slug_input');
@@ -10716,16 +10882,103 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                     function toggleAddCategoryBox() {
                         const box = document.getElementById('cg_add_cat_box');
+                        const mgr = document.getElementById('cg_manage_cats_box');
                         const inp = document.getElementById('cg_new_category_input');
                         if (!box) return;
+                        if (mgr) mgr.style.display = 'none';
                         const isHidden = box.style.display === 'none' || !box.style.display;
                         box.style.display = isHidden ? 'flex' : 'none';
                         if (isHidden && inp) inp.focus();
                     }
 
+                    function toggleManageCategoriesBox() {
+                        const mgr = document.getElementById('cg_manage_cats_box');
+                        const addBox = document.getElementById('cg_add_cat_box');
+                        if (!mgr) return;
+                        if (addBox) addBox.style.display = 'none';
+                        const isHidden = mgr.style.display === 'none' || !mgr.style.display;
+                        mgr.style.display = isHidden ? 'block' : 'none';
+                        if (isHidden) renderManageCategoriesList();
+                    }
+
+                    function syncCategoryDropdown(cats, preferredValue) {
+                        const sel = document.getElementById('cg_category_select');
+                        if (!sel || !Array.isArray(cats)) return;
+                        const prevVal = preferredValue || sel.value;
+                        sel.innerHTML = '';
+                        cats.forEach(c => {
+                            const opt = document.createElement('option');
+                            opt.value = c;
+                            opt.textContent = c;
+                            if (c.toLowerCase() === (prevVal || '').toLowerCase()) {
+                                opt.selected = true;
+                            }
+                            sel.appendChild(opt);
+                        });
+                    }
+
+                    function renderManageCategoriesList() {
+                        const list = document.getElementById('cg_manage_cats_list');
+                        if (!list) return;
+                        list.innerHTML = '';
+                        galleryCategoriesList.forEach(cat => {
+                            const count = galleryCategoryUsage[cat.toLowerCase()] || 0;
+                            const chip = document.createElement('div');
+                            chip.style.cssText = 'display:inline-flex; align-items:center; gap:6px; background:#ffffff; border:1px solid #cbd5e1; border-radius:999px; padding:4px 10px; font-size:0.76rem; color:#0f172a; font-weight:600;';
+
+                            const label = document.createElement('span');
+                            label.textContent = cat + (count > 0 ? ` (${count})` : '');
+                            chip.appendChild(label);
+
+                            const del = document.createElement('button');
+                            del.type = 'button';
+                            del.title = `Delete category "${cat}"`;
+                            del.style.cssText = 'background:none; border:none; color:#dc2626; cursor:pointer; padding:0 2px; font-size:0.78rem; line-height:1;';
+                            del.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+                            del.onclick = () => deleteGalleryCategoryAction(cat, count);
+                            chip.appendChild(del);
+
+                            list.appendChild(chip);
+                        });
+                    }
+
+                    async function deleteGalleryCategoryAction(catName, usageCount) {
+                        if (galleryCategoriesList.length <= 1) {
+                            alert('At least one category must remain.');
+                            return;
+                        }
+                        let msg = `Permanently delete the category "${catName}"?`;
+                        let reassignTo = '';
+                        if (usageCount > 0) {
+                            const fallback = galleryCategoriesList.find(c => c.toLowerCase() !== catName.toLowerCase()) || 'Portrait';
+                            msg = `"${catName}" is currently used by ${usageCount} gallery(ies). Deleting it will reassign them to "${fallback}". Continue?`;
+                            reassignTo = fallback;
+                        }
+                        if (!confirm(msg)) return;
+
+                        try {
+                            const fd = new FormData();
+                            fd.append('action', 'delete_category');
+                            fd.append('name', catName);
+                            if (reassignTo) fd.append('reassign_to', reassignTo);
+                            const resp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: fd });
+                            const data = await resp.json();
+                            if (data.success && Array.isArray(data.categories)) {
+                                galleryCategoriesList = data.categories;
+                                if (data.usage_counts) galleryCategoryUsage = data.usage_counts;
+                                syncCategoryDropdown(galleryCategoriesList);
+                                renderManageCategoriesList();
+                                updateSeoPreview();
+                            } else {
+                                alert(data.message || 'Could not delete category.');
+                            }
+                        } catch (e) {
+                            alert('Network error deleting category.');
+                        }
+                    }
+
                     async function saveNewGalleryCategory() {
                         const inp = document.getElementById('cg_new_category_input');
-                        const sel = document.getElementById('cg_category_select');
                         const btn = document.getElementById('btn_save_new_cat');
                         const box = document.getElementById('cg_add_cat_box');
                         const name = inp ? inp.value.trim() : '';
@@ -10744,21 +10997,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             const resp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: fd });
                             const data = await resp.json();
                             if (data.success && data.category) {
-                                let exists = false;
-                                for (let i = 0; i < sel.options.length; i++) {
-                                    if (sel.options[i].value.toLowerCase() === data.category.toLowerCase()) {
-                                        sel.selectedIndex = i;
-                                        exists = true;
-                                        break;
-                                    }
+                                if (Array.isArray(data.categories)) {
+                                    galleryCategoriesList = data.categories;
                                 }
-                                if (!exists) {
-                                    const opt = document.createElement('option');
-                                    opt.value = data.category;
-                                    opt.textContent = data.category;
-                                    sel.appendChild(opt);
-                                    sel.value = data.category;
+                                if (data.usage_counts) {
+                                    galleryCategoryUsage = data.usage_counts;
                                 }
+                                syncCategoryDropdown(galleryCategoriesList, data.category);
                                 inp.value = '';
                                 box.style.display = 'none';
                                 updateSeoPreview();
@@ -10836,8 +11081,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             return;
                         }
 
+                        const incomingFolderId = extractDriveFolderIdJS(gdriveUrl);
+                        if (!incomingFolderId) {
+                            alert('Invalid Google Drive link. Please paste a valid Google Drive folder or file share URL.');
+                            return;
+                        }
+
                         btn.disabled = true;
-                        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Fetching All Photos...';
+                        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying Drive...';
 
                         try {
                             const slug = document.getElementById('cg_slug_input').value.trim() || 'gallery';
@@ -10845,33 +11096,59 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             fd.append('action', 'preview_gdrive');
                             fd.append('gdrive_url', gdriveUrl);
                             fd.append('slug', slug);
+                            fd.append('force_refresh', '1');
 
                             const resp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: fd });
                             const data = await resp.json();
 
-                            if (data.success && data.photos) {
-                                // UPSERT: Append new photos to existing photos while preventing duplicates
-                                if (!Array.isArray(currentPhotosList)) {
-                                    currentPhotosList = [];
-                                }
-                                const existingSet = new Set(currentPhotosList);
-                                let addedCount = 0;
+                            if (data.success && Array.isArray(data.photos)) {
+                                const verifiedFolderId = data.folder_id || incomingFolderId;
+                                const isDifferentFolder = (activeVerifiedFolderId && activeVerifiedFolderId !== verifiedFolderId);
+                                let replaceExisting = true;
 
-                                data.photos.forEach(p => {
-                                    if (!existingSet.has(p)) {
-                                        currentPhotosList.push(p);
-                                        existingSet.add(p);
-                                        addedCount++;
+                                // Strictly isolate per Drive URL so another client's photos are never mixed in!
+                                if (currentPhotosList.length > 0 && !isDifferentFolder) {
+                                    replaceExisting = confirm(
+                                        `Found ${data.photos.length} live photos in this verified Drive folder.\n\n` +
+                                        `Click OK to REPLACE the current draft list with the exact live Drive folder contents (recommended to remove deleted/stale files).\n` +
+                                        `Click Cancel to append only new photos.`
+                                    );
+                                } else if (currentPhotosList.length > 0 && isDifferentFolder) {
+                                    replaceExisting = confirm(
+                                        `Different Google Drive folder detected (${verifiedFolderId}).\n\n` +
+                                        `Replacing current gallery photos with ONLY this Drive folder's ${data.photos.length} verified photos to prevent mixing clients. Click OK to replace.`
+                                    );
+                                    if (!replaceExisting) {
+                                        return;
                                     }
-                                });
+                                }
 
+                                if (replaceExisting) {
+                                    currentPhotosList = [...data.photos];
+                                    selectedPhotoIndices.clear();
+                                } else {
+                                    const existingSet = new Set(currentPhotosList);
+                                    data.photos.forEach(p => {
+                                        if (!existingSet.has(p)) {
+                                            currentPhotosList.push(p);
+                                            existingSet.add(p);
+                                        }
+                                    });
+                                }
+
+                                updateVerifiedFolderBadge(verifiedFolderId, currentPhotosList.length);
                                 document.getElementById('gallery_photos_json').value = JSON.stringify(currentPhotosList);
                                 document.getElementById('photo_count_label').textContent = currentPhotosList.length;
+
+                                const coverInp = document.getElementById('cg_existing_image');
+                                if (replaceExisting || !coverInp.value || !currentPhotosList.includes(coverInp.value)) {
+                                    coverInp.value = currentPhotosList[0] || '';
+                                }
                                 renderPhotosGrid(currentPhotosList);
 
-                                let infoMsg = `Google Drive Folder Processed!\n• ${addedCount} new photos appended to gallery. (Total assets now: ${currentPhotosList.length})`;
+                                let infoMsg = `✓ Drive Folder Verified (${verifiedFolderId})\n• ${data.photos.length} live photos loaded cleanly for this Drive URL.`;
                                 if (data.already_uploaded > 0) {
-                                    infoMsg += `\n• ${data.already_uploaded} existing images recognized and retained.`;
+                                    infoMsg += `\n• ${data.already_uploaded} already synced inside this exact folder namespace; ${data.pending_upload} ready to upload.`;
                                 }
                                 alert(infoMsg);
                             } else {
@@ -10881,16 +11158,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             alert('Network error while connecting to Google Drive API.');
                         } finally {
                             btn.disabled = false;
-                            btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Fetch Photos';
+                            btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Fetch &amp; Verify';
                         }
                     }
 
                     async function startCloudinarySync() {
                         if (!currentPhotosList || currentPhotosList.length === 0) {
-                            alert('Please fetch photos from Google Drive first or upload files.');
+                            alert('Please fetch and verify photos from Google Drive first.');
                             return;
                         }
 
+                        const gdriveUrl = document.getElementById('cg_gdrive_url_input').value.trim();
+                        const driveFolderId = activeVerifiedFolderId || extractDriveFolderIdJS(gdriveUrl);
+                        const forceRefresh = !!(document.getElementById('cg_force_resync_checkbox') && document.getElementById('cg_force_resync_checkbox').checked);
                         const slug = document.getElementById('cg_slug_input').value.trim() || 'gallery';
                         const btn = document.getElementById('btn_start_sync');
                         const btnBg = document.getElementById('btn_bg_sync');
@@ -10902,8 +11182,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         btn.disabled = true;
                         if (btnBg) btnBg.disabled = true;
                         progressCard.style.display = 'block';
+                        progressBar.style.width = '0%';
+                        percentLabel.textContent = '0%';
 
-                        // Light, respectful chunk size & 2-worker pool to prevent server load spikes and 503 errors
                         const chunkSize = 3;
                         const total = currentPhotosList.length;
                         const chunks = [];
@@ -10917,9 +11198,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         let completedCount = 0;
                         let duplicateCount = 0;
                         let freshUploadCount = 0;
+                        let rejectedForeignCount = 0;
                         const resultsMap = new Array(total);
 
-                        // 2 concurrent workers with polite throttling keep server CPU under 10%
+                        // Polite 2-worker pool with server-side atomic file locks & Drive-folder verification
                         const concurrency = 2;
                         let chunkCursor = 0;
 
@@ -10934,6 +11216,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     const fd = new FormData();
                                     fd.append('action', 'sync_chunk');
                                     fd.append('slug', slug);
+                                    fd.append('gdrive_url', gdriveUrl);
+                                    fd.append('drive_folder_id', driveFolderId);
+                                    if (forceRefresh) fd.append('force_refresh', '1');
                                     fd.append('start_index', startIdx + 1);
                                     chunkPhotos.forEach(url => fd.append('photos[]', url));
 
@@ -10942,6 +11227,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                     if (res.success && res.results) {
                                         res.results.forEach((r, rIdx) => {
+                                            if (r.rejected_foreign) {
+                                                rejectedForeignCount++;
+                                                resultsMap[startIdx + rIdx] = null; // Drop foreign/mixed image!
+                                                return;
+                                            }
                                             resultsMap[startIdx + rIdx] = r.synced_url || r.original_url;
                                             if (r.duplicate || r.cached) duplicateCount++;
                                             else freshUploadCount++;
@@ -10957,9 +11247,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 const pct = Math.min(100, Math.round((completedCount / total) * 100));
                                 progressBar.style.width = pct + '%';
                                 percentLabel.textContent = pct + '%';
-                                statusLabel.textContent = `Sync in progress: ${Math.min(completedCount, total)} of ${total} photos processed (${pct}%)...`;
+                                statusLabel.textContent = `Live verified sync: ${Math.min(completedCount, total)} of ${total} processed (${pct}%)...`;
 
-                                // Polite 80ms pause between chunks keeps the origin web server 100% responsive for visitors
                                 await new Promise(r => setTimeout(r, 80));
                             }
                         }
@@ -10970,24 +11259,57 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         }
                         await Promise.all(pool);
 
-                        currentPhotosList = resultsMap.filter(Boolean);
+                        // Deduplicate preserving order while stripping any rejected foreign images
+                        const seen = new Set();
+                        currentPhotosList = resultsMap.filter(u => {
+                            if (!u || seen.has(u)) return false;
+                            seen.add(u);
+                            return true;
+                        });
+                        selectedPhotoIndices.clear();
                         document.getElementById('gallery_photos_json').value = JSON.stringify(currentPhotosList);
+                        document.getElementById('photo_count_label').textContent = currentPhotosList.length;
+
+                        const coverInp = document.getElementById('cg_existing_image');
+                        if (!coverInp.value || !currentPhotosList.includes(coverInp.value)) {
+                            coverInp.value = currentPhotosList[0] || '';
+                        }
                         renderPhotosGrid(currentPhotosList);
-                        statusLabel.textContent = `All ${total} photos processed swiftly! (${duplicateCount} cached/duplicates preserved, ${freshUploadCount} fresh uploads).`;
+
+                        let summary = `✓ Verified Sync Complete: ${currentPhotosList.length} isolated photos (${freshUploadCount} fresh, ${duplicateCount} folder-cached`;
+                        if (rejectedForeignCount > 0) {
+                            summary += `, ${rejectedForeignCount} foreign blocked`;
+                        }
+                        summary += ').';
+                        statusLabel.textContent = summary;
+
                         btn.disabled = false;
                         if (btnBg) btnBg.disabled = false;
-                        btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> Concurrent Sync Complete';
+                        btn.innerHTML = '<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-circle-check"></i> Live Sync Complete</span><span style="font-size:0.68rem; font-weight:500; opacity:0.9;">Click Save &amp; Publish below</span>';
                     }
 
                     async function startBackgroundCloudinarySync() {
                         if (!currentPhotosList || currentPhotosList.length === 0) {
-                            alert('Please fetch photos from Google Drive first or upload files.');
+                            alert('Please fetch and verify photos from Google Drive first.');
                             return;
                         }
 
+                        const gdriveUrl = document.getElementById('cg_gdrive_url_input').value.trim();
+                        const driveFolderId = activeVerifiedFolderId || extractDriveFolderIdJS(gdriveUrl);
+                        const forceRefresh = !!(document.getElementById('cg_force_resync_checkbox') && document.getElementById('cg_force_resync_checkbox').checked);
                         const slug = document.getElementById('cg_slug_input').value.trim() || 'gallery';
                         const albumIdInput = document.querySelector('input[name="id"]');
-                        const albumId = albumIdInput ? albumIdInput.value : 0;
+                        const albumId = albumIdInput ? parseInt(albumIdInput.value, 10) || 0 : 0;
+
+                        if (albumId === 0) {
+                            const proceed = confirm(
+                                'Note: This gallery has not been saved to the database yet.\n\n' +
+                                'For a close-tab-safe Server Background Queue to auto-save directly into your published gallery, click "Save & Publish Gallery" first, then click "Queue Server Sync".\n\n' +
+                                'Click OK to queue it now (keep this tab open until complete), or Cancel to save the gallery first.'
+                            );
+                            if (!proceed) return;
+                        }
+
                         const btn = document.getElementById('btn_bg_sync');
                         const btnSync = document.getElementById('btn_start_sync');
                         const progressCard = document.getElementById('sync_progress_card');
@@ -10998,13 +11320,16 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         btn.disabled = true;
                         btnSync.disabled = true;
                         progressCard.style.display = 'block';
-                        statusLabel.textContent = 'Spawning headless background synchronization job...';
+                        statusLabel.textContent = 'Queuing isolated server background worker...';
 
                         try {
                             const fd = new FormData();
                             fd.append('action', 'start_background_sync');
                             fd.append('slug', slug);
                             fd.append('album_id', albumId);
+                            fd.append('gdrive_url', gdriveUrl);
+                            fd.append('drive_folder_id', driveFolderId);
+                            if (forceRefresh) fd.append('force_refresh', '1');
                             currentPhotosList.forEach(url => fd.append('photos[]', url));
 
                             const resp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: fd });
@@ -11012,7 +11337,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                             if (data.success && data.job_id) {
                                 const jobId = data.job_id;
-                                statusLabel.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Background Job [${jobId}] running. You can close this tab or navigate away anytime!`;
+                                statusLabel.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Server Job [${jobId}] queued (${data.total} verified photos). ${albumId > 0 ? 'Auto-saves to DB — safe to close this tab!' : 'Keep tab open to apply results.'}`;
                                 
                                 const pollTimer = setInterval(async () => {
                                     try {
@@ -11022,19 +11347,20 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             const pct = pData.percent || 0;
                                             progressBar.style.width = pct + '%';
                                             percentLabel.textContent = pct + '%';
-                                            statusLabel.textContent = `Background worker: ${pData.processed} of ${pData.total} photos synced (${pct}%)...`;
+                                            statusLabel.textContent = `Server worker [${jobId}]: ${pData.processed} of ${pData.total} synced (${pct}%)...`;
 
                                             if (pData.status === 'completed' || pct >= 100) {
                                                 clearInterval(pollTimer);
-                                                statusLabel.textContent = `Background sync complete! ${pData.total} photos uploaded.`;
+                                                statusLabel.textContent = `✓ Server background sync complete! ${pData.total} verified photos uploaded${albumId > 0 ? ' and saved to database.' : '.'}`;
                                                 if (pData.synced_photos && pData.synced_photos.length > 0) {
                                                     currentPhotosList = pData.synced_photos;
                                                     document.getElementById('gallery_photos_json').value = JSON.stringify(currentPhotosList);
+                                                    document.getElementById('photo_count_label').textContent = currentPhotosList.length;
                                                     renderPhotosGrid(currentPhotosList);
                                                 }
                                                 btn.disabled = false;
                                                 btnSync.disabled = false;
-                                                btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> Background Job Complete';
+                                                btn.innerHTML = '<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-circle-check"></i> Server Sync Done</span><span style="font-size:0.68rem; font-weight:500; opacity:0.85;">Verified &amp; Isolated</span>';
                                             }
                                         }
                                     } catch (err) {
@@ -11042,15 +11368,206 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     }
                                 }, 3000);
                             } else {
-                                alert(data.message || 'Could not start background job.');
+                                alert(data.message || 'Could not start server background job.');
                                 btn.disabled = false;
                                 btnSync.disabled = false;
                             }
                         } catch (e) {
-                            alert('Network error while starting background sync.');
+                            alert('Network error while starting server background sync.');
                             btn.disabled = false;
                             btnSync.disabled = false;
                         }
+                    }
+
+                    // ================= BATCH AUDIT SELECTION & DB PURGE =================
+                    function toggleAuditSelectMode() {
+                        auditSelectMode = !auditSelectMode;
+                        const btn = document.getElementById('btn_toggle_audit_mode');
+                        if (btn) {
+                            if (auditSelectMode) {
+                                btn.style.background = '#0f172a';
+                                btn.style.color = '#ffffff';
+                                btn.style.borderColor = '#0f172a';
+                                btn.innerHTML = '<i class="fa-solid fa-check-double"></i> Done Selecting';
+                            } else {
+                                btn.style.background = '#f1f5f9';
+                                btn.style.color = '#0f172a';
+                                btn.style.borderColor = '#cbd5e1';
+                                btn.innerHTML = '<i class="fa-regular fa-square-check"></i> Batch Select';
+                            }
+                        }
+                        updateBatchAuditBar();
+                        renderPhotosGrid(currentPhotosList);
+                    }
+
+                    function updateBatchAuditBar() {
+                        const bar = document.getElementById('cg_batch_audit_bar');
+                        const lbl = document.getElementById('cg_selected_count_label');
+                        if (!bar || !lbl) return;
+                        const count = selectedPhotoIndices.size;
+                        lbl.textContent = `${count} selected`;
+                        bar.style.display = (auditSelectMode || count > 0) ? 'flex' : 'none';
+                    }
+
+                    function togglePhotoSelection(idx, shiftKey) {
+                        if (shiftKey && lastClickedAuditIdx !== null) {
+                            const start = Math.min(lastClickedAuditIdx, idx);
+                            const end = Math.max(lastClickedAuditIdx, idx);
+                            const shouldSelect = !selectedPhotoIndices.has(idx);
+                            for (let i = start; i <= end; i++) {
+                                if (shouldSelect) selectedPhotoIndices.add(i);
+                                else selectedPhotoIndices.delete(i);
+                            }
+                        } else {
+                            if (selectedPhotoIndices.has(idx)) selectedPhotoIndices.delete(idx);
+                            else selectedPhotoIndices.add(idx);
+                        }
+                        lastClickedAuditIdx = idx;
+                        updateBatchAuditBar();
+                        renderPhotosGrid(currentPhotosList);
+                    }
+
+                    function selectAllAuditPhotos() {
+                        selectedPhotoIndices.clear();
+                        currentPhotosList.forEach((_, idx) => selectedPhotoIndices.add(idx));
+                        updateBatchAuditBar();
+                        renderPhotosGrid(currentPhotosList);
+                    }
+
+                    function clearAuditSelection() {
+                        selectedPhotoIndices.clear();
+                        lastClickedAuditIdx = null;
+                        updateBatchAuditBar();
+                        renderPhotosGrid(currentPhotosList);
+                    }
+
+                    function deleteSelectedPhotosDraftOnly() {
+                        if (selectedPhotoIndices.size === 0) {
+                            alert('Select one or more photos first.');
+                            return;
+                        }
+                        if (!confirm(`Remove ${selectedPhotoIndices.size} selected photo(s) from this draft? (Click "Save & Publish Gallery" to persist, or use "Delete & Purge DB" for immediate database & cache eradication.)`)) {
+                            return;
+                        }
+                        currentPhotosList = currentPhotosList.filter((_, idx) => !selectedPhotoIndices.has(idx));
+                        selectedPhotoIndices.clear();
+                        syncPhotoListStateToForm();
+                    }
+
+                    function openPurgeModal(mode, singleIdx) {
+                        const modal = document.getElementById('cgPurgeModal');
+                        const titleEl = document.getElementById('cgPurgeModalTitle');
+                        const descEl = document.getElementById('cgPurgeModalDesc');
+                        if (!modal) return;
+
+                        if (mode === 'all') {
+                            if (currentPhotosList.length === 0 && !activeVerifiedFolderId) {
+                                alert('There are no photos to purge.');
+                                return;
+                            }
+                            pendingPurgeContext = { mode: 'all', indices: currentPhotosList.map((_, i) => i) };
+                            titleEl.textContent = 'Purge ALL Photos & Sync Cache?';
+                            descEl.textContent = `This will remove all ${currentPhotosList.length} photo(s) from this gallery AND purge their records from the Database, Sync Map, Drive Cache, and ZIP Archives so a fresh re-upload starts 100% clean.`;
+                        } else if (mode === 'single' && typeof singleIdx === 'number') {
+                            pendingPurgeContext = { mode: 'single', indices: [singleIdx] };
+                            titleEl.textContent = 'Delete Photo & Purge Cache?';
+                            descEl.textContent = 'Confirm removal of this photo from the gallery and optionally purge it from the Database & Sync Cache immediately so it never resurfaces.';
+                        } else {
+                            if (selectedPhotoIndices.size === 0) {
+                                alert('Please select at least one photo to delete & purge.');
+                                return;
+                            }
+                            pendingPurgeContext = { mode: 'selected', indices: Array.from(selectedPhotoIndices) };
+                            titleEl.textContent = `Purge ${selectedPhotoIndices.size} Selected Photo(s) from Database?`;
+                            descEl.textContent = `This will immediately remove the ${selectedPhotoIndices.size} selected photo(s) from the published gallery database and purge their Sync Map, Drive Cache, and ZIP archive references.`;
+                        }
+
+                        modal.style.display = 'flex';
+                    }
+
+                    function closePurgeModal() {
+                        const modal = document.getElementById('cgPurgeModal');
+                        if (modal) modal.style.display = 'none';
+                    }
+
+                    async function executeConfirmedPurge() {
+                        const btn = document.getElementById('btn_confirm_purge_db');
+                        const purgeDb = !!(document.getElementById('cg_purge_db_check') && document.getElementById('cg_purge_db_check').checked);
+                        const purgeCloudinary = !!(document.getElementById('cg_purge_cloudinary_check') && document.getElementById('cg_purge_cloudinary_check').checked);
+                        const isAll = pendingPurgeContext.mode === 'all';
+                        const idxSet = new Set(pendingPurgeContext.indices || []);
+                        const targetUrls = currentPhotosList.filter((_, idx) => isAll || idxSet.has(idx));
+
+                        if (!purgeDb) {
+                            currentPhotosList = isAll ? [] : currentPhotosList.filter((_, idx) => !idxSet.has(idx));
+                            selectedPhotoIndices.clear();
+                            syncPhotoListStateToForm();
+                            closePurgeModal();
+                            return;
+                        }
+
+                        const origHtml = btn.innerHTML;
+                        btn.disabled = true;
+                        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Purging Database &amp; Cache...';
+
+                        try {
+                            const albumIdInput = document.querySelector('input[name="id"]');
+                            const albumId = albumIdInput ? parseInt(albumIdInput.value, 10) || 0 : 0;
+                            const slug = document.getElementById('cg_slug_input').value.trim() || '';
+                            const gdriveUrl = document.getElementById('cg_gdrive_url_input').value.trim() || '';
+                            const driveFolderId = activeVerifiedFolderId || extractDriveFolderIdJS(gdriveUrl);
+
+                            const fd = new FormData();
+                            fd.append('action', 'purge_gallery_assets');
+                            fd.append('album_id', albumId);
+                            fd.append('slug', slug);
+                            fd.append('gdrive_url', gdriveUrl);
+                            fd.append('drive_folder_id', driveFolderId);
+                            fd.append('purge_all', isAll ? '1' : '0');
+                            fd.append('delete_cloudinary', purgeCloudinary ? '1' : '0');
+                            fd.append('urls', JSON.stringify(targetUrls));
+
+                            const resp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: fd });
+                            const data = await resp.json();
+
+                            if (data.success) {
+                                currentPhotosList = isAll ? [] : currentPhotosList.filter((_, idx) => !idxSet.has(idx));
+                                selectedPhotoIndices.clear();
+                                if (isAll) {
+                                    updateVerifiedFolderBadge('', 0);
+                                }
+                                syncPhotoListStateToForm();
+                                closePurgeModal();
+                                alert(
+                                    `✓ Database Purge Confirmed!\n` +
+                                    `• Database photos updated: ${data.db_updated ? ('Yes (' + data.removed_from_db + ' removed)') : 'Draft updated'}\n` +
+                                    `• Sync cache entries eradicated: ${data.removed_map_entries}\n` +
+                                    `• Drive listing cache cleared: ${data.cleared_drive_cache ? 'Yes' : 'Clean'}\n` +
+                                    `• Stale ZIP archives deleted: ${data.deleted_archives}` +
+                                    (purgeCloudinary ? `\n• Cloudinary remote assets destroyed: ${data.cloudinary_destroyed}` : '')
+                                );
+                            } else {
+                                alert(data.message || 'Purge failed.');
+                            }
+                        } catch (e) {
+                            alert('Network error during database purge.');
+                        } finally {
+                            btn.disabled = false;
+                            btn.innerHTML = origHtml;
+                        }
+                    }
+
+                    function syncPhotoListStateToForm() {
+                        document.getElementById('gallery_photos_json').value = JSON.stringify(currentPhotosList);
+                        document.getElementById('photo_count_label').textContent = currentPhotosList.length;
+                        const coverInp = document.getElementById('cg_existing_image');
+                        if (currentPhotosList.length > 0 && (!coverInp.value || !currentPhotosList.includes(coverInp.value))) {
+                            coverInp.value = currentPhotosList[0];
+                        } else if (currentPhotosList.length === 0) {
+                            coverInp.value = '';
+                        }
+                        updateBatchAuditBar();
+                        renderPhotosGrid(currentPhotosList);
                     }
 
                     function renderPhotosGrid(photos) {
@@ -11059,38 +11576,70 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         container.innerHTML = '';
 
                         if (!photos || photos.length === 0) {
-                            container.innerHTML = '<div style="grid-column: 1 / -1; padding: 24px; text-align: center; color: #94a3b8; font-size: 0.84rem;">No photos in this gallery yet. Fetch from Google Drive or upload assets above.</div>';
+                            container.innerHTML = '<div style="grid-column: 1 / -1; padding: 24px; text-align: center; color: #94a3b8; font-size: 0.84rem;">No photos in this gallery yet. Paste a Google Drive URL and click Fetch &amp; Verify above.</div>';
                             return;
                         }
 
                         photos.forEach((url, idx) => {
+                            const isSelected = selectedPhotoIndices.has(idx);
+                            const isCover = (coverInp.value === url || (idx === 0 && !coverInp.value));
+
                             const cell = document.createElement('div');
-                            cell.className = 'cg-thumb-cell' + (coverInp.value === url || (idx === 0 && !coverInp.value) ? ' is-cover' : '');
+                            cell.className = 'cg-thumb-cell' + (isCover ? ' is-cover' : '') + (isSelected ? ' is-selected' : '');
                             cell.style.aspectRatio = '1';
                             cell.style.borderRadius = '6px';
                             cell.style.overflow = 'hidden';
                             cell.style.position = 'relative';
                             cell.style.cursor = 'pointer';
                             cell.style.border = '2px solid transparent';
-                            cell.title = 'Click to set as gallery cover';
-                            cell.onclick = () => setAsCoverImage(url, cell);
+                            cell.title = auditSelectMode ? 'Click to select (Shift+Click for range)' : 'Click to set as gallery cover';
+                            cell.onclick = (e) => {
+                                if (auditSelectMode || e.shiftKey) {
+                                    togglePhotoSelection(idx, e.shiftKey);
+                                } else {
+                                    setAsCoverImage(url, cell);
+                                }
+                            };
 
                             const img = document.createElement('img');
                             img.src = url;
+                            img.loading = 'lazy';
                             img.style.width = '100%';
                             img.style.height = '100%';
                             img.style.objectFit = 'cover';
                             cell.appendChild(img);
 
-                            // Delete button on thumbnail
+                            // Top-left batch selection checkbox
+                            const chkWrap = document.createElement('label');
+                            chkWrap.className = 'cg-thumb-check-wrap' + (auditSelectMode || isSelected ? ' always-visible' : '');
+                            chkWrap.title = 'Select for batch delete / DB purge';
+                            chkWrap.onclick = (e) => {
+                                e.stopPropagation();
+                                togglePhotoSelection(idx, e.shiftKey);
+                            };
+                            const chkIcon = document.createElement('span');
+                            chkIcon.className = 'cg-thumb-check-box' + (isSelected ? ' checked' : '');
+                            chkIcon.innerHTML = isSelected ? '<i class="fa-solid fa-check"></i>' : '';
+                            chkWrap.appendChild(chkIcon);
+                            cell.appendChild(chkWrap);
+
+                            // Bottom-left Cover pill
+                            if (isCover) {
+                                const covTag = document.createElement('span');
+                                covTag.className = 'cg-thumb-cover-pill';
+                                covTag.textContent = 'COVER';
+                                cell.appendChild(covTag);
+                            }
+
+                            // Top-right single delete / purge button
                             const delBtn = document.createElement('button');
                             delBtn.type = 'button';
                             delBtn.className = 'cg-thumb-del-btn';
-                            delBtn.title = 'Remove photo from gallery';
+                            delBtn.title = 'Delete / purge this photo';
                             delBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
                             delBtn.onclick = (e) => {
                                 e.stopPropagation();
-                                removeSinglePhoto(idx);
+                                openPurgeModal('single', idx);
                             };
                             cell.appendChild(delBtn);
 
@@ -11102,44 +11651,74 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         });
                     }
 
-                    function removeSinglePhoto(idx) {
-                        if (confirm('Remove this photo from the gallery?')) {
-                            currentPhotosList.splice(idx, 1);
-                            document.getElementById('gallery_photos_json').value = JSON.stringify(currentPhotosList);
-                            document.getElementById('photo_count_label').textContent = currentPhotosList.length;
-
-                            const coverInp = document.getElementById('cg_existing_image');
-                            if (currentPhotosList.length > 0 && (!coverInp.value || !currentPhotosList.includes(coverInp.value))) {
-                                coverInp.value = currentPhotosList[0];
-                            } else if (currentPhotosList.length === 0) {
-                                coverInp.value = '';
-                            }
-                            renderPhotosGrid(currentPhotosList);
-                        }
-                    }
-
-                    function clearAllGalleryPhotos() {
-                        if (confirm('Are you sure you want to remove ALL photos from this gallery?')) {
-                            currentPhotosList = [];
-                            document.getElementById('gallery_photos_json').value = '[]';
-                            document.getElementById('photo_count_label').textContent = '0';
-                            document.getElementById('cg_existing_image').value = '';
-                            renderPhotosGrid(currentPhotosList);
-                        }
-                    }
-
                     function setAsCoverImage(url, el) {
                         document.getElementById('cg_existing_image').value = url;
-                        document.querySelectorAll('.cg-thumb-cell').forEach(c => c.classList.remove('is-cover'));
-                        el.classList.add('is-cover');
+                        renderPhotosGrid(currentPhotosList);
                     }
 
-                    document.addEventListener('DOMContentLoaded', updateSeoPreview);
+                    document.addEventListener('DOMContentLoaded', function() {
+                        updateSeoPreview();
+                        if (activeVerifiedFolderId) {
+                            updateVerifiedFolderBadge(activeVerifiedFolderId, currentPhotosList.length);
+                        }
+                        renderPhotosGrid(currentPhotosList);
+                    });
                     </script>
                     <style>
                     .cg-thumb-cell.is-cover {
                         border-color: #dc2626 !important;
-                        box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.4);
+                        box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.35);
+                    }
+                    .cg-thumb-cell.is-selected {
+                        border-color: #2563eb !important;
+                        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.45);
+                    }
+                    .cg-thumb-cell.is-selected img {
+                        opacity: 0.72;
+                    }
+                    .cg-thumb-check-wrap {
+                        position: absolute;
+                        top: 4px;
+                        left: 4px;
+                        z-index: 3;
+                        cursor: pointer;
+                        opacity: 0;
+                        transition: opacity 0.15s ease;
+                    }
+                    .cg-thumb-cell:hover .cg-thumb-check-wrap,
+                    .cg-thumb-check-wrap.always-visible {
+                        opacity: 1;
+                    }
+                    .cg-thumb-check-box {
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 5px;
+                        background: rgba(255, 255, 255, 0.92);
+                        border: 2px solid #475569;
+                        color: #ffffff;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 11px;
+                        box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+                    }
+                    .cg-thumb-check-box.checked {
+                        background: #2563eb;
+                        border-color: #2563eb;
+                    }
+                    .cg-thumb-cover-pill {
+                        position: absolute;
+                        bottom: 4px;
+                        left: 4px;
+                        background: #dc2626;
+                        color: #ffffff;
+                        font-size: 9px;
+                        font-weight: 800;
+                        letter-spacing: 0.06em;
+                        padding: 2px 5px;
+                        border-radius: 4px;
+                        z-index: 2;
+                        pointer-events: none;
                     }
                     .cg-thumb-del-btn {
                         position: absolute;
@@ -11471,17 +12050,34 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <?php endforeach; ?>
                         </div>
 
-                        <!-- Delete Confirmation Modal -->
-                        <div id="deleteGalleryModal" style="position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 9999;">
-                            <div style="background: #ffffff; border-radius: 14px; padding: 24px; max-width: 400px; width: 90%;">
-                                <h3 style="font-size: 1.15rem; font-weight: 700; color: #0f172a; margin-bottom: 8px;">Delete Client Gallery?</h3>
-                                <p id="deleteGalleryModalText" style="font-size: 0.88rem; color: #64748b; margin-bottom: 20px;"></p>
+                        <!-- Delete & Purge Confirmation Modal -->
+                        <div id="deleteGalleryModal" style="position: fixed; inset: 0; background: rgba(15,23,42,0.72); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 16px;">
+                            <div style="background: #ffffff; border-radius: 16px; padding: 24px; max-width: 460px; width: 100%; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.35);">
+                                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                    <div style="width: 38px; height: 38px; border-radius: 10px; background: #fef2f2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.05rem;">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </div>
+                                    <h3 style="font-size: 1.12rem; font-weight: 700; color: #0f172a; margin: 0;">Delete &amp; Purge Client Gallery?</h3>
+                                </div>
+                                <p id="deleteGalleryModalText" style="font-size: 0.86rem; color: #475569; line-height: 1.5; margin-bottom: 16px;"></p>
                                 <form action="index.php?section=client_galleries" method="POST">
                                     <input type="hidden" name="action" value="delete_client_gallery">
                                     <input type="hidden" name="id" id="deleteGalleryIdInput" value="">
+                                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px;">
+                                        <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #0f172a; cursor: pointer; font-weight: 600;">
+                                            <input type="checkbox" name="purge_database_cache" value="1" checked style="margin-top: 2px; accent-color: #dc2626; width: 15px; height: 15px;">
+                                            <span>Purge from Database, Sync Map, Drive Cache &amp; ZIP Archives <span style="display:block; font-weight:400; color:#64748b; font-size:0.75rem;">Prevents old or mixed photos from ever being pulled back on re-upload.</span></span>
+                                        </label>
+                                        <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #0f172a; cursor: pointer; font-weight: 600;">
+                                            <input type="checkbox" name="purge_cloudinary" value="1" style="margin-top: 2px; accent-color: #dc2626; width: 15px; height: 15px;">
+                                            <span>Also destroy uploaded copies on Cloudinary CDN <span style="display:block; font-weight:400; color:#64748b; font-size:0.75rem;">Permanently deletes remote Cloudinary copies (up to 40 per request).</span></span>
+                                        </label>
+                                    </div>
                                     <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                                        <button type="button" onclick="document.getElementById('deleteGalleryModal').style.display='none';" style="background: #f1f5f9; border: none; border-radius: 6px; padding: 8px 16px; font-weight: 600; cursor: pointer;">Cancel</button>
-                                        <button type="submit" style="background: #dc2626; color: #fff; border: none; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer;">Delete</button>
+                                        <button type="button" onclick="document.getElementById('deleteGalleryModal').style.display='none';" style="background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer;">Cancel</button>
+                                        <button type="submit" style="background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 9px 18px; font-weight: 700; cursor: pointer;">
+                                            <i class="fa-solid fa-database"></i> Confirm Delete &amp; Purge
+                                        </button>
                                     </div>
                                 </form>
                             </div>

@@ -285,16 +285,357 @@ function extractGoogleDriveFileId($urlOrFile)
 }
 
 /**
- * Read already-uploaded images for a specific album slug to prevent duplicate uploads
+ * Read cloudinary_sync_map.json safely with shared file lock
  */
-function getFolderUploadedMap($slug = '')
+function readCloudinarySyncMap(): array
+{
+    $mapFile = __DIR__ . '/../config/cloudinary_sync_map.json';
+    if (!file_exists($mapFile)) {
+        return [];
+    }
+    $fp = @fopen($mapFile, 'r');
+    if (!$fp) {
+        $raw = @file_get_contents($mapFile);
+        $decoded = $raw ? @json_decode($raw, true) : [];
+        return is_array($decoded) ? $decoded : [];
+    }
+    @flock($fp, LOCK_SH);
+    $raw = stream_get_contents($fp);
+    @flock($fp, LOCK_UN);
+    @fclose($fp);
+    $decoded = $raw ? @json_decode($raw, true) : [];
+    return is_array($decoded) ? $decoded : [];
+}
+
+/**
+ * Atomically read-modify-write cloudinary_sync_map.json under an exclusive file lock
+ * Prevents concurrent sync workers from overwriting each other's mappings.
+ */
+function updateCloudinarySyncMapAtomic(callable $mutator): array
+{
+    $mapFile = __DIR__ . '/../config/cloudinary_sync_map.json';
+    $dir = dirname($mapFile);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+
+    $fp = @fopen($mapFile, 'c+');
+    if (!$fp) {
+        $map = readCloudinarySyncMap();
+        $mutator($map);
+        @file_put_contents($mapFile, json_encode($map, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
+        return $map;
+    }
+
+    @flock($fp, LOCK_EX);
+    @rewind($fp);
+    $raw = stream_get_contents($fp);
+    $map = $raw ? @json_decode($raw, true) : [];
+    if (!is_array($map)) {
+        $map = [];
+    }
+
+    $mutator($map);
+
+    @ftruncate($fp, 0);
+    @rewind($fp);
+    @fwrite($fp, json_encode($map, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    @fflush($fp);
+    @flock($fp, LOCK_UN);
+    @fclose($fp);
+
+    return $map;
+}
+
+/**
+ * Extract Cloudinary public_id (without extension) from a full res.cloudinary.com URL
+ */
+function extractCloudinaryPublicIdFromUrl(string $url): string
+{
+    if (!isCloudinaryUrl($url)) {
+        return '';
+    }
+    // Match after /upload/(optional transforms/)(optional v123456/) up to file extension
+    if (preg_match('#/image/upload/(?:[^/]+/)*?(?:v\d+/)?(.+?)(?:\.[a-zA-Z0-9]{2,5})?(?:\?.*)?$#i', $url, $m)) {
+        $candidate = ltrim($m[1], '/');
+        // Strip leading transformation segments if no version number was present
+        $parts = explode('/', $candidate);
+        while (count($parts) > 1 && preg_match('/^(?:[a-z]{1,3}_[^,]+(?:,[a-z]{1,3}_[^,]+)*)$/i', $parts[0])) {
+            array_shift($parts);
+        }
+        return implode('/', $parts);
+    }
+    return '';
+}
+
+/**
+ * Delete an image asset from Cloudinary CDN with invalidate=true
+ */
+function deleteFromCloudinary(string $publicIdOrUrl): array
+{
+    $cloudName = defined('CLOUDINARY_CLOUD_NAME') ? CLOUDINARY_CLOUD_NAME : '';
+    $apiKey = defined('CLOUDINARY_API_KEY') ? CLOUDINARY_API_KEY : '';
+    $apiSecret = defined('CLOUDINARY_API_SECRET') ? CLOUDINARY_API_SECRET : '';
+
+    if ($cloudName === '' || $apiKey === '' || $apiSecret === '') {
+        return ['success' => false, 'message' => 'Cloudinary credentials missing.'];
+    }
+
+    $publicId = isCloudinaryUrl($publicIdOrUrl)
+        ? extractCloudinaryPublicIdFromUrl($publicIdOrUrl)
+        : trim($publicIdOrUrl);
+
+    if ($publicId === '') {
+        return ['success' => false, 'message' => 'Could not resolve Cloudinary public_id.'];
+    }
+
+    $timestamp = time();
+    $paramsToSign = [
+        'invalidate' => 'true',
+        'public_id'  => $publicId,
+        'timestamp'  => $timestamp
+    ];
+    ksort($paramsToSign);
+    $stringToSign = '';
+    foreach ($paramsToSign as $k => $v) {
+        $stringToSign .= "{$k}={$v}&";
+    }
+    $signature = sha1(rtrim($stringToSign, '&') . $apiSecret);
+
+    $ch = curl_init("https://api.cloudinary.com/v1_1/{$cloudName}/image/destroy");
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => [
+            'api_key'    => $apiKey,
+            'invalidate' => 'true',
+            'public_id'  => $publicId,
+            'signature'  => $signature,
+            'timestamp'  => $timestamp
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 8,
+        CURLOPT_SSL_VERIFYPEER => false
+    ]);
+    $resp = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+
+    if ($err) {
+        return ['success' => false, 'message' => $err];
+    }
+    $data = @json_decode((string)$resp, true);
+    $result = $data['result'] ?? '';
+    return [
+        'success'   => ($result === 'ok' || $result === 'not found'),
+        'result'    => $result,
+        'public_id' => $publicId
+    ];
+}
+
+/**
+ * Thoroughly purge deleted gallery/photo records from sync map, Drive cache, ZIP archive cache,
+ * background sync jobs, and optionally remote Cloudinary CDN so purged photos can NEVER resurface.
+ */
+function purgeGalleryAssetsFromStorage(array $options): array
+{
+    $albumId = (int)($options['album_id'] ?? 0);
+    $slug = preg_replace('/[^a-z0-9_-]/i', '-', strtolower(trim((string)($options['slug'] ?? ''))));
+    $gdriveUrl = trim((string)($options['gdrive_url'] ?? ''));
+    $driveFolderId = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($options['drive_folder_id'] ?? '')));
+    if ($driveFolderId === '' && $gdriveUrl !== '' && function_exists('extractGoogleDriveFolderId')) {
+        $driveFolderId = extractGoogleDriveFolderId($gdriveUrl);
+    }
+    $targetUrls = isset($options['urls']) && is_array($options['urls']) ? array_values(array_filter(array_map('trim', $options['urls']))) : [];
+    $purgeAll = !empty($options['purge_all']);
+    $deleteCloudinary = !empty($options['delete_cloudinary']);
+
+    $targetUrlLookup = array_fill_keys($targetUrls, true);
+    $targetDriveIds = [];
+    $targetPublicIds = [];
+
+    foreach ($targetUrls as $u) {
+        $gid = extractGoogleDriveFileId($u);
+        if (!empty($gid)) {
+            $targetDriveIds[$gid] = true;
+        }
+        $pid = extractCloudinaryPublicIdFromUrl($u);
+        if ($pid !== '') {
+            $targetPublicIds[$pid] = true;
+        }
+    }
+
+    $removedMapEntries = 0;
+    $collectedPublicIds = array_keys($targetPublicIds);
+
+    // 1. Atomically purge matching entries from cloudinary_sync_map.json
+    updateCloudinarySyncMapAtomic(function (&$map) use (
+        $albumId, $slug, $driveFolderId, $purgeAll, $targetUrlLookup, $targetDriveIds, $targetPublicIds,
+        &$removedMapEntries, &$collectedPublicIds
+    ) {
+        $matchesEntry = function ($entry) use ($albumId, $slug, $driveFolderId, $purgeAll, $targetUrlLookup, $targetDriveIds, $targetPublicIds): bool {
+            if (!is_array($entry)) return false;
+            $cUrl = (string)($entry['cloudinary_url'] ?? '');
+            $sUrl = (string)($entry['source_url'] ?? '');
+            $gId  = (string)($entry['gdrive_id'] ?? '');
+            $pId  = (string)($entry['public_id'] ?? '');
+            $eFolder = (string)($entry['drive_folder_id'] ?? '');
+            $eSlug = (string)($entry['slug'] ?? '');
+            $eAlbum = (int)($entry['album_id'] ?? 0);
+
+            if ($purgeAll) {
+                if ($driveFolderId !== '' && $eFolder === $driveFolderId) return true;
+                if ($albumId > 0 && $eAlbum === $albumId) return true;
+                if ($slug !== '' && $slug !== 'gallery' && $slug !== 'general' && $eSlug === $slug) return true;
+            }
+            if ($cUrl !== '' && isset($targetUrlLookup[$cUrl])) return true;
+            if ($sUrl !== '' && isset($targetUrlLookup[$sUrl])) return true;
+            if ($gId !== '' && isset($targetDriveIds[$gId])) return true;
+            if ($pId !== '' && isset($targetPublicIds[$pId])) return true;
+            return false;
+        };
+
+        // Purge scoped by_folder bucket
+        if (!empty($map['by_folder']) && is_array($map['by_folder'])) {
+            if ($purgeAll && $driveFolderId !== '' && isset($map['by_folder'][$driveFolderId])) {
+                foreach ($map['by_folder'][$driveFolderId] as $entry) {
+                    if (is_array($entry) && !empty($entry['public_id'])) {
+                        $collectedPublicIds[] = $entry['public_id'];
+                    }
+                    $removedMapEntries++;
+                }
+                unset($map['by_folder'][$driveFolderId]);
+            } else {
+                foreach ($map['by_folder'] as $fId => &$bucket) {
+                    if (!is_array($bucket)) continue;
+                    foreach ($bucket as $k => $entry) {
+                        if ($matchesEntry($entry)) {
+                            if (!empty($entry['public_id'])) {
+                                $collectedPublicIds[] = $entry['public_id'];
+                            }
+                            unset($bucket[$k]);
+                            $removedMapEntries++;
+                        }
+                    }
+                    if (empty($bucket)) {
+                        unset($map['by_folder'][$fId]);
+                    }
+                }
+                unset($bucket);
+            }
+        }
+
+        // Purge legacy by_gdrive_id bucket
+        if (!empty($map['by_gdrive_id']) && is_array($map['by_gdrive_id'])) {
+            foreach ($map['by_gdrive_id'] as $gKey => $entry) {
+                if (isset($targetDriveIds[$gKey]) || $matchesEntry($entry)) {
+                    if (is_array($entry) && !empty($entry['public_id'])) {
+                        $collectedPublicIds[] = $entry['public_id'];
+                    }
+                    unset($map['by_gdrive_id'][$gKey]);
+                    $removedMapEntries++;
+                }
+            }
+        }
+
+        // Purge top-level hash / scoped entries
+        foreach ($map as $k => $entry) {
+            if ($k === 'by_gdrive_id' || $k === 'by_folder') continue;
+            if ($matchesEntry($entry)) {
+                if (!empty($entry['public_id'])) {
+                    $collectedPublicIds[] = $entry['public_id'];
+                }
+                unset($map[$k]);
+                $removedMapEntries++;
+            }
+        }
+    });
+
+    // 2. Clear Google Drive folder listing cache
+    $clearedDriveCache = false;
+    if (function_exists('clearGoogleDriveFolderCache')) {
+        if ($driveFolderId !== '') {
+            $clearedDriveCache = clearGoogleDriveFolderCache($driveFolderId) || $clearedDriveCache;
+        }
+        if ($gdriveUrl !== '') {
+            $clearedDriveCache = clearGoogleDriveFolderCache($gdriveUrl) || $clearedDriveCache;
+        }
+    }
+
+    // 3. Invalidate cached ZIP archives for this album so clients never download purged photos
+    $deletedArchives = 0;
+    if ($albumId > 0) {
+        $archiveDir = __DIR__ . '/../storage/archives';
+        if (is_dir($archiveDir)) {
+            $pattern = $archiveDir . '/falhen_gallery_album_' . $albumId . '_*.zip';
+            foreach (glob($pattern) ?: [] as $zipFile) {
+                if (@unlink($zipFile)) {
+                    $deletedArchives++;
+                }
+            }
+            $lockFile = $archiveDir . '/build_album_' . $albumId . '.lock';
+            if (file_exists($lockFile)) {
+                @unlink($lockFile);
+            }
+        }
+    }
+
+    // 4. Clean stale background sync jobs matching this album/folder when purging all
+    if ($purgeAll && ($albumId > 0 || $driveFolderId !== '')) {
+        $jobsFile = __DIR__ . '/../config/cloudinary_sync_jobs.json';
+        if (file_exists($jobsFile)) {
+            $fp = @fopen($jobsFile, 'c+');
+            if ($fp) {
+                @flock($fp, LOCK_EX);
+                @rewind($fp);
+                $jobs = @json_decode((string)stream_get_contents($fp), true);
+                if (is_array($jobs)) {
+                    foreach ($jobs as $jId => $j) {
+                        $jAlb = (int)($j['album_id'] ?? 0);
+                        $jFolder = (string)($j['drive_folder_id'] ?? '');
+                        if (($albumId > 0 && $jAlb === $albumId) || ($driveFolderId !== '' && $jFolder === $driveFolderId)) {
+                            unset($jobs[$jId]);
+                        }
+                    }
+                    @ftruncate($fp, 0);
+                    @rewind($fp);
+                    @fwrite($fp, json_encode($jobs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+                    @fflush($fp);
+                }
+                @flock($fp, LOCK_UN);
+                @fclose($fp);
+            }
+        }
+    }
+
+    // 5. Optional Cloudinary remote CDN asset destruction (capped at 40 per HTTP call to stay fast)
+    $cloudinaryDestroyed = 0;
+    if ($deleteCloudinary && !empty($collectedPublicIds)) {
+        $uniquePids = array_values(array_unique(array_filter($collectedPublicIds)));
+        foreach (array_slice($uniquePids, 0, 40) as $pid) {
+            $dRes = deleteFromCloudinary($pid);
+            if (!empty($dRes['success'])) {
+                $cloudinaryDestroyed++;
+            }
+        }
+    }
+
+    return [
+        'removed_map_entries'  => $removedMapEntries,
+        'cleared_drive_cache'  => $clearedDriveCache,
+        'deleted_archives'     => $deletedArchives,
+        'cloudinary_destroyed' => $cloudinaryDestroyed
+    ];
+}
+
+/**
+ * Read already-uploaded images strictly scoped to a specific Google Drive folder ID (or slug fallback)
+ * Prevents cross-client cache leaks and duplicate uploads.
+ */
+function getFolderUploadedMap($slug = '', $driveFolderId = '')
 {
     $cleanSlug = preg_replace('/[^a-z0-9_-]/i', '-', strtolower(trim((string) $slug)));
-    $mapFile = __DIR__ . '/../config/cloudinary_sync_map.json';
-    $syncMap = file_exists($mapFile) ? @json_decode(file_get_contents($mapFile), true) : [];
-    if (!is_array($syncMap)) {
-        $syncMap = [];
-    }
+    $cleanFolderId = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string) $driveFolderId));
+    $syncMap = readCloudinarySyncMap();
 
     $existing = [
         'by_gdrive_id' => [],
@@ -302,19 +643,35 @@ function getFolderUploadedMap($slug = '')
         'by_public_id' => []
     ];
 
-    if (!empty($syncMap['by_gdrive_id']) && is_array($syncMap['by_gdrive_id'])) {
-        $existing['by_gdrive_id'] = $syncMap['by_gdrive_id'];
+    // Strict per-Drive-folder isolation: ONLY match assets previously synced for THIS exact Drive folder
+    if ($cleanFolderId !== '') {
+        if (!empty($syncMap['by_folder'][$cleanFolderId]) && is_array($syncMap['by_folder'][$cleanFolderId])) {
+            foreach ($syncMap['by_folder'][$cleanFolderId] as $k => $entry) {
+                if (!is_array($entry) || empty($entry['cloudinary_url'])) continue;
+                $existing['by_hash'][$k] = $entry;
+                if (!empty($entry['gdrive_id'])) {
+                    $existing['by_gdrive_id'][$entry['gdrive_id']] = $entry;
+                }
+                if (!empty($entry['public_id'])) {
+                    $existing['by_public_id'][$entry['public_id']] = $entry;
+                }
+            }
+        }
+        return $existing;
     }
 
-    foreach ($syncMap as $k => $entry) {
-        if ($k === 'by_gdrive_id') continue;
-        if (is_array($entry)) {
-            $existing['by_hash'][$k] = $entry;
-            if (!empty($entry['gdrive_id'])) {
-                $existing['by_gdrive_id'][$entry['gdrive_id']] = $entry;
-            }
-            if (!empty($entry['public_id'])) {
-                $existing['by_public_id'][$entry['public_id']] = $entry;
+    // Legacy fallback ONLY when no Drive folder ID is present and slug is non-generic
+    if ($cleanSlug !== '' && $cleanSlug !== 'gallery' && $cleanSlug !== 'general') {
+        foreach ($syncMap as $k => $entry) {
+            if ($k === 'by_gdrive_id' || $k === 'by_folder') continue;
+            if (is_array($entry) && ($entry['slug'] ?? '') === $cleanSlug && !empty($entry['cloudinary_url'])) {
+                $existing['by_hash'][$k] = $entry;
+                if (!empty($entry['gdrive_id'])) {
+                    $existing['by_gdrive_id'][$entry['gdrive_id']] = $entry;
+                }
+                if (!empty($entry['public_id'])) {
+                    $existing['by_public_id'][$entry['public_id']] = $entry;
+                }
             }
         }
     }
@@ -323,107 +680,125 @@ function getFolderUploadedMap($slug = '')
 }
 
 /**
- * Synchronize a single photo asset to Cloudinary using an SEO-friendly public_id.
- * Checks existing folder uploads to prevent duplicate uploads.
+ * Synchronize a single photo asset to Cloudinary using an isolated, deterministic namespace
+ * scoped strictly to its Google Drive Folder ID + Drive File ID (never colliding across clients).
  */
-function syncSinglePhotoToCloudinary($photoUrlOrFile, $slug = 'general', $index = 1)
+function syncSinglePhotoToCloudinary($photoUrlOrFile, $slug = 'general', $index = 1, $driveFolderId = '', $forceRefresh = false)
 {
     $cleanSlug = preg_replace('/[^a-z0-9_-]/i', '-', strtolower(trim((string) $slug))) ?: 'gallery';
-    $folder = 'falhen/client-galleries/' . $cleanSlug;
-    $publicId = $cleanSlug . '-' . str_pad((string) $index, 2, '0', STR_PAD_LEFT);
-
-    // In-memory persistent map cache with atomic shutdown flush
-    static $syncMap = null;
-    static $isDirty = false;
-    $mapFile = __DIR__ . '/../config/cloudinary_sync_map.json';
-
-    if ($syncMap === null) {
-        $syncMap = file_exists($mapFile) ? @json_decode(file_get_contents($mapFile), true) : [];
-        if (!is_array($syncMap)) {
-            $syncMap = [];
-        }
-        register_shutdown_function(function() use (&$syncMap, &$isDirty, $mapFile) {
-            if ($isDirty && !empty($syncMap)) {
-                @file_put_contents($mapFile, json_encode($syncMap, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
-                $isDirty = false;
-            }
-        });
-    }
-
+    $cleanFolderId = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string) $driveFolderId));
     $gdriveId = extractGoogleDriveFileId($photoUrlOrFile);
     $hashKey = md5((string) $photoUrlOrFile);
 
-    // 1. Check if this exact Google Drive file ID was already uploaded to Cloudinary
-    if (!empty($gdriveId) && !empty($syncMap['by_gdrive_id'][$gdriveId])) {
-        $hit = $syncMap['by_gdrive_id'][$gdriveId];
-        return [
-            'success'   => true,
-            'url'       => $hit['cloudinary_url'],
-            'public_id' => $hit['public_id'] ?? $publicId,
-            'cached'    => true,
-            'duplicate' => true
-        ];
+    // Strictly independent Cloudinary folder & deterministic file-ID public_id (zero cross-client overwrite risk)
+    if ($cleanFolderId !== '') {
+        $folder = 'falhen/client-galleries/drive-' . substr($cleanFolderId, 0, 28);
+        $publicId = !empty($gdriveId)
+            ? ('file-' . preg_replace('/[^a-zA-Z0-9_-]/', '', $gdriveId))
+            : ('asset-' . substr($hashKey, 0, 16));
+    } else {
+        $folder = 'falhen/client-galleries/' . $cleanSlug;
+        $publicId = !empty($gdriveId)
+            ? ('file-' . preg_replace('/[^a-zA-Z0-9_-]/', '', $gdriveId))
+            : ($cleanSlug . '-' . substr(md5(uniqid('', true) . (string)$index), 0, 10));
     }
 
-    // 2. Check if source URL hash is already mapped
-    if (!empty($syncMap[$hashKey]['cloudinary_url'])) {
-        return [
-            'success'   => true,
-            'url'       => $syncMap[$hashKey]['cloudinary_url'],
-            'public_id' => $syncMap[$hashKey]['public_id'] ?? $publicId,
-            'cached'    => true,
-            'duplicate' => true
-        ];
-    }
-
-    // 3. Check if target high-resolution source stream (6K Ultra HD =w6000) is already mapped
+    // Target 6K Ultra-HD stream (=w6000) for Drive photos so studio sharpness & skin tones stay pristine
     $targetSource = $photoUrlOrFile;
     if (strpos((string) $photoUrlOrFile, 'lh3.googleusercontent.com/d/') !== false) {
         $targetSource = preg_replace('/=w\d+$/', '=w6000', (string) $photoUrlOrFile);
     }
     $targetHash = md5((string)$targetSource);
-    if (!empty($syncMap[$targetHash]['cloudinary_url'])) {
-        return [
-            'success'   => true,
-            'url'       => $syncMap[$targetHash]['cloudinary_url'],
-            'public_id' => $syncMap[$targetHash]['public_id'] ?? $publicId,
-            'cached'    => true,
-            'duplicate' => true
-        ];
+
+    // 1. Folder-scoped cache lookup (skipped completely if forceRefresh is enabled)
+    if (!$forceRefresh) {
+        $syncMap = readCloudinarySyncMap();
+        if ($cleanFolderId !== '') {
+            $bucket = (isset($syncMap['by_folder'][$cleanFolderId]) && is_array($syncMap['by_folder'][$cleanFolderId]))
+                ? $syncMap['by_folder'][$cleanFolderId]
+                : [];
+            $hit = null;
+            if (!empty($gdriveId) && !empty($bucket[$gdriveId]['cloudinary_url'])) {
+                $hit = $bucket[$gdriveId];
+            } elseif (!empty($bucket[$targetHash]['cloudinary_url'])) {
+                $hit = $bucket[$targetHash];
+            } elseif (!empty($bucket[$hashKey]['cloudinary_url'])) {
+                $hit = $bucket[$hashKey];
+            }
+
+            // Verify cached asset actually lives in THIS Drive folder's isolated Cloudinary namespace
+            if ($hit !== null && strpos((string)$hit['cloudinary_url'], 'drive-' . substr($cleanFolderId, 0, 28)) !== false) {
+                return [
+                    'success'         => true,
+                    'url'             => $hit['cloudinary_url'],
+                    'public_id'       => $hit['public_id'] ?? ($folder . '/' . $publicId),
+                    'drive_folder_id' => $cleanFolderId,
+                    'drive_file_id'   => $gdriveId,
+                    'cached'          => true,
+                    'duplicate'       => true,
+                    'verified'        => true
+                ];
+            }
+        } elseif ($cleanSlug !== 'gallery' && $cleanSlug !== 'general') {
+            $scopeKey = "slug:{$cleanSlug}:" . ($gdriveId ?: $targetHash);
+            if (!empty($syncMap[$scopeKey]['cloudinary_url'])) {
+                $hit = $syncMap[$scopeKey];
+                return [
+                    'success'         => true,
+                    'url'             => $hit['cloudinary_url'],
+                    'public_id'       => $hit['public_id'] ?? ($folder . '/' . $publicId),
+                    'drive_folder_id' => '',
+                    'drive_file_id'   => $gdriveId,
+                    'cached'          => true,
+                    'duplicate'       => true,
+                    'verified'        => true
+                ];
+            }
+        }
     }
 
-    // 4. Upload fresh new asset with 2.5K high quality photographic re-render & EXIF preservation
+    // 2. Upload fresh uncompressed/6K asset directly into its isolated Cloudinary folder
     $res = uploadToCloudinary($targetSource, $folder, $publicId);
     if (!empty($res['success']) && !empty($res['url'])) {
         $record = [
-            'source_url'     => $photoUrlOrFile,
-            'gdrive_id'      => $gdriveId,
-            'cloudinary_url' => $res['url'],
-            'public_id'      => $res['public_id'] ?? $publicId,
-            'slug'           => $cleanSlug,
-            'synced_at'      => date('c')
+            'source_url'      => $photoUrlOrFile,
+            'gdrive_id'       => $gdriveId,
+            'drive_folder_id' => $cleanFolderId,
+            'cloudinary_url'  => $res['url'],
+            'public_id'       => $res['public_id'] ?? ($folder . '/' . $publicId),
+            'slug'            => $cleanSlug,
+            'synced_at'       => date('c')
         ];
 
-        $syncMap[$hashKey] = $record;
-        $syncMap[$targetHash] = $record;
-        if (!empty($gdriveId)) {
-            if (!isset($syncMap['by_gdrive_id']) || !is_array($syncMap['by_gdrive_id'])) {
-                $syncMap['by_gdrive_id'] = [];
+        // 3. Persist atomically with exclusive file lock (safe under concurrent workers)
+        updateCloudinarySyncMapAtomic(function (&$map) use ($cleanFolderId, $cleanSlug, $gdriveId, $hashKey, $targetHash, $record) {
+            if ($cleanFolderId !== '') {
+                if (!isset($map['by_folder']) || !is_array($map['by_folder'])) {
+                    $map['by_folder'] = [];
+                }
+                if (!isset($map['by_folder'][$cleanFolderId]) || !is_array($map['by_folder'][$cleanFolderId])) {
+                    $map['by_folder'][$cleanFolderId] = [];
+                }
+                if (!empty($gdriveId)) {
+                    $map['by_folder'][$cleanFolderId][$gdriveId] = $record;
+                }
+                $map['by_folder'][$cleanFolderId][$hashKey] = $record;
+                $map['by_folder'][$cleanFolderId][$targetHash] = $record;
+            } else {
+                $scopeKey = "slug:{$cleanSlug}:" . ($gdriveId ?: $targetHash);
+                $map[$scopeKey] = $record;
             }
-            $syncMap['by_gdrive_id'][$gdriveId] = $record;
-        }
+        });
 
-        $isDirty = true;
-        if ($index % 8 === 0) {
-            @file_put_contents($mapFile, json_encode($syncMap, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
-            $isDirty = false;
-        }
         return [
-            'success'   => true,
-            'url'       => $res['url'],
-            'public_id' => $res['public_id'] ?? $publicId,
-            'cached'    => false,
-            'duplicate' => false
+            'success'         => true,
+            'url'             => $res['url'],
+            'public_id'       => $res['public_id'] ?? ($folder . '/' . $publicId),
+            'drive_folder_id' => $cleanFolderId,
+            'drive_file_id'   => $gdriveId,
+            'cached'          => false,
+            'duplicate'       => false,
+            'verified'        => true
         ];
     }
 
@@ -431,17 +806,18 @@ function syncSinglePhotoToCloudinary($photoUrlOrFile, $slug = 'general', $index 
 }
 
 /**
- * Synchronize all photos in a Google Drive folder to Cloudinary with SEO paths.
+ * Synchronize all photos in a Google Drive folder to Cloudinary with isolated Drive-folder paths.
  * Does not limit pictures so client receives full gallery for personal downloads.
- * Detects existing uploaded images to avoid duplicates.
+ * Detects existing uploaded images strictly within this Drive folder to avoid duplicates & cross-client leaks.
  */
-function syncGoogleDriveFolderToCloudinary($gdriveUrl, $slug = 'general', $limit = 0)
+function syncGoogleDriveFolderToCloudinary($gdriveUrl, $slug = 'general', $limit = 0, $forceRefresh = false)
 {
     if (!function_exists('getGoogleDriveFolderPhotos')) {
         require_once __DIR__ . '/../config/gdrive.php';
     }
 
-    $rawPhotos = getGoogleDriveFolderPhotos($gdriveUrl, $limit);
+    $driveFolderId = function_exists('extractGoogleDriveFolderId') ? extractGoogleDriveFolderId($gdriveUrl) : '';
+    $rawPhotos = getGoogleDriveFolderPhotos($gdriveUrl, $limit, $forceRefresh);
     if (empty($rawPhotos)) {
         return [
             'success' => false,
@@ -455,7 +831,7 @@ function syncGoogleDriveFolderToCloudinary($gdriveUrl, $slug = 'general', $limit
     $uploadedCount = 0;
 
     foreach ($photosSlice as $i => $rawUrl) {
-        $res = syncSinglePhotoToCloudinary($rawUrl, $slug, $i + 1);
+        $res = syncSinglePhotoToCloudinary($rawUrl, $slug, $i + 1, $driveFolderId, $forceRefresh);
         if (!empty($res['success']) && !empty($res['url'])) {
             $synced[] = $res['url'];
             if (!empty($res['cached']) || !empty($res['duplicate'])) {
@@ -469,12 +845,13 @@ function syncGoogleDriveFolderToCloudinary($gdriveUrl, $slug = 'general', $limit
     }
 
     return [
-        'success'        => true,
-        'total_found'    => count($rawPhotos),
-        'synced_count'   => count($synced),
-        'existing_count' => $existingCount,
-        'uploaded_count' => $uploadedCount,
-        'photos'         => $synced
+        'success'         => true,
+        'drive_folder_id' => $driveFolderId,
+        'total_found'     => count($rawPhotos),
+        'synced_count'    => count($synced),
+        'existing_count'  => $existingCount,
+        'uploaded_count'  => $uploadedCount,
+        'photos'          => $synced
     ];
 }
 

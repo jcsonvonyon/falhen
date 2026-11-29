@@ -34,12 +34,46 @@ function getGoogleDriveApiEndpoint($fileId) {
 }
 
 /**
+ * Extract canonical Google Drive Folder ID (or file-prefixed ID) from a Drive share URL
+ */
+function extractGoogleDriveFolderId($driveUrl): string {
+    $driveUrl = trim((string)$driveUrl);
+    if ($driveUrl === '') return '';
+    if (preg_match('/\/folders\/([a-zA-Z0-9_-]+)/i', $driveUrl, $matches)) {
+        return $matches[1];
+    }
+    if (preg_match('/\/file\/d\/([a-zA-Z0-9_-]+)/i', $driveUrl, $matches) || preg_match('/[?&]id=([a-zA-Z0-9_-]+)/i', $driveUrl, $matches)) {
+        return 'file_' . $matches[1];
+    }
+    return '';
+}
+
+/**
+ * Clear local Google Drive folder listing cache so newly added/deleted Drive files are read fresh
+ */
+function clearGoogleDriveFolderCache($driveUrlOrFolderId): bool {
+    $raw = trim((string)$driveUrlOrFolderId);
+    if ($raw === '') return false;
+    $folderId = (strpos($raw, 'http') !== false || strpos($raw, '/') !== false)
+        ? extractGoogleDriveFolderId($raw)
+        : preg_replace('/[^a-zA-Z0-9_-]/', '', $raw);
+    if ($folderId === '') return false;
+
+    $cacheFile = __DIR__ . '/../backups/gdrive_cache_' . md5($folderId) . '.json';
+    if (file_exists($cacheFile)) {
+        return @unlink($cacheFile);
+    }
+    return false;
+}
+
+/**
  * Extract photo URLs from a Google Drive Folder or File link (fetches all photos by default)
  * @param string $driveUrl Google Drive folder or file share URL
  * @param int $limit Maximum number of photos to extract (0 = unlimited / fetch all)
+ * @param bool $forceRefresh Bypass local 1-hour cache and read live Drive API contents
  * @return array Array of direct image URLs
  */
-function getGoogleDriveFolderPhotos($driveUrl, $limit = 0) {
+function getGoogleDriveFolderPhotos($driveUrl, $limit = 0, $forceRefresh = false) {
     if (empty($driveUrl)) return [];
 
     $driveUrl = trim($driveUrl);
@@ -58,13 +92,16 @@ function getGoogleDriveFolderPhotos($driveUrl, $limit = 0) {
     if (preg_match('/\/folders\/([a-zA-Z0-9_-]+)/i', $driveUrl, $matches)) {
         $folderId = $matches[1];
 
-        // Check local cache (1 hour TTL)
+        // Check local cache (1 hour TTL) unless forceRefresh is requested
         $cacheDir = __DIR__ . '/../backups';
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0755, true);
         }
         $cacheFile = $cacheDir . '/gdrive_cache_' . md5($folderId) . '.json';
-        if (file_exists($cacheFile) && (time() - filemtime($cacheFile) < 3600)) {
+        if ($forceRefresh && file_exists($cacheFile)) {
+            @unlink($cacheFile);
+        }
+        if (!$forceRefresh && file_exists($cacheFile) && (time() - filemtime($cacheFile) < 3600)) {
             $cachedData = @json_decode(file_get_contents($cacheFile), true);
             if (is_array($cachedData) && !empty($cachedData)) {
                 return ($limit > 0) ? array_slice($cachedData, 0, $limit) : $cachedData;

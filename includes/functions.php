@@ -2155,6 +2155,7 @@ function generateSlug($text, $maxLength = 60)
 
 /**
  * Retrieve all gallery/event categories: curated base + custom saved categories + existing album categories
+ * Filters out any explicitly deleted/hidden categories so clutter and duplicates stay gone.
  */
 function getGalleryCategories(): array
 {
@@ -2180,6 +2181,17 @@ function getGalleryCategories(): array
         $savedCustom = [];
     }
 
+    $hiddenRaw = getSiteSetting('gallery_categories_hidden', []);
+    $hiddenLower = [];
+    if (is_array($hiddenRaw)) {
+        foreach ($hiddenRaw as $hc) {
+            $hClean = strtolower(trim((string)$hc));
+            if ($hClean !== '') {
+                $hiddenLower[$hClean] = true;
+            }
+        }
+    }
+
     $existingFromAlbums = [];
     if (function_exists('getPortfolioRepo')) {
         foreach (getPortfolioRepo() as $item) {
@@ -2202,13 +2214,38 @@ function getGalleryCategories(): array
         if (strcasecmp($clean, 'Event') === 0)
             $clean = 'Events';
         $lower = strtolower($clean);
+        if (isset($hiddenLower[$lower])) {
+            continue;
+        }
         if (!isset($seenLower[$lower])) {
             $seenLower[$lower] = true;
             $unique[] = $clean;
         }
     }
 
+    if (empty($unique)) {
+        $unique = ['Portrait'];
+    }
+
     return $unique;
+}
+
+/**
+ * Count how many portfolio/client galleries currently use each category
+ */
+function getGalleryCategoryUsageCounts(): array
+{
+    $counts = [];
+    if (function_exists('getPortfolioRepo')) {
+        foreach (getPortfolioRepo() as $item) {
+            $cat = trim((string)($item['category'] ?? ''));
+            if ($cat === '') continue;
+            if (strcasecmp($cat, 'Event') === 0) $cat = 'Events';
+            $lower = strtolower($cat);
+            $counts[$lower] = ($counts[$lower] ?? 0) + 1;
+        }
+    }
+    return $counts;
 }
 
 /**
@@ -2231,10 +2268,27 @@ function addGalleryCategory(string $rawName): array
         $clean = 'Events';
     }
 
+    // If this category was previously hidden/deleted, restore it
+    $hiddenRaw = getSiteSetting('gallery_categories_hidden', []);
+    $updatedHidden = [];
+    $hiddenChanged = false;
+    if (is_array($hiddenRaw)) {
+        foreach ($hiddenRaw as $hc) {
+            if (strcasecmp(trim((string)$hc), $clean) === 0) {
+                $hiddenChanged = true;
+                continue;
+            }
+            $updatedHidden[] = $hc;
+        }
+    }
+
     $existing = getGalleryCategories();
     foreach ($existing as $ex) {
         if (strcasecmp($ex, $clean) === 0) {
-            return ['success' => true, 'category' => $ex, 'categories' => $existing, 'already_exists' => true];
+            if ($hiddenChanged) {
+                saveSiteSettings(['gallery_categories_hidden' => array_values(array_unique($updatedHidden))]);
+            }
+            return ['success' => true, 'category' => $ex, 'categories' => getGalleryCategories(), 'already_exists' => true];
         }
     }
 
@@ -2243,9 +2297,101 @@ function addGalleryCategory(string $rawName): array
         $savedCustom = [];
     }
     $savedCustom[] = $clean;
-    saveSiteSettings(['gallery_categories' => array_values(array_unique($savedCustom))]);
+    $payload = ['gallery_categories' => array_values(array_unique($savedCustom))];
+    if ($hiddenChanged) {
+        $payload['gallery_categories_hidden'] = array_values(array_unique($updatedHidden));
+    }
+    saveSiteSettings($payload);
 
     return ['success' => true, 'category' => $clean, 'categories' => getGalleryCategories(), 'already_exists' => false];
+}
+
+/**
+ * Permanently delete/hide a gallery category to prevent clutter & duplications.
+ * Reassigns any galleries currently using that category so it never resurfaces.
+ */
+function deleteGalleryCategory(string $rawName, string $reassignTo = ''): array
+{
+    $clean = trim(preg_replace('/\s+/', ' ', strip_tags($rawName)));
+    if ($clean === '') {
+        return ['success' => false, 'message' => 'Category name is required.', 'categories' => getGalleryCategories()];
+    }
+    if (strcasecmp($clean, 'Event') === 0) {
+        $clean = 'Events';
+    }
+
+    $currentCats = getGalleryCategories();
+    if (count($currentCats) <= 1) {
+        return ['success' => false, 'message' => 'At least one category must remain.', 'categories' => $currentCats];
+    }
+
+    // Pick fallback reassignment category if needed
+    $cleanReassign = trim(preg_replace('/\s+/', ' ', strip_tags($reassignTo)));
+    if ($cleanReassign === '' || strcasecmp($cleanReassign, $clean) === 0) {
+        foreach ($currentCats as $c) {
+            if (strcasecmp($c, $clean) !== 0) {
+                $cleanReassign = $c;
+                break;
+            }
+        }
+    }
+
+    // Remove from custom saved list
+    $savedCustom = getSiteSetting('gallery_categories', []);
+    if (!is_array($savedCustom)) $savedCustom = [];
+    $savedCustom = array_values(array_filter($savedCustom, function ($c) use ($clean) {
+        return strcasecmp(trim((string)$c), $clean) !== 0;
+    }));
+
+    // Add to hidden list so default/built-in categories stay deleted too
+    $hiddenRaw = getSiteSetting('gallery_categories_hidden', []);
+    if (!is_array($hiddenRaw)) $hiddenRaw = [];
+    $alreadyHidden = false;
+    foreach ($hiddenRaw as $hc) {
+        if (strcasecmp(trim((string)$hc), $clean) === 0) {
+            $alreadyHidden = true;
+            break;
+        }
+    }
+    if (!$alreadyHidden) {
+        $hiddenRaw[] = $clean;
+    }
+
+    $savePayload = [
+        'gallery_categories'        => $savedCustom,
+        'gallery_categories_hidden' => array_values($hiddenRaw)
+    ];
+
+    // Reassign any existing portfolio/client gallery items using the deleted category
+    $reassignedCount = 0;
+    if (function_exists('getPortfolioRepo')) {
+        $items = getPortfolioRepo();
+        $itemsChanged = false;
+        foreach ($items as &$it) {
+            $itCat = trim((string)($it['category'] ?? ''));
+            if (strcasecmp($itCat, 'Event') === 0) $itCat = 'Events';
+            if (strcasecmp($itCat, $clean) === 0) {
+                $it['category'] = $cleanReassign;
+                $itemsChanged = true;
+                $reassignedCount++;
+            }
+        }
+        unset($it);
+        if ($itemsChanged) {
+            $savePayload['portfolio_items'] = $items;
+        }
+    }
+
+    saveSiteSettings($savePayload);
+
+    return [
+        'success'          => true,
+        'deleted'          => $clean,
+        'reassigned_to'    => $reassignedCount > 0 ? $cleanReassign : '',
+        'reassigned_count' => $reassignedCount,
+        'categories'       => getGalleryCategories(),
+        'usage_counts'     => getGalleryCategoryUsageCounts()
+    ];
 }
 
 /**
@@ -2281,6 +2427,10 @@ function generateClientGallerySeo($title, $category = 'Gallery', $client = '', $
     $cleanDesc = trim(preg_replace('/\s+/', ' ', strip_tags((string) $desc)));
     $cleanLocation = trim(strip_tags((string) $location));
     $cleanYear = trim(strip_tags((string) $year));
+    if (preg_match('/^(\d{4})-\d{2}-\d{2}$/', $cleanYear, $ym)) {
+        $ts = @strtotime($cleanYear);
+        $cleanYear = $ts ? date('F Y', $ts) : $ym[1];
+    }
     $slug = generateSlug($cleanTitle);
 
     // 1. Title Tag: 50-60 chars optimal, primary keyword up front, no forced brand boilerplate
