@@ -709,6 +709,27 @@ try {
         $output[] = "Logged system backup snapshot ({$preDeployFilename}) to database.";
     }
 
+    // 5b. Scrub any legacy polluted generic-slug (/client-galleries/gallery/gallery-XX) sync map entries
+    if (file_exists(__DIR__ . '/includes/cloudinary_helper.php')) {
+        require_once __DIR__ . '/includes/cloudinary_helper.php';
+        if (function_exists('scrubPollutedLegacySyncMapEntries')) {
+            $scrubbed = scrubPollutedLegacySyncMapEntries();
+            if ($scrubbed > 0) {
+                $output[] = "Scrubbed {$scrubbed} legacy polluted generic-slug entries from cloudinary_sync_map.json.";
+                $archiveDir = __DIR__ . '/storage/archives';
+                if (is_dir($archiveDir)) {
+                    $zCleared = 0;
+                    foreach (glob($archiveDir . '/falhen_gallery_album_*.zip') ?: [] as $zf) {
+                        if (@unlink($zf)) $zCleared++;
+                    }
+                    if ($zCleared > 0) {
+                        $output[] = "Invalidated {$zCleared} stale cached ZIP archive(s) after sync map scrub.";
+                    }
+                }
+            }
+        }
+    }
+
     // 6. Optional full system snapshot (?with_snapshot=1) with SHA-256 verification
     if (!empty($_GET['with_snapshot']) || !empty($_POST['with_snapshot'])) {
         if (function_exists('createFullSystemBackup')) {

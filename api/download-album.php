@@ -178,7 +178,10 @@ if (empty($rawPhotos)) {
     }
 }
 
-$photoItems = buildClientGalleryPhotoItems($rawPhotos, $albumId);
+$albumDriveFolderId = (!empty($currentAlbum['gdrive_url']) && function_exists('extractGoogleDriveFolderId'))
+    ? extractGoogleDriveFolderId($currentAlbum['gdrive_url'])
+    : '';
+$photoItems = buildClientGalleryPhotoItems($rawPhotos, $albumId, $albumDriveFolderId);
 $photoCount = count($photoItems);
 
 // Persistent server-side ZIP archive cache path

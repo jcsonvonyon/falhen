@@ -153,7 +153,10 @@ if (empty($rawPhotos)) {
     $rawPhotos = !empty($coverImage) ? [$coverImage] : [];
 }
 
-$photoItems = buildClientGalleryPhotoItems($rawPhotos, $currentAlbumId);
+$albumDriveFolderId = (!empty($currentAlbum['gdrive_url']) && function_exists('extractGoogleDriveFolderId'))
+    ? extractGoogleDriveFolderId($currentAlbum['gdrive_url'])
+    : '';
+$photoItems = buildClientGalleryPhotoItems($rawPhotos, $currentAlbumId, $albumDriveFolderId);
 $totalPhotos = count($photoItems);
 
 // Normalize category taxonomy for clean filtering
