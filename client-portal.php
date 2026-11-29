@@ -1498,13 +1498,21 @@ foreach ($albumsRepo as $alb) {
             color: var(--smug-red);
         }
 
-        /* Editorial Closing Portal Footer (Seamless Bridge to falhen.com) */
+        /* Prevent transition flicker across all themed nodes on Daylight <-> Noir switch */
+        [data-theme-switching] *,
+        [data-theme-switching] *::before,
+        [data-theme-switching] *::after {
+            transition: none !important;
+        }
+
+        /* Editorial Closing Portal Footer (Balanced Desktop & Mobile Layout) */
         .smug-portal-footer {
             border-top: 1px solid var(--smug-border);
             background: var(--smug-surface-solid);
-            padding: 36px 32px;
-            margin-top: 40px;
-            transition: background-color 0.25s ease, border-color 0.25s ease;
+            padding: 36px 28px max(36px, env(safe-area-inset-bottom));
+            margin-top: 64px;
+            width: 100%;
+            box-sizing: border-box;
         }
 
         [data-theme="noir"] .smug-portal-footer {
@@ -1513,25 +1521,27 @@ foreach ($albumsRepo as $alb) {
         }
 
         .smug-portal-footer-inner {
-            max-width: 1720px;
+            max-width: 1520px;
             margin: 0 auto;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 24px;
+            gap: 24px 32px;
             flex-wrap: wrap;
         }
 
         .smug-portal-footer-brand {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 14px;
+            min-width: 0;
         }
 
         .smug-portal-footer-brand img {
-            height: 32px;
+            height: 30px;
             width: auto;
             filter: brightness(0);
+            flex-shrink: 0;
         }
 
         [data-theme="noir"] .smug-portal-footer-brand img {
@@ -1541,7 +1551,9 @@ foreach ($albumsRepo as $alb) {
         .smug-portal-footer-links {
             display: flex;
             align-items: center;
-            gap: 22px;
+            justify-content: flex-end;
+            gap: 8px 22px;
+            flex-wrap: wrap;
         }
 
         .smug-portal-footer-links a {
@@ -1549,24 +1561,65 @@ foreach ($albumsRepo as $alb) {
             text-decoration: none;
             font-size: 0.86rem;
             font-weight: 600;
-            transition: color 0.2s ease;
+            padding: 6px 4px;
+            transition: color 180ms ease;
+            touch-action: manipulation;
         }
 
-        .smug-portal-footer-links a:hover {
-            color: var(--smug-red);
+        @media (hover: hover) and (pointer: fine) {
+            .smug-portal-footer-links a:hover {
+                color: var(--smug-red);
+            }
         }
 
         .smug-portal-footer-cta {
             background: var(--smug-red);
             color: #ffffff !important;
-            padding: 9px 18px;
+            padding: 10px 20px !important;
             border-radius: 999px;
             font-weight: 700 !important;
+            box-shadow: 0 6px 20px rgba(220, 38, 38, 0.25);
+            transition: background-color 180ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease !important;
         }
 
-        .smug-portal-footer-cta:hover {
-            background: var(--smug-red-hover);
-            color: #ffffff !important;
+        @media (hover: hover) and (pointer: fine) {
+            .smug-portal-footer-cta:hover {
+                background: var(--smug-red-hover);
+                color: #ffffff !important;
+                transform: translateY(-1px);
+                box-shadow: 0 10px 24px rgba(220, 38, 38, 0.35);
+            }
+        }
+
+        .smug-portal-footer-cta:active {
+            transform: scale(0.96);
+            transition-duration: 0ms !important;
+        }
+
+        @media (max-width: 768px) {
+            .smug-portal-footer {
+                padding: 32px 20px max(34px, env(safe-area-inset-bottom));
+                margin-top: 48px;
+            }
+            .smug-portal-footer-inner {
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+                gap: 20px;
+            }
+            .smug-portal-footer-brand {
+                flex-direction: column;
+                gap: 10px;
+            }
+            .smug-portal-footer-links {
+                justify-content: center;
+                gap: 10px 18px;
+                width: 100%;
+            }
+            .smug-portal-footer-cta {
+                margin-top: 4px;
+                padding: 11px 26px !important;
+            }
         }
 
         /* Empty State */
@@ -1602,123 +1655,274 @@ foreach ($albumsRepo as $alb) {
             line-height: 1.5;
         }
 
-        /* FULLSCREEN DYNAMIC LIGHTBOX / SLIDESHOW */
+        /* ELEVATED FALHEN GLASSMORPHIC LIGHTBOX (DAYLIGHT & NOIR + AMBIENT GLOW + MOTION) */
         .smug-lightbox {
+            --lb-bg: rgba(248, 250, 252, 0.94);
+            --lb-glass-bg: rgba(255, 255, 255, 0.80);
+            --lb-glass-border: rgba(15, 23, 42, 0.10);
+            --lb-glass-shadow: 0 12px 32px -6px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+            --lb-text: #09090b;
+            --lb-text-muted: #475569;
+            --lb-btn-bg: rgba(15, 23, 42, 0.05);
+            --lb-btn-hover: rgba(15, 23, 42, 0.10);
+            --lb-img-shadow: 0 28px 72px -16px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.08);
+            --lb-glow-opacity: 0.22;
+
             position: fixed;
             inset: 0;
-            background: rgba(4, 4, 6, 0.98);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            max-height: 100dvh;
+            background: var(--lb-bg);
+            backdrop-filter: blur(22px) saturate(1.25);
+            -webkit-backdrop-filter: blur(22px) saturate(1.25);
             z-index: 9999;
             display: none;
             flex-direction: column;
+            overflow: hidden;
+            box-sizing: border-box;
+            opacity: 0;
+            transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        [data-theme="noir"] .smug-lightbox {
+            --lb-bg: rgba(5, 7, 13, 0.94);
+            --lb-glass-bg: rgba(13, 17, 28, 0.72);
+            --lb-glass-border: rgba(255, 255, 255, 0.12);
+            --lb-glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            --lb-text: #f8fafc;
+            --lb-text-muted: #94a3b8;
+            --lb-btn-bg: rgba(255, 255, 255, 0.07);
+            --lb-btn-hover: rgba(255, 255, 255, 0.14);
+            --lb-img-shadow: 0 28px 80px rgba(0, 0, 0, 0.80), 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 54px rgba(220, 38, 38, 0.12);
+            --lb-glow-opacity: 0.28;
+        }
+
+        .smug-lightbox.is-open {
+            opacity: 1;
+        }
+
+        /* Dynamic Ambient Studio Glow Layer behind active photograph */
+        .smug-lightbox-ambient {
+            position: absolute;
+            inset: -12%;
+            z-index: 0;
+            pointer-events: none;
+            background-size: cover;
+            background-position: center;
+            filter: blur(48px) saturate(1.25);
+            opacity: var(--lb-glow-opacity);
+            transform: scale(1.14);
+            transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .smug-lightbox-vignette {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 42%, rgba(220, 38, 38, 0.07) 0%, transparent 56%);
         }
 
         .smug-lightbox-top {
+            position: relative;
+            z-index: 20;
+            flex-shrink: 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 16px 28px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            color: #ffffff;
-            background: rgba(0, 0, 0, 0.4);
+            gap: 12px;
+            margin: max(12px, env(safe-area-inset-top)) 18px 8px;
+            padding: 10px 16px;
+            border-radius: 16px;
+            background: var(--lb-glass-bg);
+            backdrop-filter: blur(20px) saturate(1.4);
+            -webkit-backdrop-filter: blur(20px) saturate(1.4);
+            border: 1px solid var(--lb-glass-border);
+            box-shadow: var(--lb-glass-shadow);
+            color: var(--lb-text);
+            max-width: calc(100vw - 36px);
+            box-sizing: border-box;
         }
 
         .smug-lightbox-title {
-            font-size: 0.9rem;
+            font-size: 0.88rem;
             font-weight: 600;
-            color: var(--smug-text-secondary);
+            color: var(--lb-text-muted);
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
+            min-width: 0;
+            flex: 1;
+            overflow: hidden;
         }
 
         .smug-lightbox-count {
-            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            background: rgba(220, 38, 38, 0.14);
+            border: 1px solid rgba(220, 38, 38, 0.32);
+            color: #dc2626;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            white-space: nowrap;
+            flex-shrink: 0;
+            font-variant-numeric: tabular-nums;
+        }
+
+        [data-theme="noir"] .smug-lightbox-count {
+            color: #fca5a5;
+            background: rgba(220, 38, 38, 0.22);
+            border-color: rgba(248, 113, 113, 0.35);
+        }
+
+        .smug-lightbox-albumname {
+            color: var(--lb-text);
             font-weight: 700;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .smug-lightbox-tools {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 7px;
+            flex-shrink: 0;
         }
 
         .smug-tool-btn {
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            color: #ffffff;
-            padding: 7px 14px;
-            border-radius: 6px;
-            font-size: 0.82rem;
+            background: var(--lb-btn-bg);
+            border: 1px solid var(--lb-glass-border);
+            color: var(--lb-text);
+            padding: 7px 12px;
+            border-radius: 999px;
+            font-size: 0.8rem;
             font-weight: 600;
             display: inline-flex;
             align-items: center;
             gap: 6px;
             cursor: pointer;
-            transition: all 0.2s ease;
+            white-space: nowrap;
+            touch-action: manipulation;
+            transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
         }
 
-        .smug-tool-btn:hover {
-            background: rgba(255, 255, 255, 0.15);
-            border-color: rgba(255, 255, 255, 0.3);
+        .smug-tool-download {
+            background: #dc2626;
+            border-color: #dc2626;
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.32);
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            .smug-tool-btn:hover {
+                background: var(--lb-btn-hover);
+                border-color: rgba(220, 38, 38, 0.38);
+            }
+            .smug-tool-download:hover {
+                background: #b91c1c;
+                border-color: #b91c1c;
+                color: #ffffff;
+                transform: translateY(-1px);
+            }
+        }
+
+        .smug-tool-btn:active,
+        .smug-tool-close:active,
+        .smug-nav-arrow:active {
+            transform: scale(0.94);
+            transition-duration: 0ms;
         }
 
         .smug-tool-close {
-            background: none;
-            border: none;
-            color: var(--smug-text-secondary);
-            font-size: 1.25rem;
+            width: 36px;
+            height: 36px;
+            background: var(--lb-btn-bg);
+            border: 1px solid var(--lb-glass-border);
+            color: var(--lb-text);
+            font-size: 1.05rem;
             cursor: pointer;
-            padding: 6px 10px;
-            border-radius: 6px;
-            transition: color 0.15s ease;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            touch-action: manipulation;
+            transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
         }
 
-        .smug-tool-close:hover {
-            color: #ffffff;
+        @media (hover: hover) and (pointer: fine) {
+            .smug-tool-close:hover {
+                background: #dc2626;
+                border-color: #dc2626;
+                color: #ffffff;
+            }
         }
 
         .smug-lightbox-stage {
+            position: relative;
+            z-index: 10;
             flex: 1;
+            min-height: 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            position: relative;
             overflow: hidden;
-            padding: 12px 20px;
+            padding: 8px 20px;
+            box-sizing: border-box;
+            transform: scale(0.96);
+            transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .smug-lightbox.is-open .smug-lightbox-stage {
+            transform: scale(1);
         }
 
         .smug-nav-arrow {
-            background: rgba(0, 0, 0, 0.5);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: #ffffff;
-            width: 48px;
-            height: 48px;
+            background: var(--lb-glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--lb-glass-border);
+            box-shadow: var(--lb-glass-shadow);
+            color: var(--lb-text);
+            width: 46px;
+            height: 46px;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            z-index: 10;
-            transition: all 0.2s ease;
+            z-index: 15;
+            flex-shrink: 0;
+            touch-action: manipulation;
+            transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
         }
 
-        .smug-nav-arrow:hover {
-            background: #ffffff;
-            color: #000000;
+        @media (hover: hover) and (pointer: fine) {
+            .smug-nav-arrow:hover {
+                background: #dc2626;
+                border-color: #dc2626;
+                color: #ffffff;
+                transform: scale(1.06);
+                box-shadow: 0 8px 26px rgba(220, 38, 38, 0.42);
+            }
         }
 
         .smug-slider-viewport {
             flex: 1;
             height: 100%;
+            min-height: 0;
             width: 100%;
             position: relative;
             overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
-            touch-action: pan-y;
+            touch-action: none;
             user-select: none;
         }
 
@@ -1729,23 +1933,20 @@ foreach ($albumsRepo as $alb) {
             display: flex;
             align-items: center;
             justify-content: center;
-            will-change: transform;
             transform: translate3d(0, 0, 0);
         }
 
         .smug-slide-frame {
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
+            inset: 0;
+            padding: 8px 16px;
+            box-sizing: border-box;
             display: flex;
             align-items: center;
             justify-content: center;
             pointer-events: none;
             opacity: 0;
             visibility: hidden;
-            will-change: transform, opacity;
             transform: translate3d(0, 0, 0);
         }
 
@@ -1776,51 +1977,72 @@ foreach ($albumsRepo as $alb) {
         .smug-image-holder.zoomed {
             cursor: zoom-out;
             overflow: auto;
-            display: block;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
 
         .smug-lightbox-img {
-            max-height: 82vh;
-            max-width: 90vw;
+            max-height: 100%;
+            max-width: 100%;
+            width: auto;
+            height: auto;
             object-fit: contain;
-            border-radius: 4px;
+            border-radius: 12px;
+            box-shadow: var(--lb-img-shadow);
             user-select: none;
             -webkit-user-drag: none;
             pointer-events: auto;
-            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
         }
 
         .smug-slide-frame.zoomed .smug-lightbox-img,
         .smug-image-holder.zoomed .smug-lightbox-img {
             max-height: none;
             max-width: none;
-            transform: scale(1.6);
+            transform: scale(1.65);
             transform-origin: center center;
             cursor: zoom-out;
         }
 
         .smug-thumbs-rail {
-            height: 72px;
-            background: rgba(0, 0, 0, 0.6);
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            position: relative;
+            z-index: 20;
+            flex-shrink: 0;
+            height: 70px;
+            margin: 4px 18px max(12px, env(safe-area-inset-bottom));
+            background: var(--lb-glass-bg);
+            backdrop-filter: blur(20px) saturate(1.4);
+            -webkit-backdrop-filter: blur(20px) saturate(1.4);
+            border: 1px solid var(--lb-glass-border);
+            box-shadow: var(--lb-glass-shadow);
+            border-radius: 16px;
             display: flex;
             align-items: center;
             gap: 8px;
-            padding: 8px 24px;
+            padding: 8px 14px;
             overflow-x: auto;
+            overflow-y: hidden;
             white-space: nowrap;
+            scrollbar-width: none;
+            box-sizing: border-box;
+        }
+
+        .smug-thumbs-rail::-webkit-scrollbar {
+            display: none;
         }
 
         .smug-thumb {
-            height: 52px;
+            height: 48px;
             aspect-ratio: 3 / 2;
-            border-radius: 3px;
+            border-radius: 7px;
             overflow: hidden;
             border: 2px solid transparent;
             cursor: pointer;
-            opacity: 0.45;
-            transition: all 0.2s ease;
+            opacity: 0.52;
             flex-shrink: 0;
+            touch-action: manipulation;
+            transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
         }
 
         .smug-thumb img {
@@ -1831,34 +2053,47 @@ foreach ($albumsRepo as $alb) {
         }
 
         .smug-thumb.active {
-            border-color: #ffffff;
+            border-color: #dc2626;
             opacity: 1;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.45);
         }
 
-        .smug-thumb:hover {
-            opacity: 0.9;
-        }
-
-        /* Responsive Mobile & Tablet Lightbox */
-        @media (max-width: 640px) {
-            .smug-lightbox {
-                height: 100dvh;
-                height: 100vh;
-                width: 100vw;
-                background: rgba(4, 4, 8, 0.98);
+        @media (hover: hover) and (pointer: fine) {
+            .smug-thumb:hover {
+                opacity: 0.92;
+                transform: translateY(-1px);
             }
+        }
+
+        /* Responsive Tablet Lightbox (Collapse Secondary Text Labels so Zero Clipping Ever Occurs) */
+        @media (max-width: 1060px) {
             .smug-lightbox-top {
-                padding: 10px 14px;
-                height: 52px;
-                background: rgba(0, 0, 0, 0.65);
-                backdrop-filter: blur(16px);
-                -webkit-backdrop-filter: blur(16px);
+                margin: max(10px, env(safe-area-inset-top)) 14px 6px;
+                padding: 8px 12px;
+                max-width: calc(100vw - 28px);
             }
-            .smug-lightbox-title {
-                font-size: 0.82rem;
+            .smug-tool-slideshow span,
+            .smug-tool-zoom span,
+            .smug-tool-download-all .tool-btn-text {
+                display: none;
+            }
+            .smug-tool-btn {
+                padding: 7px 10px;
+            }
+        }
+
+        /* Responsive Mobile Lightbox (Thumb-Friendly Glass Dock + Full Swipe Experience) */
+        @media (max-width: 640px) {
+            .smug-lightbox-top {
+                margin: max(8px, env(safe-area-inset-top)) 10px 4px;
+                padding: 7px 10px;
+                border-radius: 14px;
+                max-width: calc(100vw - 20px);
             }
             .smug-lightbox-sep,
-            .smug-lightbox-albumname {
+            .smug-lightbox-albumname,
+            .smug-tool-download-all {
                 display: none !important;
             }
             .smug-lightbox-tools {
@@ -1866,74 +2101,47 @@ foreach ($albumsRepo as $alb) {
             }
             .smug-tool-btn {
                 padding: 7px 10px;
-                border-radius: 20px;
                 font-size: 0.8rem;
-                background: rgba(255, 255, 255, 0.1);
             }
             .smug-tool-btn span,
-            .smug-tool-btn .tool-btn-text,
-            #slideshowLabel,
-            #zoomLabel {
-                display: none !important;
-            }
-            .smug-tool-download-all {
+            .smug-tool-btn .tool-btn-text {
                 display: none !important;
             }
             .smug-nav-arrow {
                 display: none !important;
             }
-            .smug-thumbs-rail {
-                display: none !important;
-            }
             .smug-lightbox-stage {
-                padding: 6px;
-                flex: 1;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                height: calc(100dvh - 52px);
-                height: calc(100vh - 52px);
-                overflow: hidden;
+                padding: 4px 6px;
             }
-            .smug-slider-viewport,
-            .smug-image-holder {
-                height: 100%;
-                width: 100%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                cursor: default;
+            .smug-slide-frame {
+                padding: 4px 6px;
             }
             .smug-lightbox-img {
-                max-height: calc(100dvh - 72px) !important;
-                max-height: calc(100vh - 72px) !important;
-                max-width: 96vw !important;
+                border-radius: 10px;
+            }
+            .smug-thumbs-rail {
+                height: 58px;
+                margin: 4px 10px max(10px, env(safe-area-inset-bottom));
+                padding: 6px 10px;
+                border-radius: 14px;
+            }
+            .smug-thumb {
+                height: 40px;
                 border-radius: 6px;
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
-                object-fit: contain;
             }
             .smug-slide-frame.zoomed .smug-lightbox-img,
             .smug-image-holder.zoomed .smug-lightbox-img {
-                max-height: none !important;
-                max-width: none !important;
-                transform: scale(1.8);
+                transform: scale(1.85);
             }
         }
 
-        @media (min-width: 641px) and (max-width: 1024px) {
-            .smug-lightbox-top {
-                padding: 12px 18px;
-            }
-            .smug-lightbox-img {
-                max-height: 80vh;
-                max-width: 90vw;
-            }
-            .smug-thumbs-rail {
-                height: 60px;
-                padding: 6px 16px;
-            }
+        @media (prefers-reduced-motion: reduce) {
+            .smug-lightbox,
+            .smug-lightbox-stage,
+            .smug-lightbox-ambient,
+            .smug-lightbox-img,
             .smug-thumb {
-                height: 44px;
+                transition-duration: 0.01ms !important;
             }
         }
 
@@ -2173,6 +2381,37 @@ foreach ($albumsRepo as $alb) {
             transform: translateY(0);
         }
     </style>
+
+    <!-- Subdomain Entity & Local SEO Cross-Linking -->
+    <meta name="geo.region" content="US-IL">
+    <meta name="geo.placename" content="Oak Brook, Chicago">
+    <meta name="geo.position" content="41.8481;-87.9539">
+    <meta name="ICBM" content="41.8481, -87.9539">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Falhen Productions Client Gallery Portal",
+        "url": "https://client.falhen.com/",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Web",
+        "parentOrganization": {
+            "@type": ["Organization", "LocalBusiness", "VideoProductionService"],
+            "@id": "https://www.falhen.com/#organization",
+            "name": "Falhen Productions",
+            "url": "https://www.falhen.com/",
+            "telephone": "+1-331-465-1119",
+            "address": {
+                "@type": "PostalAddress",
+                "streetAddress": "611 Enterprise Dr, Suite 4",
+                "addressLocality": "Oak Brook",
+                "addressRegion": "IL",
+                "postalCode": "60523",
+                "addressCountry": "US"
+            }
+        }
+    }
+    </script>
 </head>
 <body>
 
@@ -2403,14 +2642,20 @@ foreach ($albumsRepo as $alb) {
 
     <!-- FULLSCREEN LIGHTBOX & SLIDESHOW MODAL -->
     <div id="smugLightbox" class="smug-lightbox" role="dialog" aria-modal="true" aria-label="Dynamic Lightbox">
+        <div id="lightboxAmbientGlow" class="smug-lightbox-ambient" aria-hidden="true"></div>
+        <div class="smug-lightbox-vignette" aria-hidden="true"></div>
+
         <div class="smug-lightbox-top">
             <div class="smug-lightbox-title">
-                <span class="smug-lightbox-count" id="lightboxCounter">Photo 1 of <?php echo $totalPhotos; ?></span>
-                <span class="smug-lightbox-sep">·</span>
+                <span class="smug-lightbox-count" id="lightboxCounter">1 / <?php echo $totalPhotos; ?></span>
+                <span class="smug-lightbox-sep">&middot;</span>
                 <span class="smug-lightbox-albumname"><?php echo htmlspecialchars($currentAlbum['title'] ?? 'Gallery'); ?></span>
             </div>
 
             <div class="smug-lightbox-tools">
+                <button type="button" class="smug-tool-btn" onclick="togglePortalTheme()" title="Switch Daylight / Noir theme" aria-label="Switch Daylight or Noir theme">
+                    <i class="fa-solid fa-sun" id="lbThemeIcon"></i>
+                </button>
                 <button type="button" class="smug-tool-btn smug-tool-slideshow" id="btnSlideshowToggle" onclick="toggleSlideshow()" title="Slideshow">
                     <i class="fa-solid fa-play" id="slideshowIcon"></i>
                     <span id="slideshowLabel">Slideshow</span>
@@ -2420,10 +2665,10 @@ foreach ($albumsRepo as $alb) {
                     <span id="zoomLabel">Zoom</span>
                 </button>
                 <button type="button" class="smug-tool-btn smug-tool-download" onclick="triggerSinglePhotoDownload(currentPhotoIndex)" title="Download Photo">
-                    <i class="fa-solid fa-arrow-down"></i> <span class="tool-btn-text">Download Photo</span>
+                    <i class="fa-solid fa-arrow-down"></i> <span class="tool-btn-text">Download</span>
                 </button>
                 <button type="button" class="smug-tool-btn smug-tool-download-all" onclick="triggerBulkDownload()" title="Download All Photos">
-                    <i class="fa-solid fa-cloud-arrow-down"></i> <span class="tool-btn-text">Download All</span>
+                    <i class="fa-solid fa-cloud-arrow-down"></i> <span class="tool-btn-text">All</span>
                 </button>
                 <button type="button" class="smug-tool-close" onclick="closeDynamicFullView()" aria-label="Close Lightbox" title="Close (Esc)">
                     <i class="fa-solid fa-xmark"></i>
@@ -2533,11 +2778,6 @@ foreach ($albumsRepo as $alb) {
             </div>
         </div>
     </div>
-                    <i class="fa-solid fa-paper-plane"></i> Send Verification Code
-                </button>
-            </div>
-        </div>
-    </div>
 
     <!-- Feedback Toast -->
     <div id="smugToast" class="smug-toast">
@@ -2601,7 +2841,17 @@ foreach ($albumsRepo as $alb) {
         function updateLightboxUI() {
             const counter = document.getElementById('lightboxCounter');
             if (counter) {
-                counter.textContent = `Photo ${currentPhotoIndex + 1} of ${galleryItems.length}`;
+                counter.textContent = `${currentPhotoIndex + 1} / ${galleryItems.length}`;
+            }
+
+            // Update subtle ambient studio glow behind the active photograph
+            const ambientEl = document.getElementById('lightboxAmbientGlow');
+            const curItem = galleryItems[currentPhotoIndex];
+            if (ambientEl && curItem) {
+                const glowSrc = curItem.thumb_url || curItem.masonry_url || curItem.full_url;
+                if (glowSrc) {
+                    ambientEl.style.backgroundImage = `url("${glowSrc.replace(/"/g, '\\"')}")`;
+                }
             }
 
             // O(1) active thumbnail switch without DOM layout thrashing
@@ -2651,31 +2901,53 @@ foreach ($albumsRepo as $alb) {
             updateFramesContent();
         }
 
+        const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
         function openDynamicFullView(idx) {
             if (!galleryItems || galleryItems.length === 0) return;
             if (idx < 0 || idx >= galleryItems.length) idx = 0;
             currentPhotoIndex = idx;
             resetLightboxZoom();
+            const lb = document.getElementById('smugLightbox');
             const track = document.getElementById('sliderTrack');
             if (track) {
                 track.style.transition = 'none';
                 track.style.transform = 'translate3d(0, 0, 0)';
             }
             updateFramesContent();
-            document.getElementById('smugLightbox').style.display = 'flex';
+            lb.style.opacity = '';
+            lb.style.display = 'flex';
             document.body.style.overflow = 'hidden';
+            if (prefersReducedMotion()) {
+                lb.classList.add('is-open');
+            } else {
+                void lb.offsetWidth;
+                requestAnimationFrame(() => lb.classList.add('is-open'));
+            }
         }
 
         function closeDynamicFullView() {
             stopSlideshow();
             resetLightboxZoom();
+            const lb = document.getElementById('smugLightbox');
             const track = document.getElementById('sliderTrack');
             if (track) {
                 track.style.transition = 'none';
                 track.style.transform = 'translate3d(0, 0, 0)';
             }
-            document.getElementById('smugLightbox').style.display = 'none';
+            lb.classList.remove('is-open');
             document.body.style.overflow = '';
+            if (prefersReducedMotion()) {
+                lb.style.display = 'none';
+                lb.style.opacity = '';
+            } else {
+                setTimeout(() => {
+                    if (!lb.classList.contains('is-open')) {
+                        lb.style.display = 'none';
+                        lb.style.opacity = '';
+                    }
+                }, 190);
+            }
         }
 
         function slideToPhoto(targetIdx, direction) {
@@ -2816,15 +3088,16 @@ foreach ($albumsRepo as $alb) {
             }
         });
 
-        // Enhanced Real-Time Touch Gestures (1:1 Drag, Spring Physics, Swipe Down Dismiss)
+        // Enhanced Real-Time Touch Gestures (1:1 Horizontal Swipe + 1:1 Vertical Pull-to-Dismiss)
         let touchStartX = 0;
         let touchStartY = 0;
         let touchStartTime = 0;
-        let isTouchDragging = false;
+        let dragAxis = null; // 'x' | 'y' | null
         let lastTapTime = 0;
 
         const viewport = document.getElementById('sliderViewport');
         const trackEl = document.getElementById('sliderTrack');
+        const lbOverlayEl = document.getElementById('smugLightbox');
 
         if (viewport && trackEl) {
             viewport.addEventListener('touchstart', e => {
@@ -2835,7 +3108,7 @@ foreach ($albumsRepo as $alb) {
                     touchStartX = e.touches[0].clientX;
                     touchStartY = e.touches[0].clientY;
                     touchStartTime = Date.now();
-                    isTouchDragging = false;
+                    dragAxis = null;
                 }
             }, { passive: true });
 
@@ -2844,20 +3117,26 @@ foreach ($albumsRepo as $alb) {
                 if (frame && frame.classList.contains('zoomed')) return;
                 if (!e.touches || e.touches.length !== 1) return;
 
-                const currentX = e.touches[0].clientX;
-                const currentY = e.touches[0].clientY;
-                const diffX = currentX - touchStartX;
-                const diffY = currentY - touchStartY;
+                const diffX = e.touches[0].clientX - touchStartX;
+                const diffY = e.touches[0].clientY - touchStartY;
 
-                if (!isTouchDragging && Math.abs(diffX) > 8 && Math.abs(diffX) > Math.abs(diffY)) {
-                    isTouchDragging = true;
+                if (!dragAxis && (Math.abs(diffX) > 8 || Math.abs(diffY) > 8)) {
+                    dragAxis = Math.abs(diffX) >= Math.abs(diffY) ? 'x' : 'y';
                     ignoreNextClick = true;
                 }
 
-                if (isTouchDragging) {
+                if (dragAxis === 'x') {
                     if (e.cancelable) e.preventDefault();
                     trackEl.style.transition = 'none';
                     trackEl.style.transform = `translate3d(${diffX}px, 0, 0)`;
+                } else if (dragAxis === 'y' && diffY > 0) {
+                    if (e.cancelable) e.preventDefault();
+                    const dampY = diffY * 0.85;
+                    const scale = Math.max(0.86, 1 - (diffY / 900));
+                    const alpha = Math.max(0.35, 1 - (diffY / 420));
+                    trackEl.style.transition = 'none';
+                    trackEl.style.transform = `translate3d(0, ${dampY}px, 0) scale(${scale})`;
+                    if (lbOverlayEl) lbOverlayEl.style.opacity = String(alpha);
                 }
             }, { passive: false });
 
@@ -2869,40 +3148,47 @@ foreach ($albumsRepo as $alb) {
                 const diffX = e.changedTouches[0].clientX - touchStartX;
                 const diffY = e.changedTouches[0].clientY - touchStartY;
                 const elapsed = Date.now() - touchStartTime;
-                const velocity = Math.abs(diffX) / (elapsed || 1);
+                const velocityX = Math.abs(diffX) / (elapsed || 1);
+                const velocityY = Math.abs(diffY) / (elapsed || 1);
 
-                if (isTouchDragging) {
-                    isTouchDragging = false;
+                if (dragAxis === 'x') {
+                    dragAxis = null;
                     setTimeout(() => { ignoreNextClick = false; }, 100);
 
                     const threshold = window.innerWidth * 0.18;
-                    if (diffX < -threshold || (diffX < -25 && velocity > 0.45)) {
+                    if (diffX < -threshold || (diffX < -25 && velocityX > 0.45)) {
                         const targetIdx = (currentPhotoIndex + 1) % galleryItems.length;
-                        trackEl.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+                        trackEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
                         trackEl.style.transform = 'translate3d(-100%, 0, 0)';
                         setTimeout(() => {
                             trackEl.style.transition = 'none';
                             trackEl.style.transform = 'translate3d(0, 0, 0)';
                             currentPhotoIndex = targetIdx;
                             updateFramesContent();
-                        }, 230);
-                    } else if (diffX > threshold || (diffX > 25 && velocity > 0.45)) {
+                        }, 225);
+                    } else if (diffX > threshold || (diffX > 25 && velocityX > 0.45)) {
                         const targetIdx = (currentPhotoIndex - 1 + galleryItems.length) % galleryItems.length;
-                        trackEl.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+                        trackEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
                         trackEl.style.transform = 'translate3d(100%, 0, 0)';
                         setTimeout(() => {
                             trackEl.style.transition = 'none';
                             trackEl.style.transform = 'translate3d(0, 0, 0)';
                             currentPhotoIndex = targetIdx;
                             updateFramesContent();
-                        }, 230);
+                        }, 225);
                     } else {
-                        trackEl.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+                        trackEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
                         trackEl.style.transform = 'translate3d(0, 0, 0)';
                     }
-                } else {
-                    if (diffY > 80 && Math.abs(diffY) > Math.abs(diffX) * 1.5 && elapsed < 350) {
+                } else if (dragAxis === 'y') {
+                    dragAxis = null;
+                    setTimeout(() => { ignoreNextClick = false; }, 100);
+                    if (diffY > 105 || (diffY > 55 && velocityY > 0.5)) {
                         closeDynamicFullView();
+                    } else {
+                        trackEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+                        trackEl.style.transform = 'translate3d(0, 0, 0)';
+                        if (lbOverlayEl) lbOverlayEl.style.opacity = '';
                     }
                 }
             }, { passive: true });
@@ -3193,20 +3479,24 @@ foreach ($albumsRepo as $alb) {
         }
 
         function applyPortalTheme(theme) {
+            document.documentElement.setAttribute('data-theme-switching', '1');
             document.documentElement.setAttribute('data-theme', theme);
             document.body.setAttribute('data-theme', theme);
             localStorage.setItem('falhen_theme', theme);
+            void document.body.offsetHeight;
+            requestAnimationFrame(() => document.documentElement.removeAttribute('data-theme-switching'));
 
             const icon = document.getElementById('themeActiveIcon');
             const label = document.getElementById('themeActiveLabel');
-            if (icon && label) {
-                if (theme === 'noir') {
-                    icon.className = 'fa-solid fa-moon';
-                    label.textContent = 'Noir';
-                } else {
-                    icon.className = 'fa-solid fa-sun';
-                    label.textContent = 'Daylight';
-                }
+            const lbIcon = document.getElementById('lbThemeIcon');
+            if (theme === 'noir') {
+                if (icon) icon.className = 'fa-solid fa-moon';
+                if (label) label.textContent = 'Noir';
+                if (lbIcon) lbIcon.className = 'fa-solid fa-moon';
+            } else {
+                if (icon) icon.className = 'fa-solid fa-sun';
+                if (label) label.textContent = 'Daylight';
+                if (lbIcon) lbIcon.className = 'fa-solid fa-sun';
             }
         }
 

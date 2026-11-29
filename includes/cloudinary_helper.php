@@ -67,6 +67,14 @@ function uploadToCloudinary($fileOrUrl, $folder = 'falhen', $customPublicId = nu
         $resourceType = 'video';
     }
 
+    // HARD-CODED ANTI-POLLUTION GUARD: Never allow uploads into generic colliding folders ("gallery" / "general")
+    $normalizedFolder = rtrim(trim((string)$folder), '/');
+    if (preg_match('#^falhen/client-galleries/(?:gallery|general)$#i', $normalizedFolder)) {
+        $safeHash = substr(md5((string)$fileOrUrl . '|' . (string)$customPublicId), 0, 12);
+        $normalizedFolder = 'falhen/client-galleries/isolated-' . $safeHash;
+    }
+    $folder = $normalizedFolder !== '' ? $normalizedFolder : 'falhen';
+
     $timestamp = time();
     $paramsToSign = [
         'folder' => $folder,
@@ -74,7 +82,13 @@ function uploadToCloudinary($fileOrUrl, $folder = 'falhen', $customPublicId = nu
         'timestamp' => $timestamp
     ];
     if (!empty($customPublicId)) {
+        // HARD-CODED ZERO-DUPLICATION POLICY:
+        // Deterministic public_id uploads ALWAYS overwrite in-place with unique_filename=false & invalidate=true
+        // so Cloudinary never accumulates duplicate copies on re-syncs.
+        $paramsToSign['invalidate'] = 'true';
+        $paramsToSign['overwrite'] = 'true';
         $paramsToSign['public_id'] = $customPublicId;
+        $paramsToSign['unique_filename'] = 'false';
     }
     ksort($paramsToSign);
 
@@ -95,7 +109,10 @@ function uploadToCloudinary($fileOrUrl, $folder = 'falhen', $customPublicId = nu
         'signature' => $signature
     ];
     if (!empty($customPublicId)) {
+        $postFields['invalidate'] = 'true';
+        $postFields['overwrite'] = 'true';
         $postFields['public_id'] = $customPublicId;
+        $postFields['unique_filename'] = 'false';
     }
 
     if (preg_match('/^https?:\/\//i', $fileOrUrl) || preg_match('/^data:image\//i', $fileOrUrl)) {
@@ -681,16 +698,12 @@ function purgeGalleryAssetsFromStorage(array $options): array
         }
     }
 
-    // 5. Optional Cloudinary remote CDN asset destruction (capped at 40 per HTTP call to stay fast)
+    // 5. Cloudinary remote CDN bulk asset destruction (uses Admin API in batches of 100 to keep Cloudinary light)
     $cloudinaryDestroyed = 0;
     if ($deleteCloudinary && !empty($collectedPublicIds)) {
         $uniquePids = array_values(array_unique(array_filter($collectedPublicIds)));
-        foreach (array_slice($uniquePids, 0, 40) as $pid) {
-            $dRes = deleteFromCloudinary($pid);
-            if (!empty($dRes['success'])) {
-                $cloudinaryDestroyed++;
-            }
-        }
+        $bulkRes = deleteMultipleFromCloudinary($uniquePids);
+        $cloudinaryDestroyed = (int)($bulkRes['deleted_count'] ?? 0);
     }
 
     return [
@@ -698,6 +711,213 @@ function purgeGalleryAssetsFromStorage(array $options): array
         'cleared_drive_cache' => $clearedDriveCache,
         'deleted_archives' => $deletedArchives,
         'cloudinary_destroyed' => $cloudinaryDestroyed
+    ];
+}
+
+/**
+ * Bulk-delete up to 100 Cloudinary assets per API call using Cloudinary Admin API (invalidate=true)
+ * Falls back to individual signed destroy if Admin API is unavailable.
+ */
+function deleteMultipleFromCloudinary(array $publicIds): array
+{
+    $cloudName = defined('CLOUDINARY_CLOUD_NAME') ? CLOUDINARY_CLOUD_NAME : '';
+    $apiKey = defined('CLOUDINARY_API_KEY') ? CLOUDINARY_API_KEY : '';
+    $apiSecret = defined('CLOUDINARY_API_SECRET') ? CLOUDINARY_API_SECRET : '';
+
+    $cleanIds = [];
+    foreach ($publicIds as $raw) {
+        $pid = isCloudinaryUrl((string)$raw) ? extractCloudinaryPublicIdFromUrl((string)$raw) : trim((string)$raw);
+        if ($pid !== '') {
+            $cleanIds[$pid] = true;
+        }
+    }
+    $cleanIds = array_keys($cleanIds);
+
+    if (empty($cleanIds) || $cloudName === '' || $apiKey === '' || $apiSecret === '') {
+        return ['success' => false, 'deleted_count' => 0];
+    }
+
+    $deletedCount = 0;
+    foreach (array_chunk($cleanIds, 100) as $batch) {
+        $qs = 'invalidate=true';
+        foreach ($batch as $pid) {
+            $qs .= '&public_ids[]=' . rawurlencode($pid);
+        }
+        $url = "https://api.cloudinary.com/v1_1/{$cloudName}/resources/image/upload?{$qs}";
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST  => 'DELETE',
+            CURLOPT_USERPWD        => "{$apiKey}:{$apiSecret}",
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_SSL_VERIFYPEER => true
+        ]);
+        $resp = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($code >= 200 && $code < 300 && $resp) {
+            $data = @json_decode($resp, true);
+            if (!empty($data['deleted']) && is_array($data['deleted'])) {
+                foreach ($data['deleted'] as $status) {
+                    if ($status === 'deleted') {
+                        $deletedCount++;
+                    }
+                }
+            }
+        } else {
+            foreach (array_slice($batch, 0, 25) as $pid) {
+                $r = deleteFromCloudinary($pid);
+                if (!empty($r['success'])) $deletedCount++;
+            }
+        }
+    }
+
+    return ['success' => true, 'deleted_count' => $deletedCount];
+}
+
+/**
+ * List Cloudinary resources under a prefix via Admin API (paginated, capped safely)
+ */
+function listCloudinaryResourcesByPrefix(string $prefix, int $maxTotal = 1500): array
+{
+    $cloudName = defined('CLOUDINARY_CLOUD_NAME') ? CLOUDINARY_CLOUD_NAME : '';
+    $apiKey = defined('CLOUDINARY_API_KEY') ? CLOUDINARY_API_KEY : '';
+    $apiSecret = defined('CLOUDINARY_API_SECRET') ? CLOUDINARY_API_SECRET : '';
+    if ($cloudName === '' || $apiKey === '' || $apiSecret === '') {
+        return [];
+    }
+
+    $resources = [];
+    $nextCursor = '';
+    $pages = 0;
+
+    do {
+        $url = "https://api.cloudinary.com/v1_1/{$cloudName}/resources/image/upload?prefix=" . rawurlencode($prefix) . "&max_results=500";
+        if ($nextCursor !== '') {
+            $url .= "&next_cursor=" . rawurlencode($nextCursor);
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_USERPWD        => "{$apiKey}:{$apiSecret}",
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_SSL_VERIFYPEER => true
+        ]);
+        $resp = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($code < 200 || $code >= 300 || !$resp) {
+            break;
+        }
+        $data = @json_decode($resp, true);
+        if (!empty($data['resources']) && is_array($data['resources'])) {
+            foreach ($data['resources'] as $res) {
+                if (!empty($res['public_id'])) {
+                    $resources[] = $res;
+                }
+            }
+        }
+        $nextCursor = (string)($data['next_cursor'] ?? '');
+        $pages++;
+    } while ($nextCursor !== '' && count($resources) < $maxTotal && $pages < 6);
+
+    return $resources;
+}
+
+/**
+ * Automated Cloudinary hygiene:
+ * 1) Permanently destroys all legacy collided generic-slug assets (falhen/client-galleries/gallery/* and general/*)
+ * 2) Removes unreferenced orphaned assets inside falhen/client-galleries/ that are no longer
+ *    attached to any active gallery in MySQL site_settings (with a 2-hour grace window for active uploads).
+ */
+function cleanupCloudinaryLegacyAndOrphans(bool $removeUnreferencedOrphans = true): array
+{
+    $activePublicIds = [];
+    if (function_exists('getPortfolioRepo')) {
+        foreach (getPortfolioRepo() as $alb) {
+            $candidates = [];
+            if (!empty($alb['image'])) $candidates[] = $alb['image'];
+            if (!empty($alb['cover'])) $candidates[] = $alb['cover'];
+            if (!empty($alb['gallery_photos']) && is_array($alb['gallery_photos'])) {
+                $candidates = array_merge($candidates, $alb['gallery_photos']);
+            }
+            if (!empty($alb['photos']) && is_array($alb['photos'])) {
+                $candidates = array_merge($candidates, $alb['photos']);
+            }
+            foreach ($candidates as $u) {
+                if (isCloudinaryUrl((string)$u)) {
+                    $pid = extractCloudinaryPublicIdFromUrl((string)$u);
+                    if ($pid !== '') {
+                        $activePublicIds[$pid] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    $legacyToDelete = [];
+    foreach (['falhen/client-galleries/gallery/', 'falhen/client-galleries/general/'] as $legacyPrefix) {
+        $resList = listCloudinaryResourcesByPrefix($legacyPrefix, 500);
+        foreach ($resList as $r) {
+            $pid = (string)($r['public_id'] ?? '');
+            if ($pid !== '' && !isset($activePublicIds[$pid])) {
+                $legacyToDelete[] = $pid;
+            }
+        }
+    }
+
+    $orphansToDelete = [];
+    if ($removeUnreferencedOrphans && !empty($activePublicIds)) {
+        $allClientGalleryAssets = listCloudinaryResourcesByPrefix('falhen/client-galleries/', 1500);
+        $safeCutoff = time() - 7200;
+        foreach ($allClientGalleryAssets as $r) {
+            $pid = (string)($r['public_id'] ?? '');
+            if ($pid === '' || isset($activePublicIds[$pid])) {
+                continue;
+            }
+            $createdTs = !empty($r['created_at']) ? @strtotime((string)$r['created_at']) : 0;
+            if ($createdTs > 0 && $createdTs < $safeCutoff) {
+                $orphansToDelete[] = $pid;
+            }
+        }
+    }
+
+    $allToDelete = array_values(array_unique(array_merge($legacyToDelete, $orphansToDelete)));
+    $deletedTotal = 0;
+    if (!empty($allToDelete)) {
+        $delRes = deleteMultipleFromCloudinary($allToDelete);
+        $deletedTotal = (int)($delRes['deleted_count'] ?? 0);
+    }
+
+    $mapScrubbed = scrubPollutedLegacySyncMapEntries();
+    if (!empty($allToDelete)) {
+        $delLookup = array_fill_keys($allToDelete, true);
+        updateCloudinarySyncMapAtomic(function (&$map) use ($delLookup, &$mapScrubbed) {
+            if (!empty($map['by_folder']) && is_array($map['by_folder'])) {
+                foreach ($map['by_folder'] as $fId => &$bucket) {
+                    if (!is_array($bucket)) continue;
+                    foreach ($bucket as $k => $entry) {
+                        if (is_array($entry) && !empty($entry['public_id']) && isset($delLookup[$entry['public_id']])) {
+                            unset($bucket[$k]);
+                            $mapScrubbed++;
+                        }
+                    }
+                    if (empty($bucket)) unset($map['by_folder'][$fId]);
+                }
+                unset($bucket);
+            }
+        });
+    }
+
+    return [
+        'success'            => true,
+        'active_referenced'  => count($activePublicIds),
+        'legacy_found'       => count($legacyToDelete),
+        'orphans_found'      => count($orphansToDelete),
+        'cloudinary_deleted' => $deletedTotal,
+        'sync_map_scrubbed'  => $mapScrubbed
     ];
 }
 

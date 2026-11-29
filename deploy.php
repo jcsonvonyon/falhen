@@ -149,6 +149,19 @@ putenv("HOME=/home/henadinnovate");
 
 $action = $_GET['action'] ?? $_POST['action'] ?? 'deploy';
 
+if ($action === 'cleanup_cloudinary') {
+    require_once __DIR__ . '/includes/functions.php';
+    require_once __DIR__ . '/config/db.php';
+    require_once __DIR__ . '/includes/cloudinary_helper.php';
+    $removeOrphans = !isset($_GET['orphans']) || $_GET['orphans'] !== '0';
+    $res = cleanupCloudinaryLegacyAndOrphans($removeOrphans);
+    echo "===========================================\n";
+    echo "   FALHEN CLOUDINARY DEDUP & CLEANUP       \n";
+    echo "===========================================\n";
+    echo json_encode($res, JSON_PRETTY_PRINT) . "\n";
+    exit;
+}
+
 if ($action === 'cat_error_log') {
     $logFiles = [
         __DIR__ . '/error_log',
