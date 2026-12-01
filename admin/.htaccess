@@ -14,7 +14,7 @@ Options -Indexes
 
     # 301 Redirect legacy query-string Admin Portfolio & Blog filter/edit URLs to clean paths (GET only)
     RewriteCond %{REQUEST_METHOD} =GET
-    RewriteCond %{THE_REQUEST} \s/+admin/(?:portfolio|index\.php\?section=portfolio)&?type=all(?:\s|$) [NC]
+    RewriteCond %{THE_REQUEST} \s/+admin/(?:portfolio\?|index\.php\?section=portfolio&)type=all(?:\s|$) [NC]
     RewriteRule ^ /admin/portfolio? [R=301,L]
 
     RewriteCond %{REQUEST_METHOD} =GET
