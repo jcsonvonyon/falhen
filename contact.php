@@ -407,11 +407,6 @@ document.addEventListener('DOMContentLoaded', function() {
             e.preventDefault();
             if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Sending...'; }
             var fd = new FormData(form);
-            var company = (fd.get('company') || '').toString().trim();
-            if (company) {
-                var origDetails = (fd.get('project_details') || '').toString();
-                fd.set('project_details', 'Company: ' + company + '\n' + origDetails);
-            }
             fetch('/api/submit_inquiry.php', { method: 'POST', body: fd })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {

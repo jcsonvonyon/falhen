@@ -6575,9 +6575,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'inquiries') ? 'active' : ''; ?>">
-                    <a href="/admin/inquiries">
-                        <i class="fa-solid fa-inbox nav-icon"></i>
-                        <span>Inquiries &amp; Quotes</span>
+                    <a href="/admin/inquiries" style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="display: inline-flex; align-items: center; gap: 10px;">
+                            <i class="fa-solid fa-inbox nav-icon"></i>
+                            <span>Inquiries &amp; Quotes</span>
+                        </span>
+                        <?php if (!empty($stats['new_inquiries'])): ?>
+                            <span style="background: #dc2626; color: #ffffff; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; line-height: 1.4; font-variant-numeric: tabular-nums;"><?php echo (int)$stats['new_inquiries']; ?></span>
+                        <?php endif; ?>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'client_galleries') ? 'active' : ''; ?>">
@@ -6756,6 +6761,22 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <?php endif; ?>
                     </a>
                 </li>
+                <?php
+                $myAssignedInqCount = function_exists('getUserAssignedInquiriesCount') ? getUserAssignedInquiriesCount($username, $userEmail) : 0;
+                if ($myAssignedInqCount > 0 || hasSectionAccess('inquiries', $userRole, $userEmail, $username)):
+                ?>
+                <li class="nav-item <?php echo ($activeSection === 'inquiries') ? 'active' : ''; ?>">
+                    <a href="/admin/index.php?section=inquiries" style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="display: flex; align-items: center; gap: 10px;">
+                            <i class="fa-solid fa-inbox nav-icon"></i>
+                            <span>Assigned Inquiries</span>
+                        </span>
+                        <?php if ($myAssignedInqCount > 0): ?>
+                            <span style="background: #dc2626; color: #ffffff; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; line-height: 1.4; font-variant-numeric: tabular-nums;"><?php echo (int)$myAssignedInqCount; ?></span>
+                        <?php endif; ?>
+                    </a>
+                </li>
+                <?php endif; ?>
                 <li class="nav-item <?php echo ($activeSection === 'directory') ? 'active' : ''; ?>">
                     <a href="/admin/index.php?section=directory" style="display: flex; align-items: center; justify-content: space-between;">
                         <span style="display: flex; align-items: center; gap: 10px;">
@@ -8805,62 +8826,1002 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </div>
                 <?php endif; ?>
 
-            <!-- SECTION 2: INQUIRIES & QUOTE REQUESTS -->
-            <?php elseif ($activeSection === 'inquiries'): ?>
-                <div class="section-header-bar">
+            <!-- SECTION 2: INQUIRIES & QUOTE REQUESTS (MASTER-DETAIL INBOX & TEAM DISPATCH) -->
+            <?php elseif ($activeSection === 'inquiries'):
+                $isFullInqManager = function_exists('canManageAllInquiries')
+                    ? canManageAllInquiries($userRole, $userEmail, $username)
+                    : (isSuperAdminUser($userRole, $userEmail, $username) || isITUser($userRole, $userEmail, $username));
+
+                $assignableTeam = $isFullInqManager && function_exists('getAssignableTeamMembers')
+                    ? getAssignableTeamMembers()
+                    : [];
+
+                $normalizedInquiries = [];
+                $myU = strtolower(trim((string)$username));
+                $myE = strtolower(trim((string)$userEmail));
+
+                foreach ($inquiries as $rawInq) {
+                    $rowAssigneeU = strtolower(trim((string)($rawInq['assigned_to_username'] ?? '')));
+                    $rowAssigneeE = strtolower(trim((string)($rawInq['assigned_to_email'] ?? '')));
+                    if (!$isFullInqManager) {
+                        $matchesMe = ($myU !== '' && $rowAssigneeU !== '' && $rowAssigneeU === $myU)
+                            || ($myE !== '' && $rowAssigneeE !== '' && $rowAssigneeE === $myE);
+                        if (!$matchesMe) {
+                            continue;
+                        }
+                    }
+
+                    $decFn = function ($v) {
+                        return function_exists('decodeInquiryField') ? decodeInquiryField($v) : html_entity_decode((string)($v ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                    };
+
+                    $detText = trim($decFn($rawInq['project_details'] ?? ''));
+                    $compText = trim($decFn($rawInq['company'] ?? ''));
+                    if ($compText === '' && preg_match('/^Company:\s*(.+?)(?:\r?\n|$)/i', $detText, $cmMatch)) {
+                        $compText = trim($cmMatch[1]);
+                        $detText = trim(substr($detText, strlen($cmMatch[0])));
+                    }
+
+                    $stNorm = strtolower(trim((string)($rawInq['status'] ?? 'new'))) ?: 'new';
+                    $normalizedInquiries[] = [
+                        'id'                   => (int)($rawInq['id'] ?? 0),
+                        'full_name'            => trim($decFn($rawInq['full_name'] ?? 'Client')),
+                        'email'                => trim((string)($rawInq['email'] ?? '')),
+                        'phone'                => trim($decFn($rawInq['phone'] ?? '')),
+                        'company'              => $compText,
+                        'service_type'         => trim($decFn($rawInq['service_type'] ?? 'General Inquiry')),
+                        'budget_range'         => trim($decFn($rawInq['budget_range'] ?? '')),
+                        'project_details'      => $detText,
+                        'source_page'          => trim((string)($rawInq['source_page'] ?? '')),
+                        'status'               => $stNorm,
+                        'assigned_to_username' => trim((string)($rawInq['assigned_to_username'] ?? '')),
+                        'assigned_to_name'     => trim($decFn($rawInq['assigned_to_name'] ?? '')),
+                        'assigned_to_email'    => trim((string)($rawInq['assigned_to_email'] ?? '')),
+                        'assigned_by'          => trim($decFn($rawInq['assigned_by'] ?? '')),
+                        'assigned_at'          => (string)($rawInq['assigned_at'] ?? ''),
+                        'assigned_at_label'    => !empty($rawInq['assigned_at']) ? date('M j, Y · g:i A', strtotime($rawInq['assigned_at'])) : '',
+                        'assignment_note'      => trim($decFn($rawInq['assignment_note'] ?? '')),
+                        'internal_notes'       => trim($decFn($rawInq['internal_notes'] ?? '')),
+                        'created_at'           => (string)($rawInq['created_at'] ?? ''),
+                        'created_short'        => !empty($rawInq['created_at']) ? date('M j, Y', strtotime($rawInq['created_at'])) : '',
+                        'created_label'        => !empty($rawInq['created_at']) ? date('M j, Y · g:i A', strtotime($rawInq['created_at'])) : '',
+                    ];
+                }
+
+                $requestedViewId = isset($_GET['view']) ? (int)$_GET['view'] : 0;
+                $initialSelectedId = 0;
+                if ($requestedViewId > 0) {
+                    foreach ($normalizedInquiries as $ni) {
+                        if ($ni['id'] === $requestedViewId) {
+                            $initialSelectedId = $requestedViewId;
+                            break;
+                        }
+                    }
+                }
+                if ($initialSelectedId === 0 && !empty($normalizedInquiries)) {
+                    $initialSelectedId = (int)$normalizedInquiries[0]['id'];
+                }
+
+                $initialHistory = [];
+                if ($initialSelectedId > 0 && $pdo) {
+                    try {
+                        $ihStmt = $pdo->prepare("SELECT * FROM `inquiry_assignments` WHERE `inquiry_id` = ? ORDER BY `id` DESC LIMIT 25");
+                        $ihStmt->execute([$initialSelectedId]);
+                        foreach ($ihStmt->fetchAll(PDO::FETCH_ASSOC) as $hr) {
+                            $initialHistory[] = [
+                                'id'                   => (int)$hr['id'],
+                                'assigned_to_username' => (string)$hr['assigned_to_username'],
+                                'assigned_to_name'     => (string)$hr['assigned_to_name'],
+                                'assigned_to_email'    => (string)$hr['assigned_to_email'],
+                                'assigned_by_username' => (string)$hr['assigned_by_username'],
+                                'assigned_by_name'     => (string)($hr['assigned_by_name'] ?: $hr['assigned_by_username']),
+                                'note'                 => (string)($hr['note'] ?? ''),
+                                'email_sent'           => (int)($hr['email_sent'] ?? 0) === 1,
+                                'created_at'           => (string)$hr['created_at'],
+                                'created_label'        => !empty($hr['created_at']) ? date('M j, Y · g:i A', strtotime($hr['created_at'])) : 'Just now',
+                            ];
+                        }
+                    } catch (Exception $e) {}
+                }
+
+                $kpiTotal      = count($normalizedInquiries);
+                $kpiNew        = count(array_filter($normalizedInquiries, fn($x) => $x['status'] === 'new'));
+                $kpiUnassigned = count(array_filter($normalizedInquiries, fn($x) => $x['assigned_to_username'] === '' && $x['assigned_to_email'] === '' && $x['status'] !== 'archived'));
+                $kpiAssigned   = count(array_filter($normalizedInquiries, fn($x) => $x['assigned_to_username'] !== '' || $x['assigned_to_email'] !== ''));
+            ?>
+                <style>
+                    .inq-shell-title { font-size: 24px; font-weight: 600; color: #111111; margin: 0 0 4px 0; letter-spacing: -0.015em; }
+                    .inq-shell-sub { font-size: 14px; color: #5f6368; margin: 0; }
+                    .inq-kpi-strip {
+                        display: grid;
+                        grid-template-columns: repeat(4, 1fr);
+                        background: #ffffff;
+                        border: 1px solid #e8e8e8;
+                        border-radius: 10px;
+                        margin: 18px 0 16px 0;
+                        overflow: hidden;
+                    }
+                    .inq-kpi-cell {
+                        padding: 14px 18px;
+                        border-right: 1px solid #f0f0f0;
+                        cursor: pointer;
+                        text-align: left;
+                        background: transparent;
+                        border-top: none;
+                        border-bottom: 2px solid transparent;
+                        border-left: none;
+                        transition: background-color 140ms ease;
+                    }
+                    .inq-kpi-cell:last-child { border-right: none; }
+                    .inq-kpi-cell:hover { background: #f9fafb; }
+                    .inq-kpi-cell.is-active { border-bottom-color: #111111; background: #f9fafb; }
+                    .inq-kpi-label { font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px; display: block; }
+                    .inq-kpi-val { font-size: 24px; font-weight: 600; color: #111111; font-variant-numeric: tabular-nums; line-height: 1.15; }
+                    .inq-kpi-val.is-alert { color: #c4242a; }
+
+                    .inq-toolbar {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 12px;
+                        flex-wrap: wrap;
+                        margin-bottom: 16px;
+                    }
+                    .inq-seg {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 2px;
+                        background: #f3f4f6;
+                        padding: 3px;
+                        border-radius: 8px;
+                        overflow-x: auto;
+                        max-width: 100%;
+                    }
+                    .inq-seg-btn {
+                        border: none;
+                        background: transparent;
+                        color: #5f6368;
+                        font-size: 13px;
+                        font-weight: 500;
+                        padding: 6px 12px;
+                        border-radius: 6px;
+                        cursor: pointer;
+                        white-space: nowrap;
+                        transition: background-color 120ms ease, color 120ms ease;
+                    }
+                    .inq-seg-btn.active {
+                        background: #ffffff;
+                        color: #111111;
+                        font-weight: 600;
+                        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+                    }
+                    .inq-search-wrap { position: relative; min-width: 250px; flex: 0 1 300px; }
+                    .inq-search-wrap i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #6b6b6b; font-size: 13px; pointer-events: none; }
+                    .inq-search-input {
+                        width: 100%;
+                        height: 36px;
+                        padding: 0 12px 0 34px;
+                        border: 1px solid #d1d5db;
+                        border-radius: 8px;
+                        background: #ffffff;
+                        font-size: 13.5px;
+                        color: #111111;
+                        outline: none;
+                    }
+                    .inq-search-input:focus { border-color: #111111; }
+
+                    .inq-workspace {
+                        display: grid;
+                        grid-template-columns: minmax(0, 1.12fr) minmax(360px, 0.88fr);
+                        gap: 16px;
+                        align-items: start;
+                    }
+                    .inq-list-card {
+                        background: #ffffff;
+                        border: 1px solid #e8e8e8;
+                        border-radius: 10px;
+                        overflow: hidden;
+                    }
+                    .inq-row {
+                        padding: 15px 18px;
+                        border-bottom: 1px solid #f0f0f0;
+                        cursor: pointer;
+                        transition: background-color 120ms ease;
+                        position: relative;
+                    }
+                    .inq-row:last-child { border-bottom: none; }
+                    .inq-row:hover { background: #f9fafb; }
+                    .inq-row.is-selected {
+                        background: #f8fafc;
+                        box-shadow: inset 3px 0 0 #dc2626;
+                    }
+                    .inq-row-top {
+                        display: flex;
+                        align-items: baseline;
+                        justify-content: space-between;
+                        gap: 10px;
+                        margin-bottom: 4px;
+                    }
+                    .inq-client-name {
+                        font-size: 14.5px;
+                        font-weight: 600;
+                        color: #111111;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 7px;
+                    }
+                    .inq-unread-dot {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 50%;
+                        background: #dc2626;
+                        display: inline-block;
+                        flex-shrink: 0;
+                    }
+                    .inq-date { font-size: 12px; color: #6b6b6b; font-variant-numeric: tabular-nums; white-space: nowrap; }
+                    .inq-service-line { font-size: 12.5px; font-weight: 600; color: #374151; margin-bottom: 5px; }
+                    .inq-snippet {
+                        font-size: 13.5px;
+                        color: #4b5563;
+                        line-height: 1.45;
+                        display: -webkit-box;
+                        -webkit-line-clamp: 2;
+                        -webkit-box-orient: vertical;
+                        overflow: hidden;
+                        margin-bottom: 10px;
+                    }
+                    .inq-row-foot {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 8px;
+                        flex-wrap: wrap;
+                    }
+                    .inq-pill {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 5px;
+                        height: 22px;
+                        padding: 0 9px;
+                        border-radius: 999px;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                    }
+                    .inq-pill-new { background: #ffedea; color: #831c1e; }
+                    .inq-pill-in_review { background: #fffbeb; color: #92400e; }
+                    .inq-pill-contacted { background: #dcfae5; color: #04250e; }
+                    .inq-pill-quoted { background: #e0f2fe; color: #075985; }
+                    .inq-pill-archived { background: #f3f4f6; color: #5f6368; }
+
+                    .inq-assignee-chip {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 6px;
+                        font-size: 12px;
+                        color: #374151;
+                        font-weight: 500;
+                    }
+                    .inq-assignee-initial {
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 50%;
+                        background: #f1f5f9;
+                        border: 1px solid #d1d5db;
+                        color: #111111;
+                        font-size: 10.5px;
+                        font-weight: 700;
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                    }
+
+                    .inq-detail-card {
+                        background: #ffffff;
+                        border: 1px solid #e8e8e8;
+                        border-radius: 10px;
+                        padding: 20px;
+                        position: sticky;
+                        top: 78px;
+                    }
+                    .inq-brief-well {
+                        background: #f9fafb;
+                        border: 1px solid #e8e8e8;
+                        border-radius: 8px;
+                        padding: 15px 16px;
+                        font-size: 14px;
+                        line-height: 1.65;
+                        color: #111111;
+                        white-space: pre-wrap;
+                        word-break: break-word;
+                        max-height: 300px;
+                        overflow-y: auto;
+                    }
+                    .inq-kv-grid {
+                        display: grid;
+                        grid-template-columns: 1fr 1fr;
+                        gap: 10px 14px;
+                        padding: 12px 0;
+                        border-top: 1px solid #f0f0f0;
+                        border-bottom: 1px solid #f0f0f0;
+                        margin: 12px 0 16px 0;
+                    }
+                    .inq-kv-label { font-size: 11.5px; color: #5f6368; margin-bottom: 2px; }
+                    .inq-kv-val { font-size: 13.5px; font-weight: 500; color: #111111; word-break: break-word; }
+                    .inq-kv-val a { color: #111111; text-decoration: underline; text-underline-offset: 2px; }
+                    .inq-kv-val a:hover { color: #dc2626; }
+
+                    .inq-action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+                    .inq-btn-sec {
+                        height: 32px;
+                        padding: 0 12px;
+                        border-radius: 6px;
+                        border: 1px solid #d1d5db;
+                        background: #ffffff;
+                        color: #111111;
+                        font-size: 12.5px;
+                        font-weight: 600;
+                        text-decoration: none;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 6px;
+                        cursor: pointer;
+                    }
+                    .inq-btn-sec:hover { background: #f9fafb; border-color: #9ca3af; }
+                    .inq-btn-pri {
+                        height: 36px;
+                        padding: 0 16px;
+                        border-radius: 6px;
+                        border: none;
+                        background: #dc2626;
+                        color: #ffffff;
+                        font-size: 13px;
+                        font-weight: 600;
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        gap: 7px;
+                        cursor: pointer;
+                    }
+                    .inq-btn-pri:hover { background: #b91c1c; }
+                    .inq-btn-pri:disabled { opacity: 0.6; cursor: not-allowed; }
+
+                    .inq-section-box {
+                        border-top: 1px solid #f0f0f0;
+                        padding-top: 16px;
+                        margin-top: 16px;
+                    }
+                    .inq-section-heading {
+                        font-size: 13.5px;
+                        font-weight: 600;
+                        color: #111111;
+                        margin: 0 0 10px 0;
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                    }
+
+                    @media (max-width: 1060px) {
+                        .inq-workspace { grid-template-columns: 1fr; }
+                        .inq-detail-card { position: static; }
+                    }
+                    @media (max-width: 640px) {
+                        .inq-kpi-strip { grid-template-columns: repeat(2, 1fr); }
+                        .inq-kpi-cell:nth-child(2) { border-right: none; }
+                        .inq-kpi-cell:nth-child(1), .inq-kpi-cell:nth-child(2) { border-bottom: 1px solid #f0f0f0; }
+                        .inq-kv-grid { grid-template-columns: 1fr; }
+                    }
+                </style>
+
+                <!-- Page Header -->
+                <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
                     <div>
-                        <h1 class="section-header-title">Inquiries &amp; Quotes</h1>
-                        <p class="section-header-desc">Manage inbound project requests from potential clients</p>
+                        <h1 class="inq-shell-title"><?php echo $isFullInqManager ? 'Inquiries &amp; Quotes' : 'Assigned Inquiries'; ?></h1>
+                        <p class="inq-shell-sub" id="inq_header_summary">
+                            <?php if ($isFullInqManager): ?>
+                                <?php echo $kpiTotal; ?> total &middot; <?php echo $kpiUnassigned > 0 ? ($kpiUnassigned . ' waiting for team assignment') : 'All active inquiries assigned'; ?>
+                            <?php else: ?>
+                                Showing <?php echo $kpiTotal; ?> client inquiry(ies) assigned to you
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                    <a href="/contact" target="_blank" class="inq-btn-sec">
+                        <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 11px; color: #5f6368;"></i> View Contact Form
+                    </a>
+                </div>
+
+                <!-- Flat Divided KPI Strip (Clickable Filters) -->
+                <div class="inq-kpi-strip" role="region" aria-label="Inquiry metrics">
+                    <button type="button" class="inq-kpi-cell is-active" data-kpi-filter="all" onclick="setInquiryFilter('all')">
+                        <span class="inq-kpi-label">All inquiries</span>
+                        <span class="inq-kpi-val" id="kpi_inq_total"><?php echo $kpiTotal; ?></span>
+                    </button>
+                    <button type="button" class="inq-kpi-cell" data-kpi-filter="new" onclick="setInquiryFilter('new')">
+                        <span class="inq-kpi-label">New / unread</span>
+                        <span class="inq-kpi-val <?php echo $kpiNew > 0 ? 'is-alert' : ''; ?>" id="kpi_inq_new"><?php echo $kpiNew; ?></span>
+                    </button>
+                    <button type="button" class="inq-kpi-cell" data-kpi-filter="unassigned" onclick="setInquiryFilter('unassigned')">
+                        <span class="inq-kpi-label">Unassigned</span>
+                        <span class="inq-kpi-val" id="kpi_inq_unassigned"><?php echo $kpiUnassigned; ?></span>
+                    </button>
+                    <button type="button" class="inq-kpi-cell" data-kpi-filter="assigned" onclick="setInquiryFilter('assigned')">
+                        <span class="inq-kpi-label">Assigned to team</span>
+                        <span class="inq-kpi-val" id="kpi_inq_assigned"><?php echo $kpiAssigned; ?></span>
+                    </button>
+                </div>
+
+                <!-- Filter & Search Bar -->
+                <div class="inq-toolbar">
+                    <div class="inq-seg" role="tablist" aria-label="Filter inquiries">
+                        <button type="button" class="inq-seg-btn active" data-seg="all" onclick="setInquiryFilter('all')">All</button>
+                        <button type="button" class="inq-seg-btn" data-seg="new" onclick="setInquiryFilter('new')">New</button>
+                        <?php if ($isFullInqManager): ?>
+                            <button type="button" class="inq-seg-btn" data-seg="unassigned" onclick="setInquiryFilter('unassigned')">Unassigned</button>
+                            <button type="button" class="inq-seg-btn" data-seg="mine" onclick="setInquiryFilter('mine')">Assigned to me</button>
+                        <?php endif; ?>
+                        <button type="button" class="inq-seg-btn" data-seg="in_review" onclick="setInquiryFilter('in_review')">In review</button>
+                        <button type="button" class="inq-seg-btn" data-seg="contacted" onclick="setInquiryFilter('contacted')">Contacted</button>
+                        <button type="button" class="inq-seg-btn" data-seg="quoted" onclick="setInquiryFilter('quoted')">Quoted</button>
+                        <button type="button" class="inq-seg-btn" data-seg="archived" onclick="setInquiryFilter('archived')">Archived</button>
+                    </div>
+                    <div class="inq-search-wrap">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="search" id="inq_search_input" class="inq-search-input" placeholder="Search client, email, service, message..." oninput="renderInquiriesList()">
                     </div>
                 </div>
 
-                <div class="data-table-wrapper">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Client Name</th>
-                                <th>Email</th>
-                                <th>Phone</th>
-                                <th>Service Requested</th>
-                                <th>Budget</th>
-                                <th>Status</th>
-                                <th>Received</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (!empty($inquiries)): ?>
-                                <?php foreach ($inquiries as $inq): ?>
-                                    <tr>
-                                        <td>#<?php echo $inq['id']; ?></td>
-                                        <td><strong><?php echo htmlspecialchars($inq['full_name']); ?></strong></td>
-                                        <td><a href="mailto:<?php echo htmlspecialchars($inq['email']); ?>" style="color: var(--accent-red);"><?php echo htmlspecialchars($inq['email']); ?></a></td>
-                                        <td><?php echo htmlspecialchars($inq['phone'] ?: 'N/A'); ?></td>
-                                        <td><span style="background: #f1f5f9; padding: 3px 8px; border-radius: 6px; font-weight: 600;"><?php echo htmlspecialchars($inq['service_type']); ?></span></td>
-                                        <td><?php echo htmlspecialchars($inq['budget_range'] ?: 'N/A'); ?></td>
-                                        <td>
-                                            <form method="POST" style="display: inline;">
-                                                <input type="hidden" name="action" value="update_inquiry_status">
-                                                <input type="hidden" name="inquiry_id" value="<?php echo $inq['id']; ?>">
-                                                <select name="status" onchange="this.form.submit()" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.8rem;">
-                                                    <option value="new" <?php echo ($inq['status'] === 'new') ? 'selected' : ''; ?>>New</option>
-                                                    <option value="in_review" <?php echo ($inq['status'] === 'in_review') ? 'selected' : ''; ?>>In Review</option>
-                                                    <option value="contacted" <?php echo ($inq['status'] === 'contacted') ? 'selected' : ''; ?>>Contacted</option>
-                                                    <option value="archived" <?php echo ($inq['status'] === 'archived') ? 'selected' : ''; ?>>Archived</option>
-                                                </select>
-                                            </form>
-                                        </td>
-                                        <td style="color: var(--text-muted);"><?php echo date('M d, Y', strtotime($inq['created_at'])); ?></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php else: ?>
-                                <tr>
-                                    <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 36px;">No client inquiries logged yet. Submissions from the website quote form will appear here dynamically.</td>
-                                </tr>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
+                <?php if (empty($normalizedInquiries)): ?>
+                    <div style="background: #ffffff; border: 1px dashed #d1d5db; border-radius: 10px; padding: 44px 20px; text-align: center; color: #5f6368; font-size: 14px;">
+                        <?php echo $isFullInqManager
+                            ? 'No client inquiries have been submitted yet. New requests from falhen.com/contact appear here automatically.'
+                            : 'No client inquiries are currently assigned to you.'; ?>
+                    </div>
+                <?php else: ?>
+                    <div class="inq-workspace">
+                        <!-- LEFT: MASTER INQUIRY LIST -->
+                        <div class="inq-list-card" id="inq_list_container"></div>
+
+                        <!-- RIGHT: FULL MESSAGE READER & TEAM ASSIGNMENT -->
+                        <div class="inq-detail-card" id="inq_detail_pane"></div>
+                    </div>
+                <?php endif; ?>
+
+                <script>
+                (function() {
+                    const INQUIRIES_DATA = <?php echo json_encode($normalizedInquiries, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?> || [];
+                    const TEAM_MEMBERS   = <?php echo json_encode($assignableTeam, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?> || [];
+                    const IS_MANAGER     = <?php echo $isFullInqManager ? 'true' : 'false'; ?>;
+                    const CURRENT_USER   = <?php echo json_encode(['username' => strtolower($username), 'email' => strtolower($userEmail)]); ?>;
+                    let selectedId       = <?php echo (int)$initialSelectedId; ?>;
+                    let activeFilter     = 'all';
+                    let historyCache     = {};
+                    <?php if ($initialSelectedId > 0): ?>
+                    historyCache[<?php echo (int)$initialSelectedId; ?>] = <?php echo json_encode($initialHistory, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+                    <?php endif; ?>
+
+                    const STATUS_META = {
+                        'new':       { label: 'New',       cls: 'inq-pill-new' },
+                        'in_review': { label: 'In review', cls: 'inq-pill-in_review' },
+                        'contacted': { label: 'Contacted', cls: 'inq-pill-contacted' },
+                        'quoted':    { label: 'Quoted',    cls: 'inq-pill-quoted' },
+                        'archived':  { label: 'Archived',  cls: 'inq-pill-archived' }
+                    };
+
+                    function esc(str) {
+                        return String(str ?? '')
+                            .replace(/&/g, '&amp;')
+                            .replace(/</g, '&lt;')
+                            .replace(/>/g, '&gt;')
+                            .replace(/"/g, '&quot;')
+                            .replace(/'/g, '&#39;');
+                    }
+
+                    function isUnassigned(item) {
+                        return !item.assigned_to_username && !item.assigned_to_email;
+                    }
+
+                    function isAssignedToMe(item) {
+                        const u = (item.assigned_to_username || '').toLowerCase();
+                        const e = (item.assigned_to_email || '').toLowerCase();
+                        return (CURRENT_USER.username && u === CURRENT_USER.username) || (CURRENT_USER.email && e === CURRENT_USER.email);
+                    }
+
+                    function recomputeKpis() {
+                        const total = INQUIRIES_DATA.length;
+                        const newCnt = INQUIRIES_DATA.filter(i => i.status === 'new').length;
+                        const unassCnt = INQUIRIES_DATA.filter(i => isUnassigned(i) && i.status !== 'archived').length;
+                        const assCnt = INQUIRIES_DATA.filter(i => !isUnassigned(i)).length;
+
+                        const elTot = document.getElementById('kpi_inq_total');
+                        const elNew = document.getElementById('kpi_inq_new');
+                        const elUna = document.getElementById('kpi_inq_unassigned');
+                        const elAss = document.getElementById('kpi_inq_assigned');
+                        if (elTot) elTot.textContent = total;
+                        if (elNew) {
+                            elNew.textContent = newCnt;
+                            elNew.classList.toggle('is-alert', newCnt > 0);
+                        }
+                        if (elUna) elUna.textContent = unassCnt;
+                        if (elAss) elAss.textContent = assCnt;
+
+                        const hdr = document.getElementById('inq_header_summary');
+                        if (hdr && IS_MANAGER) {
+                            hdr.textContent = `${total} total · ` + (unassCnt > 0 ? `${unassCnt} waiting for team assignment` : 'All active inquiries assigned');
+                        }
+                    }
+
+                    window.setInquiryFilter = function(filterKey) {
+                        activeFilter = filterKey;
+                        document.querySelectorAll('.inq-seg-btn').forEach(btn => {
+                            btn.classList.toggle('active', btn.getAttribute('data-seg') === filterKey);
+                        });
+                        document.querySelectorAll('.inq-kpi-cell').forEach(cell => {
+                            cell.classList.toggle('is-active', cell.getAttribute('data-kpi-filter') === filterKey);
+                        });
+                        renderInquiriesList();
+                    };
+
+                    function getFilteredInquiries() {
+                        const q = (document.getElementById('inq_search_input')?.value || '').trim().toLowerCase();
+                        return INQUIRIES_DATA.filter(item => {
+                            if (activeFilter === 'new' && item.status !== 'new') return false;
+                            if (activeFilter === 'unassigned' && (!isUnassigned(item) || item.status === 'archived')) return false;
+                            if (activeFilter === 'assigned' && isUnassigned(item)) return false;
+                            if (activeFilter === 'mine' && !isAssignedToMe(item)) return false;
+                            if (['in_review', 'contacted', 'quoted', 'archived'].includes(activeFilter) && item.status !== activeFilter) return false;
+
+                            if (q) {
+                                const hay = [
+                                    '#' + item.id,
+                                    item.full_name,
+                                    item.company,
+                                    item.email,
+                                    item.phone,
+                                    item.service_type,
+                                    item.project_details,
+                                    item.assigned_to_name
+                                ].join(' ').toLowerCase();
+                                if (!hay.includes(q)) return false;
+                            }
+                            return true;
+                        });
+                    }
+
+                    window.renderInquiriesList = function() {
+                        const listEl = document.getElementById('inq_list_container');
+                        if (!listEl) return;
+                        const rows = getFilteredInquiries();
+
+                        if (rows.length === 0) {
+                            listEl.innerHTML = '<div style="padding: 36px 20px; text-align: center; color: #5f6368; font-size: 13.5px;">No inquiries match this filter.</div>';
+                            return;
+                        }
+
+                        if (!rows.some(r => r.id === selectedId)) {
+                            selectedId = rows[0].id;
+                            renderInquiryDetail();
+                        }
+
+                        listEl.innerHTML = rows.map(item => {
+                            const st = STATUS_META[item.status] || STATUS_META.new;
+                            const isSel = item.id === selectedId;
+                            const briefPreview = item.project_details ? item.project_details.replace(/\s+/g, ' ').trim() : 'No message text provided.';
+                            const assigneeHtml = !isUnassigned(item)
+                                ? `<span class="inq-assignee-chip"><span class="inq-assignee-initial">${esc((item.assigned_to_name || item.assigned_to_email || 'T').charAt(0).toUpperCase())}</span><span>${esc(item.assigned_to_name || item.assigned_to_email)}</span></span>`
+                                : `<span style="font-size: 12px; color: #6b6b6b;">Unassigned</span>`;
+
+                            return `
+                                <div class="inq-row ${isSel ? 'is-selected' : ''}" onclick="selectInquiry(${item.id})">
+                                    <div class="inq-row-top">
+                                        <span class="inq-client-name">
+                                            ${item.status === 'new' ? '<span class="inq-unread-dot" title="New inquiry"></span>' : ''}
+                                            <span>${esc(item.full_name)}</span>
+                                            ${item.company ? `<span style="font-weight: 400; color: #5f6368; font-size: 13px;">&middot; ${esc(item.company)}</span>` : ''}
+                                        </span>
+                                        <span class="inq-date">${esc(item.created_short || '')}</span>
+                                    </div>
+                                    <div class="inq-service-line">${esc(item.service_type)}${item.budget_range ? ` <span style="font-weight:400;color:#5f6368;">&middot; ${esc(item.budget_range)}</span>` : ''}</div>
+                                    <div class="inq-snippet">${esc(briefPreview)}</div>
+                                    <div class="inq-row-foot">
+                                        ${assigneeHtml}
+                                        <span class="inq-pill ${st.cls}">${esc(st.label)}</span>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+                    };
+
+                    window.selectInquiry = async function(id) {
+                        selectedId = id;
+                        renderInquiriesList();
+                        renderInquiryDetail();
+
+                        const pane = document.getElementById('inq_detail_pane');
+                        if (window.innerWidth < 1060 && pane) {
+                            pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
+
+                        if (!historyCache[id]) {
+                            try {
+                                const resp = await fetch(`/api/admin-inquiries.php?action=get_detail&inquiry_id=${encodeURIComponent(id)}`);
+                                const data = await resp.json();
+                                if (data.success && Array.isArray(data.history)) {
+                                    historyCache[id] = data.history;
+                                    if (selectedId === id) {
+                                        renderAssignmentHistoryList(id);
+                                    }
+                                }
+                            } catch (e) {}
+                        }
+                    };
+
+                    function renderAssignmentHistoryList(id) {
+                        const box = document.getElementById('inq_history_list');
+                        if (!box) return;
+                        const hist = historyCache[id] || [];
+                        if (hist.length === 0) {
+                            box.innerHTML = '<div style="font-size: 12.5px; color: #6b6b6b;">Not assigned to any team member yet.</div>';
+                            return;
+                        }
+                        box.innerHTML = hist.map(h => `
+                            <div style="padding: 9px 0; border-bottom: 1px solid #f0f0f0; font-size: 12.5px; line-height: 1.45;">
+                                <div style="display: flex; justify-content: space-between; gap: 8px;">
+                                    <span style="color: #111111; font-weight: 600;">Assigned to ${esc(h.assigned_to_name)}</span>
+                                    <span style="color: #6b6b6b; font-variant-numeric: tabular-nums;">${esc(h.created_label)}</span>
+                                </div>
+                                <div style="color: #5f6368; margin-top: 2px;">
+                                    By ${esc(h.assigned_by_name)} &middot; ${h.email_sent ? `<span style="color:#247b50;font-weight:600;">Email sent to ${esc(h.assigned_to_email)}</span>` : `<span>Saved (${esc(h.assigned_to_email)})</span>`}
+                                </div>
+                                ${h.note ? `<div style="margin-top: 5px; padding: 6px 9px; background: #f9fafb; border-left: 2px solid #d1d5db; border-radius: 4px; color: #374151;">${esc(h.note)}</div>` : ''}
+                            </div>
+                        `).join('');
+                    }
+
+                    window.renderInquiryDetail = function() {
+                        const pane = document.getElementById('inq_detail_pane');
+                        if (!pane) return;
+                        const item = INQUIRIES_DATA.find(x => x.id === selectedId);
+                        if (!item) {
+                            pane.innerHTML = '<div style="padding: 28px 12px; text-align: center; color: #5f6368; font-size: 13.5px;">Select an inquiry on the left to read the message and assign a team member.</div>';
+                            return;
+                        }
+
+                        const cleanDigits = (item.phone || '').replace(/[^0-9+]/g, '');
+                        const waDigits    = (item.phone || '').replace(/[^0-9]/g, '');
+                        const replyHref   = item.email ? `mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent('Re: Your Falhen Inquiry — ' + item.service_type)}` : '';
+
+                        let assignmentHtml = '';
+                        if (IS_MANAGER) {
+                            const matchedTeamMember = TEAM_MEMBERS.find(tm =>
+                                (item.assigned_to_username && tm.username.toLowerCase() === item.assigned_to_username.toLowerCase()) ||
+                                (item.assigned_to_email && tm.email.toLowerCase() === item.assigned_to_email.toLowerCase())
+                            );
+                            const isCustomAssignee = (!matchedTeamMember && item.assigned_to_email !== '');
+
+                            const optionsHtml = [
+                                `<option value="">Select team member...</option>`,
+                                ...TEAM_MEMBERS.map(tm => {
+                                    const isSel = matchedTeamMember && matchedTeamMember.username === tm.username;
+                                    return `<option value="${esc(tm.username)}" ${isSel ? 'selected' : ''}>${esc(tm.full_name)} — ${esc(tm.designation || tm.role)} (${esc(tm.email)})</option>`;
+                                }),
+                                `<option value="__custom__" ${isCustomAssignee ? 'selected' : ''}>Other team email address...</option>`,
+                                (!isUnassigned(item) ? `<option value="__unassign__">— Unassign inquiry —</option>` : '')
+                            ].join('');
+
+                            assignmentHtml = `
+                                <div class="inq-section-box">
+                                    <div class="inq-section-heading">
+                                        <span>Assign to team member</span>
+                                        ${!isUnassigned(item) ? `<span style="font-size: 12px; font-weight: 500; color: #247b50;">Currently: ${esc(item.assigned_to_name || item.assigned_to_email)}</span>` : ''}
+                                    </div>
+
+                                    <div style="margin-bottom: 10px;">
+                                        <select id="inq_assignee_select" onchange="toggleCustomAssigneeFields(this.value)" style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 13.5px; color: #111111; background: #ffffff;">
+                                            ${optionsHtml}
+                                        </select>
+                                    </div>
+
+                                    <div id="inq_custom_assignee_box" style="display: ${isCustomAssignee ? 'grid' : 'none'}; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+                                        <input type="text" id="inq_custom_name" placeholder="Team member name" value="${isCustomAssignee ? esc(item.assigned_to_name) : ''}" style="height: 36px; padding: 0 10px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 13px;">
+                                        <input type="email" id="inq_custom_email" placeholder="name@falhen.com" value="${isCustomAssignee ? esc(item.assigned_to_email) : ''}" style="height: 36px; padding: 0 10px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 13px;">
+                                    </div>
+
+                                    <div style="margin-bottom: 10px;">
+                                        <textarea id="inq_assign_note" rows="2" placeholder="Optional note included in the email to your team member (e.g. Share wedding package rates & check Dec 14)..." style="width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 13px; color: #111111; resize: vertical;">${esc(item.assignment_note || '')}</textarea>
+                                    </div>
+
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                                        <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: #374151; cursor: pointer; user-select: none;">
+                                            <input type="checkbox" id="inq_send_email_chk" checked style="width: 15px; height: 15px; accent-color: #111111;">
+                                            <span>Send email copy to team member</span>
+                                        </label>
+
+                                        <div style="display: inline-flex; align-items: center; gap: 8px;">
+                                            ${!isUnassigned(item) ? `<button type="button" class="inq-btn-sec" onclick="submitInquiryAssignment(true)" title="Send another email copy to ${esc(item.assigned_to_email)}"><i class="fa-regular fa-paper-plane"></i> Resend Copy</button>` : ''}
+                                            <button type="button" class="inq-btn-pri" id="btn_assign_inquiry" onclick="submitInquiryAssignment(false)">
+                                                <i class="fa-solid fa-paper-plane" style="font-size: 12px;"></i>
+                                                <span>${!isUnassigned(item) ? 'Update Assignment' : 'Assign & Email Copy'}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div id="inq_assign_feedback" style="display: none; margin-top: 10px; padding: 9px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 500;"></div>
+                                </div>
+                            `;
+                        } else {
+                            assignmentHtml = `
+                                <div class="inq-section-box">
+                                    <div class="inq-section-heading"><span>Assignment details</span></div>
+                                    <div style="font-size: 13px; color: #374151; line-height: 1.5;">
+                                        Assigned to you${item.assigned_by ? ` by <strong>${esc(item.assigned_by)}</strong>` : ''}${item.assigned_at_label ? ` on ${esc(item.assigned_at_label)}` : ''}.
+                                    </div>
+                                    ${item.assignment_note ? `<div style="margin-top: 8px; padding: 10px 12px; background: #fef2f2; border: 1px solid #fecaca; border-left: 3px solid #dc2626; border-radius: 6px; font-size: 13px; color: #111111;"><strong>Handoff note:</strong><br>${esc(item.assignment_note)}</div>` : ''}
+                                </div>
+                            `;
+                        }
+
+                        pane.innerHTML = `
+                            <!-- Top Row: ID + Status Selector -->
+                            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 4px;">
+                                <div>
+                                    <div style="font-size: 12px; color: #5f6368; font-family: monospace; margin-bottom: 2px;">#INQ-${item.id} &middot; ${esc(item.created_label || item.created_short)}</div>
+                                    <h2 style="font-size: 18px; font-weight: 600; color: #111111; margin: 0;">${esc(item.full_name)}</h2>
+                                    ${item.company ? `<div style="font-size: 13px; color: #5f6368; margin-top: 2px;">${esc(item.company)}</div>` : ''}
+                                </div>
+                                <div>
+                                    <label for="inq_detail_status" style="display: block; font-size: 11px; color: #5f6368; margin-bottom: 3px;">Status</label>
+                                    <select id="inq_detail_status" onchange="saveInquiryStatusAndNotes(false)" style="height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #d1d5db; font-size: 12.5px; font-weight: 600; color: #111111; background: #ffffff;">
+                                        <option value="new" ${item.status === 'new' ? 'selected' : ''}>New</option>
+                                        <option value="in_review" ${item.status === 'in_review' ? 'selected' : ''}>In review</option>
+                                        <option value="contacted" ${item.status === 'contacted' ? 'selected' : ''}>Contacted</option>
+                                        <option value="quoted" ${item.status === 'quoted' ? 'selected' : ''}>Quoted</option>
+                                        <option value="archived" ${item.status === 'archived' ? 'selected' : ''}>Archived</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Metadata Key-Value Grid -->
+                            <div class="inq-kv-grid">
+                                <div>
+                                    <div class="inq-kv-label">Email</div>
+                                    <div class="inq-kv-val">${item.email ? `<a href="mailto:${esc(item.email)}">${esc(item.email)}</a>` : '<span style="color:#6b6b6b;">&mdash;</span>'}</div>
+                                </div>
+                                <div>
+                                    <div class="inq-kv-label">Phone</div>
+                                    <div class="inq-kv-val">${item.phone ? `<a href="tel:${esc(cleanDigits)}">${esc(item.phone)}</a>` : '<span style="color:#6b6b6b;">&mdash;</span>'}</div>
+                                </div>
+                                <div>
+                                    <div class="inq-kv-label">Service requested</div>
+                                    <div class="inq-kv-val">${esc(item.service_type || '—')}</div>
+                                </div>
+                                <div>
+                                    <div class="inq-kv-label">Budget</div>
+                                    <div class="inq-kv-val">${item.budget_range ? esc(item.budget_range) : '<span style="color:#6b6b6b;">&mdash;</span>'}</div>
+                                </div>
+                            </div>
+
+                            <!-- Direct Contact Quick Actions -->
+                            <div class="inq-action-row">
+                                ${replyHref ? `<a href="${esc(replyHref)}" class="inq-btn-sec"><i class="fa-regular fa-envelope"></i> Reply by Email</a>` : ''}
+                                ${cleanDigits ? `<a href="tel:${esc(cleanDigits)}" class="inq-btn-sec"><i class="fa-solid fa-phone" style="font-size:11px;"></i> Call</a>` : ''}
+                                ${waDigits.length >= 8 ? `<a href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener" class="inq-btn-sec"><i class="fa-brands fa-whatsapp" style="color:#247b50;"></i> WhatsApp</a>` : ''}
+                                <button type="button" class="inq-btn-sec" onclick="copyInquiryBrief(this)">
+                                    <i class="fa-regular fa-copy"></i> <span>Copy Message</span>
+                                </button>
+                            </div>
+
+                            <!-- Full Client Message -->
+                            <div>
+                                <div class="inq-section-heading" style="margin-bottom: 6px;">
+                                    <span>Message sent by ${esc(item.full_name)}</span>
+                                </div>
+                                <div class="inq-brief-well">${esc(item.project_details || 'No additional project message was entered.')}</div>
+                            </div>
+
+                            <!-- Team Assignment Block -->
+                            ${assignmentHtml}
+
+                            <!-- Internal Team Notes -->
+                            <div class="inq-section-box">
+                                <div class="inq-section-heading">
+                                    <span>Internal team notes</span>
+                                    <span id="inq_notes_saved_stamp" style="font-size: 11.5px; font-weight: 500; color: #247b50; display: none;">Saved &check;</span>
+                                </div>
+                                <textarea id="inq_internal_notes" rows="2" placeholder="Log call outcomes, quote figures, or shoot dates..." style="width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 13px; color: #111111; resize: vertical; margin-bottom: 8px;">${esc(item.internal_notes || '')}</textarea>
+                                <div style="display: flex; justify-content: flex-end;">
+                                    <button type="button" class="inq-btn-sec" onclick="saveInquiryStatusAndNotes(true)">Save Note</button>
+                                </div>
+                            </div>
+
+                            <!-- Assignment History -->
+                            <div class="inq-section-box">
+                                <div class="inq-section-heading"><span>Assignment history</span></div>
+                                <div id="inq_history_list"></div>
+                            </div>
+
+                            ${IS_MANAGER ? `
+                                <div style="border-top: 1px solid #f0f0f0; margin-top: 16px; padding-top: 12px; display: flex; justify-content: flex-end;">
+                                    <button type="button" onclick="deleteCurrentInquiry(${item.id})" style="background: none; border: none; color: #c4242a; font-size: 12.5px; font-weight: 500; cursor: pointer; padding: 4px 6px;">
+                                        Delete inquiry
+                                    </button>
+                                </div>
+                            ` : ''}
+                        `;
+
+                        renderAssignmentHistoryList(item.id);
+                    };
+
+                    window.toggleCustomAssigneeFields = function(val) {
+                        const box = document.getElementById('inq_custom_assignee_box');
+                        if (box) box.style.display = (val === '__custom__') ? 'grid' : 'none';
+                    };
+
+                    window.copyInquiryBrief = function(btn) {
+                        const item = INQUIRIES_DATA.find(x => x.id === selectedId);
+                        if (!item) return;
+                        const text = [
+                            `Inquiry #INQ-${item.id}`,
+                            `Client: ${item.full_name}` + (item.company ? ` (${item.company})` : ''),
+                            `Email: ${item.email}`,
+                            item.phone ? `Phone: ${item.phone}` : '',
+                            `Service: ${item.service_type}` + (item.budget_range ? ` (${item.budget_range})` : ''),
+                            '',
+                            item.project_details || ''
+                        ].filter(Boolean).join('\n');
+                        navigator.clipboard.writeText(text).then(() => {
+                            const span = btn.querySelector('span');
+                            if (span) {
+                                const orig = span.textContent;
+                                span.textContent = 'Copied ✓';
+                                setTimeout(() => { span.textContent = orig; }, 1800);
+                            }
+                        });
+                    };
+
+                    window.submitInquiryAssignment = async function(isResend) {
+                        const item = INQUIRIES_DATA.find(x => x.id === selectedId);
+                        if (!item) return;
+
+                        const selVal = document.getElementById('inq_assignee_select')?.value || '';
+                        const customName = document.getElementById('inq_custom_name')?.value.trim() || '';
+                        const customEmail = document.getElementById('inq_custom_email')?.value.trim() || '';
+                        const note = document.getElementById('inq_assign_note')?.value.trim() || '';
+                        const sendMail = isResend ? true : !!(document.getElementById('inq_send_email_chk')?.checked);
+                        const btn = document.getElementById('btn_assign_inquiry');
+                        const fb = document.getElementById('inq_assign_feedback');
+
+                        if (!selVal) {
+                            alert('Please choose a team member from the dropdown first.');
+                            return;
+                        }
+                        if (selVal === '__custom__' && !customEmail) {
+                            alert('Please enter the recipient email address.');
+                            return;
+                        }
+
+                        if (btn) {
+                            btn.disabled = true;
+                            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Sending...</span>';
+                        }
+
+                        try {
+                            const fd = new FormData();
+                            fd.append('action', 'assign_inquiry');
+                            fd.append('inquiry_id', item.id);
+                            fd.append('assignee_username', selVal === '__custom__' ? '' : selVal);
+                            if (selVal === '__custom__') {
+                                fd.append('custom_name', customName);
+                                fd.append('custom_email', customEmail);
+                            }
+                            fd.append('assignment_note', note);
+                            fd.append('send_email', (selVal === '__unassign__') ? '0' : (sendMail ? '1' : '0'));
+
+                            const resp = await fetch('/api/admin-inquiries.php', { method: 'POST', body: fd });
+                            const data = await resp.json();
+
+                            if (data.success && data.inquiry) {
+                                Object.assign(item, data.inquiry);
+                                if (Array.isArray(data.history)) {
+                                    historyCache[item.id] = data.history;
+                                }
+                                recomputeKpis();
+                                renderInquiriesList();
+                                renderInquiryDetail();
+
+                                const newFb = document.getElementById('inq_assign_feedback');
+                                if (newFb) {
+                                    newFb.style.display = 'block';
+                                    newFb.style.background = '#dcfae5';
+                                    newFb.style.color = '#04250e';
+                                    newFb.textContent = '✓ ' + (data.message || 'Assignment saved.');
+                                }
+                            } else {
+                                if (fb) {
+                                    fb.style.display = 'block';
+                                    fb.style.background = '#ffedea';
+                                    fb.style.color = '#831c1e';
+                                    fb.textContent = data.message || 'Could not assign inquiry.';
+                                }
+                            }
+                        } catch (e) {
+                            if (fb) {
+                                fb.style.display = 'block';
+                                fb.style.background = '#ffedea';
+                                fb.style.color = '#831c1e';
+                                fb.textContent = 'Network error while assigning inquiry.';
+                            }
+                        } finally {
+                            const curBtn = document.getElementById('btn_assign_inquiry');
+                            if (curBtn) curBtn.disabled = false;
+                        }
+                    };
+
+                    window.saveInquiryStatusAndNotes = async function(showNoteStamp) {
+                        const item = INQUIRIES_DATA.find(x => x.id === selectedId);
+                        if (!item) return;
+
+                        const newStatus = document.getElementById('inq_detail_status')?.value || item.status;
+                        const notesEl = document.getElementById('inq_internal_notes');
+                        const notesVal = notesEl ? notesEl.value : (item.internal_notes || '');
+
+                        try {
+                            const fd = new FormData();
+                            fd.append('action', 'update_inquiry');
+                            fd.append('inquiry_id', item.id);
+                            fd.append('status', newStatus);
+                            fd.append('internal_notes', notesVal);
+
+                            const resp = await fetch('/api/admin-inquiries.php', { method: 'POST', body: fd });
+                            const data = await resp.json();
+                            if (data.success && data.inquiry) {
+                                Object.assign(item, data.inquiry);
+                                recomputeKpis();
+                                renderInquiriesList();
+                                if (showNoteStamp) {
+                                    const st = document.getElementById('inq_notes_saved_stamp');
+                                    if (st) {
+                                        st.style.display = 'inline';
+                                        setTimeout(() => { st.style.display = 'none'; }, 2200);
+                                    }
+                                }
+                            }
+                        } catch (e) {
+                            alert('Could not save changes. Please check your connection.');
+                        }
+                    };
+
+                    window.deleteCurrentInquiry = async function(id) {
+                        const item = INQUIRIES_DATA.find(x => x.id === id);
+                        if (!item) return;
+                        if (!confirm(`Permanently delete Inquiry #INQ-${item.id} from "${item.full_name}"? This cannot be undone.`)) {
+                            return;
+                        }
+                        try {
+                            const fd = new FormData();
+                            fd.append('action', 'delete_inquiry');
+                            fd.append('inquiry_id', id);
+                            const resp = await fetch('/api/admin-inquiries.php', { method: 'POST', body: fd });
+                            const data = await resp.json();
+                            if (data.success) {
+                                const idx = INQUIRIES_DATA.findIndex(x => x.id === id);
+                                if (idx !== -1) INQUIRIES_DATA.splice(idx, 1);
+                                selectedId = INQUIRIES_DATA[0] ? INQUIRIES_DATA[0].id : 0;
+                                recomputeKpis();
+                                renderInquiriesList();
+                                renderInquiryDetail();
+                            } else {
+                                alert(data.message || 'Could not delete inquiry.');
+                            }
+                        } catch (e) {
+                            alert('Network error while deleting inquiry.');
+                        }
+                    };
+
+                    if (INQUIRIES_DATA.length > 0) {
+                        renderInquiriesList();
+                        renderInquiryDetail();
+                    }
+                })();
+                </script>
 
             <!-- SECTION: TESTIMONIALS -->
             <?php elseif ($activeSection === 'testimonials'): 
@@ -11541,43 +12502,47 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <?php endif; ?>
 
                 <!-- Header Bar -->
-                <div class="section-header-bar" style="align-items: center; margin-bottom: 20px;">
+                <div class="section-header-bar" style="align-items: center; margin-bottom: 18px;">
                     <div>
-                        <h1 class="section-header-title" style="font-size: 1.75rem; font-weight: 700; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-user-gear" style="color: #dc2626;"></i> Client Galleries &amp; Access Gate
+                        <h1 style="font-size: 24px; font-weight: 600; color: #111111; margin: 0 0 4px 0; letter-spacing: -0.015em;">
+                            Client Galleries
                         </h1>
-                        <p class="section-header-desc" style="font-size: 0.88rem; color: #64748b; margin: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                            <span><strong style="color: #0f172a;"><?php echo count($clientGalleries); ?> Galleries</strong></span>
-                            <span>&bull;</span>
-                            <span><?php echo $totalPhotosSynced; ?> Photos Synced</span>
-                            <span>&bull;</span>
-                            <span><?php echo $totalLogsCount; ?> Verified Downloads</span>
-                            <span>&bull;</span>
+                        <p style="font-size: 14px; color: #5f6368; margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums;">
+                            <span><strong style="color: #111111; font-weight: 600;"><?php echo count($clientGalleries); ?></strong> galleries</span>
+                            <span>&middot;</span>
+                            <span><?php echo number_format((int)$totalPhotosSynced); ?> photos</span>
+                            <span>&middot;</span>
+                            <span><?php echo number_format((int)$totalLogsCount); ?> downloads</span>
+                            <span>&middot;</span>
                             <a href="https://client.falhen.com" target="_blank" style="color: #dc2626; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
-                                <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.78rem;"></i> Open client.falhen.com
+                                View client.falhen.com <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 11px;"></i>
                             </a>
                         </p>
                     </div>
                     <?php if ($subAction !== 'add' && $editingGalleryId === null): ?>
-                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            <a href="index.php?export_download_logs_csv=1<?php echo $logAlbumId ? '&album_id='.$logAlbumId : ''; ?><?php echo $logTier ? '&tier='.urlencode($logTier) : ''; ?><?php echo $logSearch ? '&q='.urlencode($logSearch) : ''; ?>" style="background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
-                                <i class="fa-solid fa-file-csv" style="color: #2563eb;"></i> Export CSV Logs
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <a href="index.php?export_download_logs_csv=1<?php echo $logAlbumId ? '&album_id='.$logAlbumId : ''; ?><?php echo $logTier ? '&tier='.urlencode($logTier) : ''; ?><?php echo $logSearch ? '&q='.urlencode($logSearch) : ''; ?>" style="background: #ffffff; color: #111111; border: 1px solid #d1d5db; height: 36px; padding: 0 14px; border-radius: 7px; text-decoration: none; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-download" style="font-size: 12px; color: #5f6368;"></i> Export CSV
                             </a>
-                            <a href="index.php?section=client_galleries&sub_action=add" class="btn-save-primary" style="text-decoration: none; padding: 10px 22px; background-color: #dc2626; display: inline-flex; align-items: center; gap: 8px;">
-                                <i class="fa-solid fa-plus"></i> Add Client Gallery
+                            <a href="index.php?section=client_galleries&sub_action=add" style="background: #dc2626; color: #ffffff; height: 36px; padding: 0 16px; border-radius: 7px; text-decoration: none; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px;">
+                                <i class="fa-solid fa-plus" style="font-size: 12px;"></i> New Gallery
                             </a>
                         </div>
+                    <?php else: ?>
+                        <a href="index.php?section=client_galleries" style="background: #ffffff; color: #111111; border: 1px solid #d1d5db; height: 34px; padding: 0 14px; border-radius: 7px; text-decoration: none; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                            <i class="fa-solid fa-arrow-left" style="font-size: 11px;"></i> Back to Galleries
+                        </a>
                     <?php endif; ?>
                 </div>
 
                 <?php if ($subAction !== 'add' && $editingGalleryId === null): ?>
-                    <!-- Subview Navigation Tabs -->
-                    <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 24px; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px;">
-                        <a href="index.php?section=client_galleries&tab=galleries" style="padding: 8px 18px; border-radius: 8px; font-size: 0.86rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; <?php echo ($activeTab !== 'logs') ? 'background: #0f172a; color: #ffffff;' : 'background: #f1f5f9; color: #475569;'; ?>">
-                            <i class="fa-solid fa-images"></i> Client Galleries (<?php echo count($clientGalleries); ?>)
+                    <!-- Underline Subview Navigation Tabs -->
+                    <div style="display: flex; gap: 22px; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #e8e8e8;">
+                        <a href="index.php?section=client_galleries&tab=galleries" style="padding: 9px 2px 11px 2px; font-size: 14px; text-decoration: none; border-bottom: 2px solid <?php echo ($activeTab !== 'logs') ? '#111111' : 'transparent'; ?>; color: <?php echo ($activeTab !== 'logs') ? '#111111' : '#5f6368'; ?>; font-weight: <?php echo ($activeTab !== 'logs') ? '600' : '500'; ?>; font-variant-numeric: tabular-nums;">
+                            Galleries (<?php echo count($clientGalleries); ?>)
                         </a>
-                        <a href="index.php?section=client_galleries&tab=logs" style="padding: 8px 18px; border-radius: 8px; font-size: 0.86rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; <?php echo ($activeTab === 'logs') ? 'background: #0f172a; color: #ffffff;' : 'background: #f1f5f9; color: #475569;'; ?>">
-                            <i class="fa-solid fa-list-check"></i> Download Access &amp; Audit Logs (<?php echo $totalLogsCount; ?>)
+                        <a href="index.php?section=client_galleries&tab=logs" style="padding: 9px 2px 11px 2px; font-size: 14px; text-decoration: none; border-bottom: 2px solid <?php echo ($activeTab === 'logs') ? '#111111' : 'transparent'; ?>; color: <?php echo ($activeTab === 'logs') ? '#111111' : '#5f6368'; ?>; font-weight: <?php echo ($activeTab === 'logs') ? '600' : '500'; ?>; font-variant-numeric: tabular-nums;">
+                            Download History (<?php echo (int)$totalLogsCount; ?>)
                         </a>
                     </div>
                 <?php endif; ?>
@@ -11592,54 +12557,120 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     }
                     $curSeoDesc = trim(preg_replace('/\s*\|\s*Falhen\s*(Media|Productions)?\s*$/i', '', (string)$rawSeoDesc));
                     $curPhotos = $editingGallery['gallery_photos'] ?? [];
+                    $hasInitialDriveUrl = !empty($editingGallery['gdrive_url']);
+
+                    $rawShootDate = trim((string)($editingGallery['project_date'] ?? ($editingGallery['year'] ?? '')));
+                    $isoShootDate = '';
+                    $legacyShootYear = '';
+                    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawShootDate)) {
+                        $isoShootDate = $rawShootDate;
+                    } elseif ($rawShootDate !== '') {
+                        $legacyShootYear = $rawShootDate;
+                    }
+                    $hasOptionalShootMeta = ($isoShootDate !== '' || $legacyShootYear !== '' || !empty($editingGallery['location']) || !empty($editingGallery['desc']) || !empty($editingGallery['featured']));
                 ?>
-                    <!-- EDIT / ADD CLIENT GALLERY FORM VIEW -->
-                    <div class="dashboard-card" style="margin-bottom: 32px; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; padding: 28px;">
-                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid #f1f5f9;">
-                            <h3 style="font-size: 1.25rem; font-weight: 700; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 10px;">
-                                <i class="fa-solid fa-pen-to-square" style="color: #dc2626;"></i>
-                                <?php echo ($editingGalleryId !== null) ? 'Edit Client Gallery: ' . htmlspecialchars($editingGallery['title'] ?? '') : 'Add New Client Gallery &amp; Delivery'; ?>
-                            </h3>
-                            <a href="index.php?section=client_galleries" style="color: #64748b; font-size: 0.86rem; text-decoration: none; font-weight: 600;">
-                                <i class="fa-solid fa-xmark"></i> Close Form
-                            </a>
+                    <!-- GUIDED CREATE / EDIT CLIENT GALLERY VIEW -->
+                    <div class="cg-editor-card">
+                        <div class="cg-editor-head">
+                            <div>
+                                <h2 style="font-size: 18px; font-weight: 600; color: #111111; margin: 0;">
+                                    <?php echo ($editingGalleryId !== null) ? 'Edit Gallery — ' . htmlspecialchars($editingGallery['title'] ?? '') : 'Create New Client Gallery'; ?>
+                                </h2>
+                                <p style="font-size: 13px; color: #5f6368; margin: 3px 0 0 0;">
+                                    Fill in the client's name, upload their photo folder, and click Publish.
+                                </p>
+                            </div>
+
+                            <!-- Live Readiness Indicator -->
+                            <div class="cg-step-pills" aria-label="Gallery setup progress">
+                                <span class="cg-step-pill" id="cg_step_pill_info"><i class="fa-solid fa-circle-check" style="font-size: 11px;"></i> Client info</span>
+                                <i class="fa-solid fa-chevron-right" style="font-size: 10px; color: #9ca3af;"></i>
+                                <span class="cg-step-pill" id="cg_step_pill_photos"><i class="fa-solid fa-circle-check" style="font-size: 11px;"></i> <span id="cg_step_photos_txt">Add photos</span></span>
+                                <i class="fa-solid fa-chevron-right" style="font-size: 10px; color: #9ca3af;"></i>
+                                <span class="cg-step-pill" id="cg_step_pill_publish">Publish</span>
+                            </div>
                         </div>
 
-                        <form action="index.php?section=client_galleries" method="POST" enctype="multipart/form-data" id="clientGalleryForm">
+                        <form action="index.php?section=client_galleries" method="POST" enctype="multipart/form-data" id="clientGalleryForm" onsubmit="return handleClientGalleryFormSubmit(event)">
                             <input type="hidden" name="action" value="save_client_gallery">
                             <?php if ($editingGalleryId !== null): ?>
                                 <input type="hidden" name="id" value="<?php echo $editingGalleryId; ?>">
                             <?php endif; ?>
                             <input type="hidden" name="gallery_photos_json" id="gallery_photos_json" value="<?php echo htmlspecialchars(json_encode($curPhotos)); ?>">
 
-                            <!-- 2-Column Responsive Layout -->
-                            <div style="display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 28px;">
-                                
-                                <!-- LEFT COLUMN: CORE CLIENT & SHOOT DETAILS -->
-                                <div style="display: flex; flex-direction: column; gap: 18px;">
-                                    <div>
-                                        <label class="form-label-title" style="font-weight: 700;">Gallery Title <span style="color: #ef4444;">*</span></label>
-                                        <input type="text" name="title" id="cg_title_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['title'] ?? ''); ?>" placeholder="e.g. King David - Grad Shoot" required oninput="handleTitleInputChange(this.value)">
+                            <div class="cg-two-col">
+                                <!-- STEP 1: CLIENT & GALLERY DETAILS -->
+                                <div class="cg-pane">
+                                    <div class="cg-pane-title">Client &amp; gallery details</div>
+
+                                    <div class="cg-field">
+                                        <label class="cg-label" for="cg_title_input">Gallery name <span style="color: #dc2626;">*</span></label>
+                                        <input type="text" name="title" id="cg_title_input" class="cg-input" value="<?php echo htmlspecialchars($editingGallery['title'] ?? ''); ?>" placeholder="e.g. Gloria &amp; Chris Wedding" required oninput="handleTitleInputChange(this.value)">
+                                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: #5f6368;">
+                                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                                Gallery link: <strong style="color: #111111; font-weight: 500; font-family: monospace;">client.falhen.com/album/<span id="cg_live_slug_inline"><?php echo htmlspecialchars($curSlug ?: 'your-gallery'); ?></span></strong>
+                                            </span>
+                                            <button type="button" onclick="toggleSeoDrawer()" style="background: none; border: none; color: #5f6368; font-size: 12px; font-weight: 500; text-decoration: underline; cursor: pointer; padding: 0;">
+                                                Edit link &amp; search settings
+                                            </button>
+                                        </div>
+
+                                        <!-- Progressive Disclosure: Auto-filled Link & Search Settings -->
+                                        <div id="cg_seo_drawer" style="display: none; margin-top: 10px; background: #f9fafb; border: 1px solid #e8e8e8; border-radius: 8px; padding: 14px;">
+                                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                                                <span style="font-size: 12.5px; font-weight: 600; color: #111111;">Custom link &amp; Google preview (auto-filled)</span>
+                                                <button type="button" onclick="autoGenerateSeoFromTitle()" style="background: #ffffff; border: 1px solid #d1d5db; color: #111111; font-size: 11.5px; font-weight: 600; border-radius: 5px; padding: 3px 8px; cursor: pointer;">
+                                                    Reset to Auto
+                                                </button>
+                                            </div>
+                                            <div style="margin-bottom: 10px;">
+                                                <label class="cg-label" style="font-size: 12px;">Custom link ending</label>
+                                                <div style="display: flex; align-items: center; gap: 6px;">
+                                                    <span style="font-size: 12px; color: #5f6368; font-family: monospace;">client.falhen.com/album/</span>
+                                                    <input type="text" name="slug" id="cg_slug_input" class="cg-input" style="height: 34px; font-family: monospace; font-size: 12.5px;" value="<?php echo htmlspecialchars($curSlug); ?>" placeholder="gloria-and-chris-wedding" oninput="this.dataset.manualEdit='1'; updateSeoPreview()">
+                                                </div>
+                                            </div>
+                                            <div style="margin-bottom: 10px;">
+                                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                    <label class="cg-label" style="font-size: 12px;">Google search title</label>
+                                                    <span id="seo_title_count" style="font-size: 11px; color: #6b6b6b; font-variant-numeric: tabular-nums;">0/60</span>
+                                                </div>
+                                                <input type="text" name="seo_title" id="cg_seo_title_input" class="cg-input" style="height: 34px; font-size: 13px;" value="<?php echo htmlspecialchars($curSeoTitle); ?>" placeholder="Auto-filled from gallery name" oninput="this.dataset.manualEdit='1'; updateSeoPreview()">
+                                            </div>
+                                            <div style="margin-bottom: 10px;">
+                                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                    <label class="cg-label" style="font-size: 12px;">Google search description</label>
+                                                    <span id="seo_desc_count" style="font-size: 11px; color: #6b6b6b; font-variant-numeric: tabular-nums;">0/160</span>
+                                                </div>
+                                                <textarea name="seo_desc" id="cg_seo_desc_input" class="cg-input" rows="2" style="height: auto; padding: 7px 10px; font-size: 12.5px;" placeholder="Optional summary for search engines..." oninput="updateSeoPreview()"><?php echo htmlspecialchars($curSeoDesc); ?></textarea>
+                                            </div>
+                                            <div style="background: #ffffff; border: 1px solid #e8e8e8; border-radius: 6px; padding: 10px 12px;">
+                                                <div style="font-size: 11px; color: #5f6368; margin-bottom: 2px;">client.falhen.com &rsaquo; album &rsaquo; <span id="serp_slug_preview"><?php echo htmlspecialchars($curSlug); ?></span></div>
+                                                <div id="serp_title_preview" style="color: #1a0dab; font-size: 14px; font-weight: 500; line-height: 1.3; margin-bottom: 2px;"><?php echo htmlspecialchars($curSeoTitle ?: ($editingGallery['title'] ?? 'Gallery Title')); ?></div>
+                                                <div id="serp_desc_preview" style="color: #4d5156; font-size: 12px; line-height: 1.4;"><?php echo htmlspecialchars($curSeoDesc ?: ($editingGallery['desc'] ?? 'Private client photo gallery by Falhen Productions.')); ?></div>
+                                            </div>
+                                        </div>
                                     </div>
 
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
-                                        <div>
-                                            <label class="form-label-title" style="font-weight: 700;">Client Full Name <span style="color: #ef4444;">*</span></label>
-                                            <input type="text" name="client" id="cg_client_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['client'] ?? ''); ?>" placeholder="e.g. King David" required oninput="handleClientInputChange(this.value)">
+                                    <div class="cg-row-2">
+                                        <div class="cg-field">
+                                            <label class="cg-label" for="cg_client_input">Client name <span style="color: #dc2626;">*</span></label>
+                                            <input type="text" name="client" id="cg_client_input" class="cg-input" value="<?php echo htmlspecialchars($editingGallery['client'] ?? ''); ?>" placeholder="e.g. Gloria &amp; Chris" required oninput="handleClientInputChange(this.value)">
                                         </div>
-                                        <div>
-                                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; gap: 6px;">
-                                                <label class="form-label-title" style="font-weight: 700; margin-bottom: 0;">Category <span style="color: #ef4444;">*</span></label>
+
+                                        <div class="cg-field">
+                                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 6px;">
+                                                <label class="cg-label" for="cg_category_select" style="margin-bottom: 0;">Category <span style="color: #dc2626;">*</span></label>
                                                 <div style="display: inline-flex; align-items: center; gap: 10px;">
-                                                    <button type="button" onclick="toggleAddCategoryBox()" style="background: none; border: none; color: #2563eb; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 3px;">
-                                                        <i class="fa-solid fa-plus"></i> New
+                                                    <button type="button" onclick="toggleAddCategoryBox()" style="background: none; border: none; color: #111111; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">
+                                                        + Add
                                                     </button>
-                                                    <button type="button" onclick="toggleManageCategoriesBox()" style="background: none; border: none; color: #dc2626; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 3px;">
-                                                        <i class="fa-solid fa-sliders"></i> Manage / Delete
+                                                    <button type="button" onclick="toggleManageCategoriesBox()" style="background: none; border: none; color: #5f6368; font-size: 12px; font-weight: 500; text-decoration: underline; cursor: pointer; padding: 0;">
+                                                        Edit list
                                                     </button>
                                                 </div>
                                             </div>
-                                            <select name="category" id="cg_category_select" class="form-text-input" required onchange="handleCategoryChange(this.value)">
+                                            <select name="category" id="cg_category_select" class="cg-input" required onchange="handleCategoryChange(this.value)">
                                                 <?php 
                                                 $curCat = trim($editingGallery['category'] ?? 'Portrait');
                                                 if (strcasecmp($curCat, 'Event') === 0) $curCat = 'Events';
@@ -11652,300 +12683,245 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 <?php endforeach; ?>
                                             </select>
                                             <div id="cg_add_cat_box" style="display: none; margin-top: 8px; gap: 6px; align-items: center;">
-                                                <input type="text" id="cg_new_category_input" name="custom_category" class="form-text-input" placeholder="e.g. Graduation, Baby Shower, Gala..." style="padding: 7px 10px; font-size: 0.82rem; flex: 1;">
-                                                <button type="button" onclick="saveNewGalleryCategory()" id="btn_save_new_cat" style="background: #0f172a; color: #ffffff; border: none; border-radius: 6px; padding: 7px 12px; font-size: 0.78rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
+                                                <input type="text" id="cg_new_category_input" name="custom_category" class="cg-input" placeholder="New category name..." style="height: 34px; font-size: 13px; flex: 1;">
+                                                <button type="button" onclick="saveNewGalleryCategory()" id="btn_save_new_cat" style="background: #111111; color: #ffffff; border: none; border-radius: 6px; height: 34px; padding: 0 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;">
                                                     Add
                                                 </button>
                                             </div>
-                                            <div id="cg_manage_cats_box" style="display: none; margin-top: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px;">
+                                            <div id="cg_manage_cats_box" style="display: none; margin-top: 8px; background: #f9fafb; border: 1px solid #e8e8e8; border-radius: 8px; padding: 10px;">
                                                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                                                    <span style="font-size: 0.74rem; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.04em;">Delete Unused / Duplicate Categories</span>
-                                                    <button type="button" onclick="toggleManageCategoriesBox()" style="background: none; border: none; color: #64748b; cursor: pointer; font-size: 0.8rem; padding: 0 4px;">&times;</button>
+                                                    <span style="font-size: 12px; font-weight: 600; color: #374151;">Remove unused categories</span>
+                                                    <button type="button" onclick="toggleManageCategoriesBox()" style="background: none; border: none; color: #5f6368; cursor: pointer; font-size: 15px; padding: 0 4px;">&times;</button>
                                                 </div>
-                                                <div id="cg_manage_cats_list" style="display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto;"></div>
+                                                <div id="cg_manage_cats_list" style="display: flex; flex-wrap: wrap; gap: 6px; max-height: 140px; overflow-y: auto;"></div>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <!-- Authorized Client Contact (Binds to 6-Digit OTP Gate) -->
-                                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
-                                        <div style="font-size: 0.85rem; font-weight: 700; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
-                                            <i class="fa-solid fa-shield-halved" style="color: #dc2626;"></i> Client Security &amp; OTP Access Gate
+                                    <!-- Simple Client Contact Fields (No Scary Jargon) -->
+                                    <div class="cg-row-2">
+                                        <div class="cg-field" style="margin-bottom: 6px;">
+                                            <label class="cg-label">Client email <span style="font-weight: 400; color: #5f6368;">(for download code)</span></label>
+                                            <input type="text" name="client_email" class="cg-input" value="<?php echo htmlspecialchars($editingGallery['client_email'] ?? ''); ?>" placeholder="client@email.com (add more with commas)">
                                         </div>
-                                        <p style="font-size: 0.78rem; color: #64748b; margin-bottom: 12px; line-height: 1.5;">
-                                            Enter one or more authorized client emails separated by commas. Clients and guests verify via 6-digit email passcode before downloading.
-                                        </p>
-                                        <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px;">
-                                            <div>
-                                                <label class="form-label-title" style="font-size: 0.78rem;">Authorized Client Email(s) (comma-separated)</label>
-                                                <input type="text" name="client_email" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['client_email'] ?? ''); ?>" placeholder="client@falhen.com, partner@gmail.com, planner@agency.com">
+                                        <div class="cg-field" style="margin-bottom: 6px;">
+                                            <label class="cg-label">Client phone <span style="font-weight: 400; color: #5f6368;">(optional)</span></label>
+                                            <input type="tel" name="client_phone" class="cg-input" value="<?php echo htmlspecialchars($editingGallery['client_phone'] ?? ''); ?>" placeholder="+1 (555) 000-0000">
+                                        </div>
+                                    </div>
+                                    <p style="font-size: 12px; color: #5f6368; margin: 0 0 16px 0;">
+                                        Clients enter this email to get their 6-digit download code and full gallery ZIP.
+                                    </p>
+
+                                    <!-- Progressive Disclosure: Optional Shoot Date, Location, Story & Homepage Showcase -->
+                                    <details class="cg-optional-drawer" <?php echo $hasOptionalShootMeta ? 'open' : ''; ?>>
+                                        <summary>Optional details &mdash; shoot date, location, story &amp; homepage</summary>
+                                        <div style="padding-top: 14px;">
+                                            <div class="cg-row-2">
+                                                <div class="cg-field">
+                                                    <label class="cg-label" for="cg_year_input">Shoot date</label>
+                                                    <input type="date" name="year" id="cg_year_input" class="cg-input" value="<?php echo htmlspecialchars($isoShootDate); ?>" onchange="updateSeoPreview()">
+                                                    <?php if ($legacyShootYear !== ''): ?>
+                                                        <input type="hidden" name="legacy_year" value="<?php echo htmlspecialchars($legacyShootYear); ?>">
+                                                        <span style="display: block; font-size: 11.5px; color: #5f6368; margin-top: 4px;">Saved year: <?php echo htmlspecialchars($legacyShootYear); ?> (pick a calendar date to update)</span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <div class="cg-field">
+                                                    <label class="cg-label" for="cg_location_input">City / location</label>
+                                                    <input type="text" name="location" id="cg_location_input" class="cg-input" value="<?php echo htmlspecialchars($editingGallery['location'] ?? ''); ?>" placeholder="e.g. Chicago, IL or Lagos" oninput="updateSeoPreview()">
+                                                </div>
                                             </div>
-                                            <div>
-                                                <label class="form-label-title" style="font-size: 0.78rem;">Client Phone</label>
-                                                <input type="tel" name="client_phone" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['client_phone'] ?? ''); ?>" placeholder="+1 (555) 000-0000">
+
+                                            <div class="cg-field">
+                                                <label class="cg-label" for="cg_desc_input">Short story or note</label>
+                                                <textarea name="desc" id="cg_desc_input" class="cg-input" rows="2" style="height: auto; padding: 8px 12px;" placeholder="Optional note shown at the top of the client's gallery..." oninput="updateSeoPreview()"><?php echo htmlspecialchars($editingGallery['desc'] ?? ''); ?></textarea>
                                             </div>
-                                        </div>
-                                    </div>
 
-                                    <?php
-                                        $rawShootDate = trim((string)($editingGallery['project_date'] ?? ($editingGallery['year'] ?? '')));
-                                        $isoShootDate = '';
-                                        $legacyShootYear = '';
-                                        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawShootDate)) {
-                                            $isoShootDate = $rawShootDate;
-                                        } elseif ($rawShootDate !== '') {
-                                            $legacyShootYear = $rawShootDate;
-                                        }
-                                    ?>
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
-                                        <div>
-                                            <label class="form-label-title" for="cg_year_input">Shoot Date</label>
-                                            <input type="date" name="year" id="cg_year_input" class="form-text-input" value="<?php echo htmlspecialchars($isoShootDate); ?>" onchange="updateSeoPreview()">
-                                            <?php if ($legacyShootYear !== ''): ?>
-                                                <input type="hidden" name="legacy_year" value="<?php echo htmlspecialchars($legacyShootYear); ?>">
-                                                <span style="display: block; font-size: 0.72rem; color: #64748b; margin-top: 4px;">Saved year: <?php echo htmlspecialchars($legacyShootYear); ?> (pick a calendar date to update)</span>
-                                            <?php endif; ?>
+                                            <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; color: #111111; cursor: pointer;">
+                                                <input type="checkbox" name="featured" id="cg_featured_checkbox" value="1" <?php echo !empty($editingGallery['featured']) ? 'checked' : ''; ?> style="width: 16px; height: 16px; accent-color: #111111;">
+                                                <span>Feature this gallery on the client.falhen.com homepage</span>
+                                            </label>
                                         </div>
-                                        <div>
-                                            <label class="form-label-title" for="cg_location_input">Location / City <span style="font-weight: 400; color: #94a3b8;">(Optional)</span></label>
-                                            <input type="text" name="location" id="cg_location_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['location'] ?? ''); ?>" placeholder="Optional — e.g. Chicago, IL or Lagos" oninput="updateSeoPreview()">
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <label class="form-label-title">Gallery Backstory / Description</label>
-                                        <textarea name="desc" id="cg_desc_input" class="form-text-input" rows="3" placeholder="Enter notes or client backstory (also powers SEO meta description)..." oninput="updateSeoPreview()"><?php echo htmlspecialchars($editingGallery['desc'] ?? ''); ?></textarea>
-                                    </div>
-
-                                    <!-- Featured Checkbox -->
-                                    <div style="display: flex; align-items: center; gap: 10px;">
-                                        <input type="checkbox" name="featured" id="cg_featured_checkbox" value="1" <?php echo !empty($editingGallery['featured']) ? 'checked' : ''; ?> style="width: 18px; height: 18px; accent-color: #dc2626;">
-                                        <label for="cg_featured_checkbox" style="font-size: 0.88rem; font-weight: 600; color: #0f172a;">
-                                            Feature on client.falhen.com homepage showcase
-                                        </label>
-                                    </div>
+                                    </details>
                                 </div>
 
-                                <!-- RIGHT COLUMN: GOOGLE DRIVE, CLOUDINARY SYNC & SEO -->
-                                <div style="display: flex; flex-direction: column; gap: 20px;">
-                                    
-                                    <!-- 1. SEO & Canonical URL Architecture Card -->
-                                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                                            <div style="font-size: 0.86rem; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 6px;">
-                                                <i class="fa-solid fa-magnifying-glass" style="color: #2563eb;"></i> SEO Path &amp; Search Optimization
-                                            </div>
-                                            <button type="button" onclick="autoGenerateSeoFromTitle()" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 0.74rem; font-weight: 700; border-radius: 6px; padding: 4px 8px; cursor: pointer;">
-                                                Auto-Generate SEO
-                                            </button>
-                                        </div>
-
-                                        <div style="margin-bottom: 12px;">
-                                            <label class="form-label-title" style="font-size: 0.78rem;">URL Path / Slug *</label>
-                                            <div style="display: flex; align-items: center; gap: 6px;">
-                                                <span style="font-size: 0.78rem; color: #64748b; font-family: monospace;">client.falhen.com/album/</span>
-                                                <input type="text" name="slug" id="cg_slug_input" class="form-text-input" style="font-family: monospace; font-size: 0.82rem;" value="<?php echo htmlspecialchars($curSlug); ?>" placeholder="king-david-grad-shoot" required oninput="updateSeoPreview()">
-                                            </div>
-                                        </div>
-
-                                        <div style="margin-bottom: 12px;">
-                                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                                <label class="form-label-title" style="font-size: 0.78rem;">SEO Title Tag (50-60 chars)</label>
-                                                <span id="seo_title_count" style="font-size: 0.72rem; color: #64748b;">0/60</span>
-                                            </div>
-                                            <input type="text" name="seo_title" id="cg_seo_title_input" class="form-text-input" value="<?php echo htmlspecialchars($curSeoTitle); ?>" placeholder="Title Tag for Google" oninput="updateSeoPreview()">
-                                        </div>
-
-                                        <div style="margin-bottom: 12px;">
-                                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                                <label class="form-label-title" style="font-size: 0.78rem;">Meta Description (150-160 chars)</label>
-                                                <span id="seo_desc_count" style="font-size: 0.72rem; color: #64748b;">0/160</span>
-                                            </div>
-                                            <textarea name="seo_desc" id="cg_seo_desc_input" class="form-text-input" rows="2" style="font-size: 0.8rem;" placeholder="Search engine snippet description..." oninput="updateSeoPreview()"><?php echo htmlspecialchars($curSeoDesc); ?></textarea>
-                                        </div>
-
-                                        <!-- Google SERP Live Snippet Preview -->
-                                        <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-top: 10px;">
-                                            <div style="font-size: 0.7rem; color: #202124; margin-bottom: 2px;">client.falhen.com &rsaquo; album &rsaquo; <span id="serp_slug_preview" style="color:#5f6368;"><?php echo htmlspecialchars($curSlug); ?></span></div>
-                                            <div id="serp_title_preview" style="color: #1a0dab; font-size: 0.95rem; font-weight: 500; text-decoration: none; line-height: 1.25; margin-bottom: 4px;"><?php echo htmlspecialchars($curSeoTitle ?: ($editingGallery['title'] ?? 'Gallery Title')); ?></div>
-                                            <div id="serp_desc_preview" style="color: #4d5156; font-size: 0.78rem; line-height: 1.4;"><?php echo htmlspecialchars($curSeoDesc ?: ($editingGallery['desc'] ?? 'Add a gallery backstory or custom meta description to preview your search snippet.')); ?></div>
-                                        </div>
+                                <!-- STEP 2: ADD PHOTOS (ONE SIMPLE SOURCE AT A TIME) -->
+                                <div class="cg-pane">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                                        <span class="cg-pane-title" style="margin-bottom: 0;">Gallery photos</span>
+                                        <span id="cg_drive_verified_badge" style="display: none; font-size: 11.5px; font-weight: 600; color: #04250e; background: #dcfae5; padding: 2px 9px; border-radius: 999px;">
+                                            Folder ready
+                                        </span>
                                     </div>
 
-                                    <!-- 2. Google Drive / PC Folder & Cloudinary Sync Console -->
-                                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                                        <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                                            <span style="display: inline-flex; align-items: center; gap: 8px;">
-                                                <i class="fa-solid fa-cloud-arrow-up" style="color: #dc2626;"></i>
-                                                PC Folder / Google Drive &amp; Cloudinary Sync
-                                            </span>
-                                            <span id="cg_drive_verified_badge" style="display: none; font-size: 0.71rem; font-weight: 700; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 999px;">
-                                                <i class="fa-solid fa-shield-check"></i> Folder Verified
-                                            </span>
-                                        </div>
+                                    <!-- Segmented Source Switch -->
+                                    <div class="cg-source-tabs" role="tablist" aria-label="Choose how to add photos">
+                                        <button type="button" class="cg-source-tab <?php echo !$hasInitialDriveUrl ? 'active' : ''; ?>" id="cg_tab_pc" onclick="switchPhotoSourceTab('pc')">
+                                            <i class="fa-solid fa-laptop" style="font-size: 12px;"></i> Upload from Computer
+                                        </button>
+                                        <button type="button" class="cg-source-tab <?php echo $hasInitialDriveUrl ? 'active' : ''; ?>" id="cg_tab_drive" onclick="switchPhotoSourceTab('drive')">
+                                            <i class="fa-brands fa-google-drive" style="font-size: 12px;"></i> Import from Google Drive
+                                        </button>
+                                    </div>
 
-                                        <!-- Option A: Google Drive Folder Link -->
-                                        <div style="margin-bottom: 12px;">
-                                            <label class="form-label-title" style="font-size: 0.78rem; display: flex; align-items: center; gap: 5px;">
-                                                <i class="fa-brands fa-google-drive" style="color: #4285F4;"></i> Google Drive Folder / Share Link
-                                            </label>
-                                            <div style="display: flex; gap: 8px;">
-                                                <input type="text" name="gdrive_url" id="cg_gdrive_url_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['gdrive_url'] ?? ''); ?>" placeholder="https://drive.google.com/drive/folders/..." style="font-size: 0.82rem;">
-                                                <button type="button" onclick="previewGoogleDriveFolder()" id="btn_fetch_gdrive" style="background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 0 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
-                                                    <i class="fa-solid fa-cloud-arrow-down"></i> Fetch &amp; Verify
-                                                </button>
-                                            </div>
-                                            <input type="hidden" id="cg_verified_folder_id" value="<?php echo htmlspecialchars(function_exists('extractGoogleDriveFolderId') ? extractGoogleDriveFolderId($editingGallery['gdrive_url'] ?? '') : ''); ?>">
-                                        </div>
-
-                                        <!-- Option B: Direct PC Folder / Multi-File Upload Zone -->
+                                    <!-- SOURCE A: COMPUTER UPLOAD (Auto-uploads immediately on pick/drop) -->
+                                    <div id="cg_source_panel_pc" style="display: <?php echo !$hasInitialDriveUrl ? 'block' : 'none'; ?>; margin-bottom: 14px;">
                                         <div id="cg_pc_dropzone"
                                              ondragover="handlePcDropDragOver(event)"
                                              ondragleave="handlePcDropDragLeave(event)"
                                              ondrop="handlePcFolderDrop(event)"
-                                             style="border: 1.5px dashed #cbd5e1; background: #f8fafc; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; transition: border-color 180ms ease, background-color 180ms ease;">
-                                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
-                                                <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-                                                    <div style="width: 34px; height: 34px; border-radius: 8px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                                        <i class="fa-solid fa-folder-open"></i>
-                                                    </div>
-                                                    <div style="min-width: 0;">
-                                                        <div style="font-size: 0.8rem; font-weight: 700; color: #0f172a;">Upload Folder from PC</div>
-                                                        <div style="font-size: 0.72rem; color: #64748b;">Drag &amp; drop a folder here or browse — syncs directly to Cloudinary at studio quality</div>
-                                                    </div>
-                                                </div>
-                                                <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                                                    <button type="button" onclick="document.getElementById('cg_pc_folder_input').click()" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; border-radius: 7px; padding: 6px 11px; font-size: 0.76rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
-                                                        <i class="fa-solid fa-folder-plus" style="color: #dc2626;"></i> Choose Folder
-                                                    </button>
-                                                    <button type="button" onclick="document.getElementById('cg_pc_files_input').click()" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569; border-radius: 7px; padding: 6px 10px; font-size: 0.76rem; font-weight: 600; cursor: pointer;">
-                                                        Files
-                                                    </button>
-                                                </div>
+                                             style="border: 1.5px dashed #cbd5e1; background: #f9fafb; border-radius: 10px; padding: 22px 18px; text-align: center; transition: border-color 160ms ease, background-color 160ms ease;">
+                                            <div style="font-size: 14.5px; font-weight: 600; color: #111111; margin-bottom: 4px;">
+                                                Drop a photo folder here, or browse your computer
+                                            </div>
+                                            <div style="font-size: 12.5px; color: #5f6368; margin-bottom: 14px;">
+                                                Photos upload automatically at full studio quality.
+                                            </div>
+                                            <div style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;">
+                                                <button type="button" onclick="document.getElementById('cg_pc_folder_input').click()" style="background: #111111; color: #ffffff; border: none; border-radius: 7px; height: 36px; padding: 0 16px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;">
+                                                    <i class="fa-regular fa-folder-open"></i> Choose Folder
+                                                </button>
+                                                <button type="button" onclick="document.getElementById('cg_pc_files_input').click()" style="background: #ffffff; border: 1px solid #d1d5db; color: #111111; border-radius: 7px; height: 36px; padding: 0 14px; font-size: 13px; font-weight: 600; cursor: pointer;">
+                                                    Select Individual Photos
+                                                </button>
                                             </div>
                                             <input type="file" id="cg_pc_folder_input" webkitdirectory directory multiple accept="image/*" style="display: none;" onchange="handlePcFolderSelection(this.files, true)">
                                             <input type="file" id="cg_pc_files_input" multiple accept="image/*" style="display: none;" onchange="handlePcFolderSelection(this.files, false)">
 
-                                            <!-- Staged PC Folder Banner -->
-                                            <div id="cg_pc_queue_banner" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                                                <div style="font-size: 0.77rem; font-weight: 700; color: #166534; display: flex; align-items: center; gap: 6px;">
-                                                    <i class="fa-solid fa-circle-check"></i>
-                                                    <span id="cg_pc_queue_label">0 PC photos ready</span>
+                                            <div id="cg_pc_queue_banner" style="display: none; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e8e8e8; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; text-align: left;">
+                                                <span style="font-size: 12.5px; font-weight: 600; color: #247b50;" id="cg_pc_queue_label">0 photos queued</span>
+                                                <div style="display: inline-flex; gap: 8px; align-items: center;">
+                                                    <button type="button" onclick="startCloudinarySync()" style="background: #dc2626; color: #ffffff; border: none; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;">Upload Now</button>
+                                                    <button type="button" onclick="clearPendingPcFolderQueue()" style="background: none; border: none; color: #c4242a; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">Cancel</button>
                                                 </div>
-                                                <button type="button" onclick="clearPendingPcFolderQueue()" style="background: none; border: none; color: #dc2626; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0;">
-                                                    Clear PC Queue
-                                                </button>
                                             </div>
                                         </div>
-
-                                        <!-- Sync Action & Progress Bar -->
-                                        <div id="sync_progress_card" style="display: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
-                                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.8rem; font-weight: 600; gap: 8px;">
-                                                <span id="sync_status_label" style="color: #0f172a;">Syncing to Cloudinary CDN...</span>
-                                                <span id="sync_percent_label" style="color: #dc2626; font-weight: 800;">0%</span>
-                                            </div>
-                                            <div style="width: 100%; height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden;">
-                                                <div id="sync_progress_bar" style="width: 0%; height: 100%; background: #dc2626; transition: width 0.25s ease;"></div>
-                                            </div>
-                                        </div>
-
-                                        <!-- Clearly Differentiated Sync Modes -->
-                                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-                                            <button type="button" onclick="startCloudinarySync()" id="btn_start_sync" style="background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;" title="Real-time verified sync to Cloudinary for your selected PC folder or Google Drive photos while keeping this tab open.">
-                                                <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-bolt"></i> Live Sync Now</span>
-                                                <span style="font-size: 0.68rem; font-weight: 500; opacity: 0.9;">PC Folder or Drive · live preview</span>
-                                            </button>
-                                            <button type="button" onclick="startBackgroundCloudinarySync()" id="btn_bg_sync" style="background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;" title="Dispatches an isolated server CLI job for Google Drive folders that auto-saves to database even if you close this tab.">
-                                                <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-server"></i> Queue Server Sync</span>
-                                                <span style="font-size: 0.68rem; font-weight: 500; opacity: 0.85;">Drive only · close-tab safe</span>
-                                            </button>
-                                        </div>
-
-                                        <label style="display: flex; align-items: center; gap: 7px; font-size: 0.76rem; color: #475569; margin-bottom: 14px; cursor: pointer; user-select: none;">
-                                            <input type="checkbox" id="cg_force_resync_checkbox" style="accent-color: #dc2626; width: 14px; height: 14px;">
-                                            <span>Force fresh re-upload (bypass cached Cloudinary map for this folder)</span>
-                                        </label>
-
-                                        <!-- Gallery Assets Audit & Batch Selection Header -->
-                                        <div style="font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                                            <span>GALLERY ASSETS (<span id="photo_count_label"><?php echo count($curPhotos); ?></span>)</span>
-                                            <div style="display: flex; gap: 10px; align-items: center;">
-                                                <button type="button" id="btn_toggle_audit_mode" onclick="toggleAuditSelectMode()" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a; font-size: 0.73rem; font-weight: 700; border-radius: 6px; padding: 4px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                                                    <i class="fa-regular fa-square-check"></i> Batch Select
-                                                </button>
-                                                <button type="button" onclick="openPurgeModal('all')" style="background: none; border: none; color: #dc2626; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 4px;">
-                                                    <i class="fa-solid fa-trash-can"></i> Purge All
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <!-- Batch Audit Action Bar (Visible in Audit Mode or when >=1 photo selected) -->
-                                        <div id="cg_batch_audit_bar" style="display: none; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-                                            <div style="display: flex; align-items: center; gap: 8px; font-size: 0.76rem; font-weight: 700; color: #991b1b;">
-                                                <span id="cg_selected_count_label">0 selected</span>
-                                                <button type="button" onclick="selectAllAuditPhotos()" style="background: #ffffff; border: 1px solid #fca5a5; color: #991b1b; border-radius: 5px; padding: 2px 7px; font-size: 0.72rem; font-weight: 700; cursor: pointer;">All</button>
-                                                <button type="button" onclick="clearAuditSelection()" style="background: #ffffff; border: 1px solid #cbd5e1; color: #475569; border-radius: 5px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; cursor: pointer;">None</button>
-                                            </div>
-                                            <div style="display: flex; align-items: center; gap: 6px;">
-                                                <button type="button" onclick="deleteSelectedPhotosDraftOnly()" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155; border-radius: 6px; padding: 4px 9px; font-size: 0.73rem; font-weight: 700; cursor: pointer;">
-                                                    Remove Draft
-                                                </button>
-                                                <button type="button" onclick="openPurgeModal('selected')" style="background: #dc2626; border: none; color: #ffffff; border-radius: 6px; padding: 4px 10px; font-size: 0.73rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                                                    <i class="fa-solid fa-database"></i> Delete &amp; Purge DB
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div style="font-size: 0.71rem; color: #64748b; margin-bottom: 6px;">
-                                            Click image to set Cover &middot; Checkboxes (or Shift+Click in Batch Select) to audit &amp; purge multiple photos.
-                                        </div>
-
-                                        <div id="photos_preview_container" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 260px; overflow-y: auto; padding: 6px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;"></div>
-
-                                        <!-- Cover Image Hidden Input -->
-                                        <input type="hidden" name="existing_image" id="cg_existing_image" value="<?php echo htmlspecialchars($editingGallery['image'] ?? ''); ?>">
                                     </div>
+
+                                    <!-- SOURCE B: GOOGLE DRIVE IMPORT -->
+                                    <div id="cg_source_panel_drive" style="display: <?php echo $hasInitialDriveUrl ? 'block' : 'none'; ?>; margin-bottom: 14px;">
+                                        <div style="background: #f9fafb; border: 1px solid #e8e8e8; border-radius: 10px; padding: 14px;">
+                                            <label class="cg-label" for="cg_gdrive_url_input" style="font-size: 12.5px;">Paste Google Drive folder link</label>
+                                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                                <input type="text" name="gdrive_url" id="cg_gdrive_url_input" class="cg-input" value="<?php echo htmlspecialchars($editingGallery['gdrive_url'] ?? ''); ?>" placeholder="https://drive.google.com/drive/folders/..." style="flex: 1; min-width: 190px; font-size: 13px;">
+                                                <button type="button" onclick="previewGoogleDriveFolder()" id="btn_fetch_gdrive" style="background: #111111; color: #ffffff; border: none; border-radius: 7px; height: 38px; padding: 0 16px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;">
+                                                    <i class="fa-solid fa-cloud-arrow-down" style="font-size: 12px;"></i> Import Photos
+                                                </button>
+                                            </div>
+                                            <input type="hidden" id="cg_verified_folder_id" value="<?php echo htmlspecialchars(function_exists('extractGoogleDriveFolderId') ? extractGoogleDriveFolderId($editingGallery['gdrive_url'] ?? '') : ''); ?>">
+
+                                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: #5f6368;">
+                                                <span>Make sure the Drive folder is shared as <em>Anyone with the link</em>.</span>
+                                                <button type="button" onclick="startBackgroundCloudinarySync()" id="btn_bg_sync" style="background: none; border: none; color: #111111; font-size: 12px; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 0;" title="Runs on the server so you can close this tab on huge 200+ photo shoots">
+                                                    Large folder? Sync in background
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Unified Upload / Sync Progress Bar -->
+                                    <div id="sync_progress_card" style="display: none; background: #f9fafb; border: 1px solid #e8e8e8; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; gap: 8px;">
+                                            <span id="sync_status_label" style="color: #111111;">Uploading photos...</span>
+                                            <span id="sync_percent_label" style="color: #dc2626; font-variant-numeric: tabular-nums;">0%</span>
+                                        </div>
+                                        <div style="width: 100%; height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden;">
+                                            <div id="sync_progress_bar" style="width: 0%; height: 100%; background: #dc2626; transition: width 0.25s ease;"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Hidden/Advanced Re-sync Controls (Tucked cleanly out of the way for beginners) -->
+                                    <details style="margin-bottom: 12px; font-size: 12px; color: #5f6368;">
+                                        <summary style="cursor: pointer; user-select: none;">Advanced upload options</summary>
+                                        <div style="padding-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                                            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #374151;">
+                                                <input type="checkbox" id="cg_force_resync_checkbox" style="accent-color: #111111; width: 14px; height: 14px;">
+                                                <span>Re-upload fresh copies (ignore previously uploaded cache)</span>
+                                            </label>
+                                            <button type="button" onclick="startCloudinarySync()" id="btn_start_sync" style="background: #ffffff; border: 1px solid #d1d5db; color: #111111; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;">
+                                                Re-sync Photos
+                                            </button>
+                                        </div>
+                                    </details>
+
+                                    <!-- Contextual Photos Header (Action buttons hidden when 0 photos) -->
+                                    <div id="cg_photos_toolbar" style="display: <?php echo count($curPhotos) > 0 ? 'flex' : 'none'; ?>; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                                        <div style="font-size: 13px; font-weight: 600; color: #111111; font-variant-numeric: tabular-nums;">
+                                            Photos (<span id="photo_count_label"><?php echo count($curPhotos); ?></span>)
+                                            <span style="font-weight: 400; font-size: 12px; color: #5f6368; margin-left: 6px;">Click a photo to set as Cover</span>
+                                        </div>
+                                        <div style="display: inline-flex; gap: 10px; align-items: center;">
+                                            <button type="button" id="btn_toggle_audit_mode" onclick="toggleAuditSelectMode()" style="background: #ffffff; border: 1px solid #d1d5db; color: #111111; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 4px 10px; cursor: pointer;">
+                                                Select Multiple
+                                            </button>
+                                            <button type="button" onclick="openPurgeModal('all')" style="background: none; border: none; color: #c4242a; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">
+                                                Remove All
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Batch Selection Bar -->
+                                    <div id="cg_batch_audit_bar" style="display: none; background: #ffedea; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                                        <div style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: #831c1e;">
+                                            <span id="cg_selected_count_label">0 selected</span>
+                                            <button type="button" onclick="selectAllAuditPhotos()" style="background: #ffffff; border: 1px solid #fca5a5; color: #831c1e; border-radius: 5px; padding: 2px 8px; font-size: 11.5px; font-weight: 600; cursor: pointer;">Select all</button>
+                                            <button type="button" onclick="clearAuditSelection()" style="background: #ffffff; border: 1px solid #d1d5db; color: #374151; border-radius: 5px; padding: 2px 8px; font-size: 11.5px; font-weight: 500; cursor: pointer;">Clear</button>
+                                        </div>
+                                        <div style="display: flex; align-items: center; gap: 6px;">
+                                            <button type="button" onclick="deleteSelectedPhotosDraftOnly()" style="background: #ffffff; border: 1px solid #d1d5db; color: #111111; border-radius: 6px; padding: 4px 9px; font-size: 12px; font-weight: 600; cursor: pointer;">
+                                                Remove from Draft
+                                            </button>
+                                            <button type="button" onclick="openPurgeModal('selected')" style="background: #dc2626; border: none; color: #ffffff; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;">
+                                                Delete Permanently
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div id="photos_preview_container" class="cg-thumbs-grid"></div>
+
+                                    <!-- Cover Image Hidden Input -->
+                                    <input type="hidden" name="existing_image" id="cg_existing_image" value="<?php echo htmlspecialchars($editingGallery['image'] ?? ''); ?>">
                                 </div>
                             </div>
 
-                            <!-- Form Actions -->
-                            <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 28px; padding-top: 20px; border-top: 1px solid #f1f5f9;">
-                                <a href="index.php?section=client_galleries" class="btn-live-site" style="text-decoration: none; padding: 11px 24px; background: #f1f5f9; color: #475569; border-radius: 8px; font-weight: 600; font-size: 0.92rem; border: 1px solid #e2e8f0;">
-                                    Cancel
-                                </a>
-                                <button type="submit" class="btn-save-primary" style="padding: 11px 32px; background-color: #dc2626; border-radius: 8px; font-weight: 700; font-size: 0.92rem; border: none; cursor: pointer;">
-                                    <i class="fa-solid fa-cloud-arrow-up"></i> Save &amp; Publish Gallery
-                                </button>
+                            <!-- STEP 3: PUBLISH FOOTER BAR -->
+                            <div class="cg-editor-foot">
+                                <div id="cg_footer_status" style="font-size: 13px; color: #5f6368;">
+                                    Enter a gallery name and add photos to publish.
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <a href="index.php?section=client_galleries" style="text-decoration: none; height: 38px; padding: 0 18px; background: #ffffff; color: #374151; border-radius: 7px; font-weight: 600; font-size: 13.5px; border: 1px solid #d1d5db; display: inline-flex; align-items: center;">
+                                        Cancel
+                                    </a>
+                                    <button type="submit" id="btn_submit_gallery" style="height: 38px; padding: 0 24px; background: #dc2626; color: #ffffff; border-radius: 7px; font-weight: 600; font-size: 13.5px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+                                        <i class="fa-solid fa-check" style="font-size: 12px;"></i> Save &amp; Publish Gallery
+                                    </button>
+                                </div>
                             </div>
                         </form>
                     </div>
 
-                    <!-- Confirm Delete & Purge From Database Modal (for Single, Selected Batch, or All Photos) -->
-                    <div id="cgPurgeModal" style="position: fixed; inset: 0; background: rgba(15,23,42,0.72); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 10000; padding: 16px;">
-                        <div style="background: #ffffff; border-radius: 16px; padding: 24px; max-width: 460px; width: 100%; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.35);">
-                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #fef2f2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.05rem;">
-                                    <i class="fa-solid fa-database"></i>
-                                </div>
-                                <h3 id="cgPurgeModalTitle" style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin: 0;">Confirm Delete &amp; Purge from Database</h3>
-                            </div>
-                            <p id="cgPurgeModalDesc" style="font-size: 0.85rem; color: #475569; line-height: 1.5; margin-bottom: 16px;"></p>
+                    <!-- Plain-English Delete Photos Modal -->
+                    <div id="cgPurgeModal" style="position: fixed; inset: 0; background: rgba(17,17,17,0.6); display: none; align-items: center; justify-content: center; z-index: 10000; padding: 16px;">
+                        <div style="background: #ffffff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 24px; max-width: 440px; width: 100%; box-shadow: 0 16px 40px rgba(0,0,0,0.22);">
+                            <h3 id="cgPurgeModalTitle" style="font-size: 17px; font-weight: 600; color: #111111; margin: 0 0 8px 0;">Delete Photos Permanently?</h3>
+                            <p id="cgPurgeModalDesc" style="font-size: 13.5px; color: #5f6368; line-height: 1.5; margin: 0 0 16px 0;"></p>
 
-                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px;">
-                                <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #0f172a; cursor: pointer; font-weight: 600;">
-                                    <input type="checkbox" id="cg_purge_db_check" checked style="margin-top: 2px; accent-color: #dc2626; width: 15px; height: 15px;">
-                                    <span>Confirm Delete from Database, Sync Cache, Drive Cache &amp; ZIP Archives <span style="display:block; font-weight:400; color:#64748b; font-size:0.75rem;">Eradicates cached pointers so deleted or mixed images cannot resurface when re-syncing.</span></span>
+                            <div style="background: #f9fafb; border: 1px solid #e8e8e8; border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px;">
+                                <label style="display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #111111; cursor: pointer; font-weight: 600;">
+                                    <input type="checkbox" id="cg_purge_db_check" checked style="margin-top: 2px; accent-color: #111111; width: 15px; height: 15px;">
+                                    <span>Remove permanently from gallery &amp; database <span style="display:block; font-weight:400; color:#5f6368; font-size:12px; margin-top:1px;">Ensures removed photos never come back if you re-upload later.</span></span>
                                 </label>
-                                <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #0f172a; cursor: pointer; font-weight: 600;">
-                                    <input type="checkbox" id="cg_purge_cloudinary_check" style="margin-top: 2px; accent-color: #dc2626; width: 15px; height: 15px;">
-                                    <span>Also destroy remote asset copies on Cloudinary CDN <span style="display:block; font-weight:400; color:#64748b; font-size:0.75rem;">Permanently removes uploaded copies from Cloudinary (up to 40 per batch).</span></span>
+                                <label style="display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #111111; cursor: pointer; font-weight: 600;">
+                                    <input type="checkbox" id="cg_purge_cloudinary_check" style="margin-top: 2px; accent-color: #111111; width: 15px; height: 15px;">
+                                    <span>Also delete backup copies from cloud storage <span style="display:block; font-weight:400; color:#5f6368; font-size:12px; margin-top:1px;">Frees up cloud storage space (optional).</span></span>
                                 </label>
                             </div>
 
-                            <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                                <button type="button" onclick="closePurgeModal()" style="background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer;">Cancel</button>
-                                <button type="button" id="btn_confirm_purge_db" onclick="executeConfirmedPurge()" style="background: #dc2626; color: #ffffff; border: none; border-radius: 8px; padding: 9px 18px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-trash-can"></i> Confirm Purge from Database
+                            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                                <button type="button" onclick="closePurgeModal()" style="background: #ffffff; color: #374151; border: 1px solid #d1d5db; border-radius: 7px; height: 36px; padding: 0 16px; font-size: 13px; font-weight: 600; cursor: pointer;">Cancel</button>
+                                <button type="button" id="btn_confirm_purge_db" onclick="executeConfirmedPurge()" style="background: #dc2626; color: #ffffff; border: none; border-radius: 7px; height: 36px; padding: 0 18px; font-size: 13px; font-weight: 600; cursor: pointer;">
+                                    Delete Permanently
                                 </button>
                             </div>
                         </div>
@@ -11960,6 +12936,82 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     let selectedPhotoIndices = new Set();
                     let lastClickedAuditIdx = null;
                     let pendingPurgeContext = { mode: 'selected', indices: [] };
+                    let isGallerySyncRunning = false;
+
+                    function switchPhotoSourceTab(tab) {
+                        const isPc = (tab === 'pc');
+                        const pcTab = document.getElementById('cg_tab_pc');
+                        const drTab = document.getElementById('cg_tab_drive');
+                        const pcPanel = document.getElementById('cg_source_panel_pc');
+                        const drPanel = document.getElementById('cg_source_panel_drive');
+                        if (pcTab) pcTab.classList.toggle('active', isPc);
+                        if (drTab) drTab.classList.toggle('active', !isPc);
+                        if (pcPanel) pcPanel.style.display = isPc ? 'block' : 'none';
+                        if (drPanel) drPanel.style.display = isPc ? 'none' : 'block';
+                    }
+
+                    function toggleSeoDrawer() {
+                        const dr = document.getElementById('cg_seo_drawer');
+                        if (!dr) return;
+                        dr.style.display = (dr.style.display === 'none' || !dr.style.display) ? 'block' : 'none';
+                    }
+
+                    function updateGalleryReadinessUI() {
+                        const titleVal = (document.getElementById('cg_title_input')?.value || '').trim();
+                        const clientVal = (document.getElementById('cg_client_input')?.value || '').trim();
+                        const count = currentPhotosList ? currentPhotosList.length : 0;
+
+                        const pillInfo = document.getElementById('cg_step_pill_info');
+                        const pillPhotos = document.getElementById('cg_step_pill_photos');
+                        const pillPub = document.getElementById('cg_step_pill_publish');
+                        const photosTxt = document.getElementById('cg_step_photos_txt');
+                        const footStatus = document.getElementById('cg_footer_status');
+                        const toolbar = document.getElementById('cg_photos_toolbar');
+
+                        const infoOk = (titleVal !== '' && clientVal !== '');
+                        const photosOk = (count > 0);
+
+                        if (pillInfo) pillInfo.classList.toggle('is-done', infoOk);
+                        if (pillPhotos) pillPhotos.classList.toggle('is-done', photosOk);
+                        if (photosTxt) photosTxt.textContent = photosOk ? `${count} photo${count === 1 ? '' : 's'} ready` : 'Add photos';
+                        if (pillPub) pillPub.classList.toggle('is-ready', infoOk && photosOk);
+                        if (toolbar) toolbar.style.display = photosOk ? 'flex' : 'none';
+
+                        if (footStatus) {
+                            if (isGallerySyncRunning) {
+                                footStatus.textContent = 'Uploading photos — please wait a moment before publishing...';
+                            } else if (infoOk && photosOk) {
+                                footStatus.innerHTML = `<strong style="color:#247b50;font-weight:600;">Ready to publish</strong> &middot; ${count} photo${count === 1 ? '' : 's'} in gallery`;
+                            } else if (!infoOk && !photosOk) {
+                                footStatus.textContent = 'Enter a gallery name, client name, and add photos to publish.';
+                            } else if (!infoOk) {
+                                footStatus.textContent = 'Enter the gallery name and client name on the left to finish.';
+                            } else {
+                                footStatus.textContent = 'Choose a photo folder from your computer or import from Google Drive.';
+                            }
+                        }
+                    }
+
+                    function handleClientGalleryFormSubmit(e) {
+                        const titleInp = document.getElementById('cg_title_input');
+                        const slugInp = document.getElementById('cg_slug_input');
+                        if (slugInp && !slugInp.value.trim() && titleInp && titleInp.value.trim()) {
+                            slugInp.value = titleInp.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').substring(0, 60);
+                        }
+                        if (isGallerySyncRunning) {
+                            e.preventDefault();
+                            alert('Photos are still finishing their upload. Please wait until the progress bar reaches 100%, then click Save & Publish.');
+                            return false;
+                        }
+                        if (typeof pendingPcFiles !== 'undefined' && pendingPcFiles && pendingPcFiles.length > 0) {
+                            e.preventDefault();
+                            syncPendingPcFolderToCloudinary().then(() => {
+                                document.getElementById('clientGalleryForm').submit();
+                            });
+                            return false;
+                        }
+                        return true;
+                    }
 
                     function extractDriveFolderIdJS(url) {
                         const raw = (url || '').trim();
@@ -11978,9 +13030,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         activeVerifiedFolderId = folderId || '';
                         if (!badge) return;
                         if (folderId) {
-                            const shortId = folderId.length > 14 ? (folderId.substring(0, 12) + '…') : folderId;
                             badge.style.display = 'inline-flex';
-                            badge.innerHTML = `<i class="fa-solid fa-shield-check"></i> Verified Drive: ${shortId}` + (typeof count === 'number' ? ` (${count})` : '');
+                            badge.textContent = (typeof count === 'number' && count > 0) ? `${count} photos ready` : 'Folder ready';
                         } else {
                             badge.style.display = 'none';
                         }
@@ -11992,10 +13043,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             slugInp.value = val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').substring(0, 60);
                         }
                         updateSeoPreview();
+                        updateGalleryReadinessUI();
                     }
 
                     function handleClientInputChange(val) {
                         updateSeoPreview();
+                        updateGalleryReadinessUI();
                     }
 
                     function handleCategoryChange(val) {
@@ -12151,9 +13204,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             seoTitleInp.value = title.substring(0, 60);
                         }
 
-                        document.getElementById('serp_slug_preview').textContent = slug || 'gallery';
+                        const dispSlug = slug || 'your-gallery';
+                        const inlineSlugEl = document.getElementById('cg_live_slug_inline');
+                        if (inlineSlugEl) inlineSlugEl.textContent = dispSlug;
+
+                        document.getElementById('serp_slug_preview').textContent = dispSlug;
                         document.getElementById('serp_title_preview').textContent = seoTitleInp.value || title || 'Gallery Title';
-                        document.getElementById('serp_desc_preview').textContent = seoDescInp.value || desc || 'Add a gallery backstory or custom meta description to preview your search snippet.';
+                        document.getElementById('serp_desc_preview').textContent = seoDescInp.value || desc || 'Private client photo gallery by Falhen Productions.';
 
                         document.getElementById('seo_title_count').textContent = `${seoTitleInp.value.length}/60`;
                         document.getElementById('seo_desc_count').textContent = `${seoDescInp.value.length}/160`;
@@ -12168,7 +13225,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         const year = document.getElementById('cg_year_input') ? document.getElementById('cg_year_input').value.trim() : '';
 
                         if (!title) {
-                            alert('Please enter a Gallery Title first.');
+                            alert('Please enter a Gallery Name first.');
                             return;
                         }
 
@@ -12185,8 +13242,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             const resp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: fd });
                             const data = await resp.json();
                             if (data.success && data.seo) {
-                                document.getElementById('cg_slug_input').value = data.seo.slug;
-                                document.getElementById('cg_seo_title_input').value = data.seo.seo_title;
+                                const slugInp = document.getElementById('cg_slug_input');
+                                const seoTitleInp = document.getElementById('cg_seo_title_input');
+                                delete slugInp.dataset.manualEdit;
+                                delete seoTitleInp.dataset.manualEdit;
+                                slugInp.value = data.seo.slug;
+                                seoTitleInp.value = data.seo.seo_title;
                                 document.getElementById('cg_seo_desc_input').value = data.seo.seo_desc;
                                 updateSeoPreview();
                             }
@@ -12198,20 +13259,32 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     async function previewGoogleDriveFolder() {
                         const gdriveUrl = document.getElementById('cg_gdrive_url_input').value.trim();
                         const btn = document.getElementById('btn_fetch_gdrive');
+                        const progressCard = document.getElementById('sync_progress_card');
+                        const progressBar = document.getElementById('sync_progress_bar');
+                        const percentLabel = document.getElementById('sync_percent_label');
+                        const statusLabel = document.getElementById('sync_status_label');
+
                         if (!gdriveUrl) {
-                            alert('Please paste a Google Drive folder link.');
+                            alert('Please paste a Google Drive folder link first.');
                             return;
                         }
 
                         const incomingFolderId = extractDriveFolderIdJS(gdriveUrl);
                         if (!incomingFolderId) {
-                            alert('Invalid Google Drive link. Please paste a valid Google Drive folder or file share URL.');
+                            alert('That link does not look like a Google Drive folder link. Please copy the folder link from Google Drive and try again.');
                             return;
                         }
 
                         btn.disabled = true;
-                        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying Drive...';
+                        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking Drive...';
+                        if (progressCard) {
+                            progressCard.style.display = 'block';
+                            progressBar.style.width = '12%';
+                            percentLabel.textContent = '...';
+                            statusLabel.textContent = 'Checking Google Drive folder...';
+                        }
 
+                        let shouldAutoSync = false;
                         try {
                             const slug = document.getElementById('cg_slug_input').value.trim() || 'gallery';
                             const fd = new FormData();
@@ -12228,19 +13301,18 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 const isDifferentFolder = (activeVerifiedFolderId && activeVerifiedFolderId !== verifiedFolderId);
                                 let replaceExisting = true;
 
-                                // Strictly isolate per Drive URL so another client's photos are never mixed in!
                                 if (currentPhotosList.length > 0 && !isDifferentFolder) {
                                     replaceExisting = confirm(
-                                        `Found ${data.photos.length} live photos in this verified Drive folder.\n\n` +
-                                        `Click OK to REPLACE the current draft list with the exact live Drive folder contents (recommended to remove deleted/stale files).\n` +
-                                        `Click Cancel to append only new photos.`
+                                        `Found ${data.photos.length} photos in this Google Drive folder.\n\n` +
+                                        `Click OK to replace the current photo list with this folder's latest photos, or Cancel to add only new ones.`
                                     );
                                 } else if (currentPhotosList.length > 0 && isDifferentFolder) {
                                     replaceExisting = confirm(
-                                        `Different Google Drive folder detected (${verifiedFolderId}).\n\n` +
-                                        `Replacing current gallery photos with ONLY this Drive folder's ${data.photos.length} verified photos to prevent mixing clients. Click OK to replace.`
+                                        `You pasted a different Google Drive folder (${data.photos.length} photos).\n\n` +
+                                        `Click OK to replace the previous photos with this folder.`
                                     );
                                     if (!replaceExisting) {
+                                        if (progressCard) progressCard.style.display = 'none';
                                         return;
                                     }
                                 }
@@ -12268,19 +13340,32 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 }
                                 renderPhotosGrid(currentPhotosList);
 
-                                let infoMsg = `✓ Drive Folder Verified (${verifiedFolderId})\n• ${data.photos.length} live photos loaded cleanly for this Drive URL.`;
-                                if (data.already_uploaded > 0) {
-                                    infoMsg += `\n• ${data.already_uploaded} already synced inside this exact folder namespace; ${data.pending_upload} ready to upload.`;
+                                const needsSync = (Number(data.pending_upload || 0) > 0) || currentPhotosList.some(u => !String(u).includes('res.cloudinary.com'));
+                                if (needsSync && currentPhotosList.length <= 160) {
+                                    shouldAutoSync = true;
+                                } else if (needsSync) {
+                                    progressBar.style.width = '100%';
+                                    percentLabel.textContent = `${currentPhotosList.length} found`;
+                                    statusLabel.textContent = `Found ${currentPhotosList.length} Drive photos. Click "Large folder? Sync in background" above or Re-sync to finish uploading.`;
+                                } else {
+                                    progressBar.style.width = '100%';
+                                    percentLabel.textContent = '100%';
+                                    statusLabel.textContent = `✓ All ${currentPhotosList.length} photos imported and ready to publish.`;
                                 }
-                                alert(infoMsg);
                             } else {
-                                alert(data.message || 'Could not fetch photos from this folder.');
+                                if (progressCard) progressCard.style.display = 'none';
+                                alert(data.message || 'Could not read photos from this Google Drive folder. Please check that link sharing is turned on.');
                             }
                         } catch (e) {
-                            alert('Network error while connecting to Google Drive API.');
+                            if (progressCard) progressCard.style.display = 'none';
+                            alert('Network error while connecting to Google Drive.');
                         } finally {
                             btn.disabled = false;
-                            btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Fetch &amp; Verify';
+                            btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down" style="font-size: 12px;"></i> Import Photos';
+                        }
+
+                        if (shouldAutoSync) {
+                            await startCloudinarySync();
                         }
                     }
 
@@ -12327,7 +13412,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         if (pendingPcFiles.length === 0) {
                             banner.style.display = 'none';
                             if (btnSync) {
-                                btnSync.innerHTML = '<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-bolt"></i> Live Sync Now</span><span style="font-size:0.68rem; font-weight:500; opacity:0.9;">PC Folder or Drive · live preview</span>';
+                                btnSync.textContent = 'Re-sync Photos';
                             }
                             return;
                         }
@@ -12335,12 +13420,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         const totalBytes = pendingPcFiles.reduce((acc, f) => acc + (f.size || 0), 0);
                         const mb = (totalBytes / (1024 * 1024)).toFixed(1);
                         const folderDisp = pendingPcFolderName ? `"${pendingPcFolderName}" · ` : '';
-                        lbl.textContent = `${folderDisp}${pendingPcFiles.length} photo(s) queued (${mb} MB) — Ready to Sync`;
+                        lbl.textContent = `${folderDisp}${pendingPcFiles.length} photo(s) (${mb} MB)`;
                         banner.style.display = 'flex';
                         updateVerifiedFolderBadge(pendingPcFolderKey, pendingPcFiles.length);
 
                         if (btnSync) {
-                            btnSync.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-bolt"></i> Sync ${pendingPcFiles.length} PC Photos</span><span style="font-size:0.68rem; font-weight:500; opacity:0.9;">Direct to Cloudinary · full quality</span>`;
+                            btnSync.textContent = `Upload ${pendingPcFiles.length} Photos`;
                         }
                     }
 
@@ -12363,7 +13448,6 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             return;
                         }
 
-                        // Natural sort by filename (IMG_001.jpg, IMG_002.jpg, ...)
                         imgs.sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, { numeric: true, sensitivity: 'base' }));
 
                         let detectedFolder = '';
@@ -12372,13 +13456,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         }
 
                         if (isFolderPick && pendingPcFiles.length > 0 && detectedFolder && detectedFolder !== pendingPcFolderName) {
-                            const replace = confirm(`Replace currently queued PC folder (${pendingPcFiles.length} photos) with "${detectedFolder}" (${imgs.length} photos)?`);
+                            const replace = confirm(`Replace currently queued folder (${pendingPcFiles.length} photos) with "${detectedFolder}" (${imgs.length} photos)?`);
                             if (!replace) return;
                             pendingPcFiles = imgs;
                         } else if (isFolderPick) {
                             pendingPcFiles = imgs;
                         } else {
-                            // Append individual files without duplicates
                             const seenKeys = new Set(pendingPcFiles.map(f => `${f.name}|${f.size}|${f.lastModified}`));
                             imgs.forEach(f => {
                                 const k = `${f.name}|${f.size}|${f.lastModified}`;
@@ -12390,10 +13473,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         }
 
                         const slugVal = (document.getElementById('cg_slug_input')?.value || '').trim();
-                        pendingPcFolderName = detectedFolder || pendingPcFolderName || (slugVal || 'Local PC Upload');
+                        pendingPcFolderName = detectedFolder || pendingPcFolderName || (slugVal || 'Computer Upload');
                         pendingPcFolderKey = buildPcFolderKey(pendingPcFolderName, slugVal);
 
-                        // Helpful convenience: if slug is still generic "gallery" and we detected a real folder name, update slug cleanly
                         const slugInp = document.getElementById('cg_slug_input');
                         if (detectedFolder && slugInp && (!slugInp.value.trim() || slugInp.value.trim() === 'gallery')) {
                             slugInp.value = detectedFolder.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').substring(0, 60);
@@ -12401,6 +13483,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         }
 
                         updatePcQueueBanner();
+                        if (!isGallerySyncRunning) {
+                            syncPendingPcFolderToCloudinary();
+                        }
                     }
 
                     function handlePcDropDragOver(e) {
@@ -12483,9 +13568,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         droppedFiles.sort((a, b) => (a._relPath || a.name).localeCompare(b._relPath || b.name, undefined, { numeric: true, sensitivity: 'base' }));
                         pendingPcFiles = droppedFiles;
                         const slugVal = (document.getElementById('cg_slug_input')?.value || '').trim();
-                        pendingPcFolderName = rootFolderName || slugVal || 'Dropped PC Folder';
+                        pendingPcFolderName = rootFolderName || slugVal || 'Dropped Folder';
                         pendingPcFolderKey = buildPcFolderKey(pendingPcFolderName, slugVal);
                         updatePcQueueBanner();
+                        if (!isGallerySyncRunning) {
+                            await syncPendingPcFolderToCloudinary();
+                        }
                     }
 
                     // Preserve exact original file bytes for <= 9.8MB; only gently encode at full 6K (0.94 JPEG) if > 9.8MB to respect Cloudinary's 10MB single-file ceiling
@@ -12539,12 +13627,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         const total = filesToSync.length;
                         const pcFolderKey = pendingPcFolderKey || buildPcFolderKey(pendingPcFolderName, slug);
 
-                        btn.disabled = true;
+                        isGallerySyncRunning = true;
+                        updateGalleryReadinessUI();
+                        if (btn) btn.disabled = true;
                         if (btnBg) btnBg.disabled = true;
                         progressCard.style.display = 'block';
                         progressBar.style.width = '0%';
                         percentLabel.textContent = '0%';
-                        statusLabel.textContent = `Preparing ${total} PC photos for direct Cloudinary sync...`;
+                        statusLabel.textContent = `Uploading ${total} photo${total === 1 ? '' : 's'}...`;
 
                         const fileDescriptors = filesToSync.map((file, idx) => {
                             const rel = file._relPath || file.webkitRelativePath || file.name;
@@ -12704,15 +13794,18 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         const banner = document.getElementById('cg_pc_queue_banner');
                         if (banner) banner.style.display = 'none';
 
+                        isGallerySyncRunning = false;
                         updateVerifiedFolderBadge(pcFolderKey, currentPhotosList.length);
-                        let summary = `✓ PC Folder Sync Complete: ${freshCount} fresh uploads, ${cachedCount} cached preserved`;
-                        if (failedCount > 0) summary += `, ${failedCount} failed`;
-                        summary += `. Total gallery assets: ${currentPhotosList.length}.`;
+                        let summary = `✓ Upload complete — ${currentPhotosList.length} photo${currentPhotosList.length === 1 ? '' : 's'} ready`;
+                        if (failedCount > 0) summary += ` (${failedCount} could not upload)`;
                         statusLabel.textContent = summary;
+                        updateGalleryReadinessUI();
 
-                        btn.disabled = false;
+                        if (btn) {
+                            btn.disabled = false;
+                            btn.textContent = 'Re-sync Photos';
+                        }
                         if (btnBg) btnBg.disabled = false;
-                        btn.innerHTML = '<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-circle-check"></i> PC Sync Complete</span><span style="font-size:0.68rem; font-weight:500; opacity:0.9;">Click Save &amp; Publish below</span>';
                     }
 
                     async function startCloudinarySync() {
@@ -12723,7 +13816,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         }
 
                         if (!currentPhotosList || currentPhotosList.length === 0) {
-                            alert('Please choose a PC folder or fetch photos from Google Drive first.');
+                            alert('Please choose a folder from your computer or import photos from Google Drive first.');
                             return;
                         }
 
@@ -12738,7 +13831,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         const percentLabel = document.getElementById('sync_percent_label');
                         const statusLabel = document.getElementById('sync_status_label');
 
-                        btn.disabled = true;
+                        isGallerySyncRunning = true;
+                        updateGalleryReadinessUI();
+                        if (btn) btn.disabled = true;
                         if (btnBg) btnBg.disabled = true;
                         progressCard.style.display = 'block';
                         progressBar.style.width = '0%';
@@ -12835,16 +13930,15 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         }
                         renderPhotosGrid(currentPhotosList);
 
-                        let summary = `✓ Verified Sync Complete: ${currentPhotosList.length} isolated photos (${freshUploadCount} fresh, ${duplicateCount} folder-cached`;
-                        if (rejectedForeignCount > 0) {
-                            summary += `, ${rejectedForeignCount} foreign blocked`;
-                        }
-                        summary += ').';
-                        statusLabel.textContent = summary;
+                        isGallerySyncRunning = false;
+                        statusLabel.textContent = `✓ Import complete — ${currentPhotosList.length} photos ready to publish.`;
+                        updateGalleryReadinessUI();
 
-                        btn.disabled = false;
+                        if (btn) {
+                            btn.disabled = false;
+                            btn.textContent = 'Re-sync Photos';
+                        }
                         if (btnBg) btnBg.disabled = false;
-                        btn.innerHTML = '<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-circle-check"></i> Live Sync Complete</span><span style="font-size:0.68rem; font-weight:500; opacity:0.9;">Click Save &amp; Publish below</span>';
                     }
 
                     async function startBackgroundCloudinarySync() {
@@ -12929,9 +14023,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     document.getElementById('photo_count_label').textContent = currentPhotosList.length;
                                                     renderPhotosGrid(currentPhotosList);
                                                 }
-                                                btn.disabled = false;
-                                                btnSync.disabled = false;
-                                                btn.innerHTML = '<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-circle-check"></i> Server Sync Done</span><span style="font-size:0.68rem; font-weight:500; opacity:0.85;">Verified &amp; Isolated</span>';
+                                                if (btn) {
+                                                    btn.disabled = false;
+                                                    btn.textContent = '✓ Background sync complete';
+                                                }
+                                                if (btnSync) btnSync.disabled = false;
+                                                updateGalleryReadinessUI();
                                             }
                                         }
                                     } catch (err) {
@@ -12956,15 +14053,15 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         const btn = document.getElementById('btn_toggle_audit_mode');
                         if (btn) {
                             if (auditSelectMode) {
-                                btn.style.background = '#0f172a';
+                                btn.style.background = '#111111';
                                 btn.style.color = '#ffffff';
-                                btn.style.borderColor = '#0f172a';
-                                btn.innerHTML = '<i class="fa-solid fa-check-double"></i> Done Selecting';
+                                btn.style.borderColor = '#111111';
+                                btn.textContent = 'Done Selecting';
                             } else {
-                                btn.style.background = '#f1f5f9';
-                                btn.style.color = '#0f172a';
-                                btn.style.borderColor = '#cbd5e1';
-                                btn.innerHTML = '<i class="fa-regular fa-square-check"></i> Batch Select';
+                                btn.style.background = '#ffffff';
+                                btn.style.color = '#111111';
+                                btn.style.borderColor = '#d1d5db';
+                                btn.textContent = 'Select Multiple';
                             }
                         }
                         updateBatchAuditBar();
@@ -13033,24 +14130,24 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                         if (mode === 'all') {
                             if (currentPhotosList.length === 0 && !activeVerifiedFolderId) {
-                                alert('There are no photos to purge.');
+                                alert('There are no photos to remove.');
                                 return;
                             }
                             pendingPurgeContext = { mode: 'all', indices: currentPhotosList.map((_, i) => i) };
-                            titleEl.textContent = 'Purge ALL Photos & Sync Cache?';
-                            descEl.textContent = `This will remove all ${currentPhotosList.length} photo(s) from this gallery AND purge their records from the Database, Sync Map, Drive Cache, and ZIP Archives so a fresh re-upload starts 100% clean.`;
+                            titleEl.textContent = 'Remove All Photos?';
+                            descEl.textContent = `This removes all ${currentPhotosList.length} photo(s) from this gallery so you can start fresh.`;
                         } else if (mode === 'single' && typeof singleIdx === 'number') {
                             pendingPurgeContext = { mode: 'single', indices: [singleIdx] };
-                            titleEl.textContent = 'Delete Photo & Purge Cache?';
-                            descEl.textContent = 'Confirm removal of this photo from the gallery and optionally purge it from the Database & Sync Cache immediately so it never resurfaces.';
+                            titleEl.textContent = 'Delete This Photo?';
+                            descEl.textContent = 'Remove this photo from the client gallery.';
                         } else {
                             if (selectedPhotoIndices.size === 0) {
-                                alert('Please select at least one photo to delete & purge.');
+                                alert('Select at least one photo first.');
                                 return;
                             }
                             pendingPurgeContext = { mode: 'selected', indices: Array.from(selectedPhotoIndices) };
-                            titleEl.textContent = `Purge ${selectedPhotoIndices.size} Selected Photo(s) from Database?`;
-                            descEl.textContent = `This will immediately remove the ${selectedPhotoIndices.size} selected photo(s) from the published gallery database and purge their Sync Map, Drive Cache, and ZIP archive references.`;
+                            titleEl.textContent = `Delete ${selectedPhotoIndices.size} Selected Photo(s)?`;
+                            descEl.textContent = `Remove the ${selectedPhotoIndices.size} selected photo(s) from this gallery.`;
                         }
 
                         modal.style.display = 'flex';
@@ -13109,19 +14206,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 }
                                 syncPhotoListStateToForm();
                                 closePurgeModal();
-                                alert(
-                                    `✓ Database Purge Confirmed!\n` +
-                                    `• Database photos updated: ${data.db_updated ? ('Yes (' + data.removed_from_db + ' removed)') : 'Draft updated'}\n` +
-                                    `• Sync cache entries eradicated: ${data.removed_map_entries}\n` +
-                                    `• Drive listing cache cleared: ${data.cleared_drive_cache ? 'Yes' : 'Clean'}\n` +
-                                    `• Stale ZIP archives deleted: ${data.deleted_archives}` +
-                                    (purgeCloudinary ? `\n• Cloudinary remote assets destroyed: ${data.cloudinary_destroyed}` : '')
-                                );
                             } else {
-                                alert(data.message || 'Purge failed.');
+                                alert(data.message || 'Could not remove photos.');
                             }
                         } catch (e) {
-                            alert('Network error during database purge.');
+                            alert('Network error while removing photos.');
                         } finally {
                             btn.disabled = false;
                             btn.innerHTML = origHtml;
@@ -13145,9 +14234,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         const container = document.getElementById('photos_preview_container');
                         const coverInp = document.getElementById('cg_existing_image');
                         container.innerHTML = '';
+                        updateGalleryReadinessUI();
 
                         if (!photos || photos.length === 0) {
-                            container.innerHTML = '<div style="grid-column: 1 / -1; padding: 24px; text-align: center; color: #94a3b8; font-size: 0.84rem;">No photos in this gallery yet. Paste a Google Drive URL and click Fetch &amp; Verify above.</div>';
+                            container.innerHTML = '<div style="grid-column: 1 / -1; padding: 20px 14px; text-align: center; color: #6b6b6b; font-size: 13px;">No photos added yet &mdash; choose a folder above to preview them here.</div>';
                             return;
                         }
 
@@ -13233,9 +14323,161 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             updateVerifiedFolderBadge(activeVerifiedFolderId, currentPhotosList.length);
                         }
                         renderPhotosGrid(currentPhotosList);
+                        updateGalleryReadinessUI();
                     });
                     </script>
                     <style>
+                    .cg-editor-card {
+                        background: #ffffff;
+                        border: 1px solid #e8e8e8;
+                        border-radius: 12px;
+                        margin-bottom: 28px;
+                        overflow: hidden;
+                    }
+                    .cg-editor-head {
+                        padding: 20px 24px;
+                        border-bottom: 1px solid #f0f0f0;
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 16px;
+                        flex-wrap: wrap;
+                    }
+                    .cg-step-pills {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 8px;
+                        flex-wrap: wrap;
+                    }
+                    .cg-step-pill {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 5px;
+                        padding: 4px 10px;
+                        border-radius: 999px;
+                        font-size: 12px;
+                        font-weight: 500;
+                        background: #f3f4f6;
+                        color: #5f6368;
+                    }
+                    .cg-step-pill.is-done {
+                        background: #dcfae5;
+                        color: #04250e;
+                        font-weight: 600;
+                    }
+                    .cg-step-pill.is-ready {
+                        background: #111111;
+                        color: #ffffff;
+                        font-weight: 600;
+                    }
+                    .cg-two-col {
+                        display: grid;
+                        grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+                        gap: 28px;
+                        padding: 24px;
+                        align-items: start;
+                    }
+                    .cg-pane-title {
+                        font-size: 15px;
+                        font-weight: 600;
+                        color: #111111;
+                        margin-bottom: 14px;
+                    }
+                    .cg-field { margin-bottom: 14px; }
+                    .cg-label {
+                        display: block;
+                        font-size: 13.5px;
+                        font-weight: 500;
+                        color: #111111;
+                        margin-bottom: 6px;
+                    }
+                    .cg-input {
+                        width: 100%;
+                        height: 38px;
+                        padding: 0 12px;
+                        border: 1px solid #d1d5db;
+                        border-radius: 7px;
+                        background: #ffffff;
+                        font-size: 14px;
+                        color: #111111;
+                        outline: none;
+                        transition: border-color 140ms ease;
+                    }
+                    .cg-input:focus { border-color: #111111; }
+                    .cg-row-2 {
+                        display: grid;
+                        grid-template-columns: 1fr 1fr;
+                        gap: 12px;
+                    }
+                    .cg-optional-drawer {
+                        border-top: 1px solid #f0f0f0;
+                        padding-top: 12px;
+                    }
+                    .cg-optional-drawer summary {
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: #374151;
+                        cursor: pointer;
+                        user-select: none;
+                    }
+                    .cg-source-tabs {
+                        display: inline-flex;
+                        background: #f3f4f6;
+                        padding: 3px;
+                        border-radius: 8px;
+                        gap: 2px;
+                        margin-bottom: 12px;
+                        max-width: 100%;
+                    }
+                    .cg-source-tab {
+                        border: none;
+                        background: transparent;
+                        color: #5f6368;
+                        font-size: 13px;
+                        font-weight: 500;
+                        padding: 7px 14px;
+                        border-radius: 6px;
+                        cursor: pointer;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 6px;
+                    }
+                    .cg-source-tab.active {
+                        background: #ffffff;
+                        color: #111111;
+                        font-weight: 600;
+                        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+                    }
+                    .cg-thumbs-grid {
+                        display: grid;
+                        grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+                        gap: 8px;
+                        max-height: 290px;
+                        overflow-y: auto;
+                        padding: 8px;
+                        background: #f9fafb;
+                        border-radius: 8px;
+                        border: 1px dashed #d1d5db;
+                    }
+                    .cg-editor-foot {
+                        padding: 16px 24px;
+                        border-top: 1px solid #f0f0f0;
+                        background: #fafafa;
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 12px;
+                        flex-wrap: wrap;
+                    }
+                    @media (max-width: 980px) {
+                        .cg-two-col { grid-template-columns: 1fr; padding: 18px; gap: 22px; }
+                        .cg-editor-head, .cg-editor-foot { padding: 16px 18px; }
+                    }
+                    @media (max-width: 600px) {
+                        .cg-row-2 { grid-template-columns: 1fr; gap: 0; }
+                        .cg-source-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+                        .cg-source-tab { justify-content: center; font-size: 12px; padding: 7px 8px; }
+                    }
                     .cg-thumb-cell.is-cover {
                         border-color: #dc2626 !important;
                         box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.35);
@@ -13318,37 +14560,24 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                 <?php else: ?>
                     <?php if ($activeTab === 'logs'): ?>
-                        <!-- CLIENT DOWNLOAD ACCESS & AUDIT LOGS VIEW -->
-                        <!-- Summary KPI Cards -->
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px;">
-                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
-                                <div style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;">Total Downloads</div>
-                                <div style="font-size: 1.85rem; font-weight: 800; color: #0f172a; line-height: 1.1;"><?php echo $totalLogsCount; ?></div>
-                                <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 4px;">Across all client galleries</div>
+                        <!-- CLIENT DOWNLOAD HISTORY VIEW -->
+                        <!-- Divided Flat KPI Strip (app-screens.md §5) -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); background: #ffffff; border: 1px solid #e8e8e8; border-radius: 10px; margin-bottom: 20px; overflow: hidden;">
+                            <div style="padding: 16px 20px; border-right: 1px solid #f0f0f0;">
+                                <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Total downloads</div>
+                                <div style="font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums;"><?php echo (int)$totalLogsCount; ?></div>
                             </div>
-
-                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
-                                <div style="font-size: 0.78rem; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-shield-check"></i> Authorized Clients
-                                </div>
-                                <div style="font-size: 1.85rem; font-weight: 800; color: #15803d; line-height: 1.1;"><?php echo $authorizedOtpCount; ?></div>
-                                <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 4px;">Direct client OTP verified</div>
+                            <div style="padding: 16px 20px; border-right: 1px solid #f0f0f0;">
+                                <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Client downloads</div>
+                                <div style="font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums;"><?php echo (int)$authorizedOtpCount; ?></div>
                             </div>
-
-                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
-                                <div style="font-size: 0.78rem; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-user-shield"></i> Public Guests
-                                </div>
-                                <div style="font-size: 1.85rem; font-weight: 800; color: #4338ca; line-height: 1.1;"><?php echo $publicGuestCount; ?></div>
-                                <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 4px;">PII + reason registered</div>
+                            <div style="padding: 16px 20px; border-right: 1px solid #f0f0f0;">
+                                <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Guest downloads</div>
+                                <div style="font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums;"><?php echo (int)$publicGuestCount; ?></div>
                             </div>
-
-                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
-                                <div style="font-size: 0.78rem; font-weight: 700; color: #0369a1; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-paper-plane"></i> Email Deliveries
-                                </div>
-                                <div style="font-size: 1.85rem; font-weight: 800; color: #0284c7; line-height: 1.1;"><?php echo $emailSentCount; ?></div>
-                                <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 4px;">Dispatched to requestor inbox</div>
+                            <div style="padding: 16px 20px;">
+                                <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Delivery emails sent</div>
+                                <div style="font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums;"><?php echo (int)$emailSentCount; ?></div>
                             </div>
                         </div>
 
@@ -13503,10 +14732,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                     <?php else: ?>
                         <!-- CLIENT GALLERIES LIST VIEW -->
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 20px; margin-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;">
-                        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                            <span style="font-size: 0.82rem; font-weight: 700; color: #64748b; text-transform: uppercase;">CATEGORY:</span>
-                            <a href="index.php?section=client_galleries&cat=all&q=<?php echo urlencode($searchQuery); ?>" style="padding: 6px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo $catFilter === 'all' ? 'background: #0f172a; color: #fff;' : 'background: #f1f5f9; color: #475569;'; ?>">
+                    <div style="background: #ffffff; border: 1px solid #e8e8e8; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+                        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            <a href="index.php?section=client_galleries&cat=all&q=<?php echo urlencode($searchQuery); ?>" style="padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: 600; text-decoration: none; <?php echo $catFilter === 'all' ? 'background: #111111; color: #ffffff;' : 'background: #f3f4f6; color: #374151;'; ?>">
                                 All
                             </a>
                             <?php
@@ -13525,94 +14753,86 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             foreach ($listCategories as $cLabel):
                                 $isAct = (strcasecmp($catFilter, $cLabel) === 0 || (strcasecmp($catFilter, 'Event') === 0 && strcasecmp($cLabel, 'Events') === 0));
                             ?>
-                                <a href="index.php?section=client_galleries&cat=<?php echo urlencode(strtolower($cLabel)); ?>&q=<?php echo urlencode($searchQuery); ?>" style="padding: 6px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo $isAct ? 'background: #0f172a; color: #fff;' : 'background: #f1f5f9; color: #475569;'; ?>">
+                                <a href="index.php?section=client_galleries&cat=<?php echo urlencode(strtolower($cLabel)); ?>&q=<?php echo urlencode($searchQuery); ?>" style="padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: 600; text-decoration: none; <?php echo $isAct ? 'background: #111111; color: #ffffff;' : 'background: #f3f4f6; color: #374151;'; ?>">
                                     <?php echo htmlspecialchars($cLabel); ?>
                                 </a>
                             <?php endforeach; ?>
                         </div>
 
-                        <form action="index.php" method="GET" style="display: flex; gap: 8px; margin: 0;">
+                        <form action="index.php" method="GET" style="display: flex; gap: 6px; margin: 0;">
                             <input type="hidden" name="section" value="client_galleries">
                             <input type="hidden" name="cat" value="<?php echo htmlspecialchars($catFilter); ?>">
-                            <input type="text" name="q" class="form-text-input" value="<?php echo htmlspecialchars($searchQuery); ?>" placeholder="Search by client, title..." style="padding: 7px 12px; font-size: 0.84rem; width: 220px;">
-                            <button type="submit" style="background: #0f172a; color: #ffffff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
-                                Filter
+                            <input type="text" name="q" value="<?php echo htmlspecialchars($searchQuery); ?>" placeholder="Search client or gallery..." style="height: 34px; padding: 0 12px; font-size: 13px; border: 1px solid #d1d5db; border-radius: 7px; width: 210px; outline: none;">
+                            <button type="submit" style="background: #111111; color: #ffffff; border: none; border-radius: 7px; height: 34px; padding: 0 14px; font-size: 13px; font-weight: 600; cursor: pointer;">
+                                Search
                             </button>
+                            <?php if ($searchQuery !== '' || $catFilter !== 'all'): ?>
+                                <a href="index.php?section=client_galleries" style="height: 34px; padding: 0 8px; display: inline-flex; align-items: center; font-size: 12.5px; color: #5f6368; text-decoration: underline;">Clear</a>
+                            <?php endif; ?>
                         </form>
                     </div>
 
                     <?php if (empty($filteredGalleries)): ?>
-                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 48px 20px; text-align: center;">
-                            <i class="fa-regular fa-folder-open" style="font-size: 2.5rem; color: #94a3b8; margin-bottom: 12px;"></i>
-                            <h4 style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin-bottom: 6px;">No Client Galleries Found</h4>
-                            <p style="font-size: 0.88rem; color: #64748b; margin-bottom: 18px;">Create your first client gallery delivery for client.falhen.com</p>
-                            <a href="index.php?section=client_galleries&sub_action=add" class="btn-save-primary" style="text-decoration: none; padding: 8px 18px; background-color: #dc2626; font-size: 0.85rem;">
-                                + Add Client Gallery
+                        <div style="background: #ffffff; border: 1px dashed #d1d5db; border-radius: 10px; padding: 44px 20px; text-align: center;">
+                            <h4 style="font-size: 16px; font-weight: 600; color: #111111; margin: 0 0 6px 0;">No galleries found</h4>
+                            <p style="font-size: 13.5px; color: #5f6368; margin: 0 0 16px 0;">Create a gallery to share high-resolution photos with your client.</p>
+                            <a href="index.php?section=client_galleries&sub_action=add" style="text-decoration: none; height: 36px; padding: 0 16px; background: #dc2626; color: #ffffff; border-radius: 7px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                                + New Gallery
                             </a>
                         </div>
                     <?php else: ?>
-                        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px;">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px;">
                             <?php foreach ($filteredGalleries as $cg): 
                                 $cgSlug = $cg['slug'] ?? generateSlug($cg['title'] ?? '');
                                 $cgPhotosCount = (int)($cg['photosCount'] ?? count($cg['gallery_photos'] ?? []));
                                 $cgCover = getCloudinaryUrl($cg['image'] ?? $cg['cover'] ?? 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg');
-                                $cgHasDrive = !empty($cg['gdrive_url']);
                             ?>
-                                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 10px 24px rgba(0,0,0,0.06)';" onmouseout="this.style.transform='none'; this.style.boxShadow='none';">
-                                    <div style="position: relative; aspect-ratio: 16/10; background: #0f172a; overflow: hidden;">
+                                <div style="background: #ffffff; border: 1px solid #e8e8e8; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; transition: border-color 150ms ease;" onmouseover="this.style.borderColor='#cbd5e1';" onmouseout="this.style.borderColor='#e8e8e8';">
+                                    <a href="index.php?section=client_galleries&edit_id=<?php echo (int)$cg['id']; ?>" style="position: relative; aspect-ratio: 16/10; background: #111111; overflow: hidden; display: block;">
                                         <img src="<?php echo htmlspecialchars($cgCover); ?>" alt="<?php echo htmlspecialchars($cg['title']); ?>" style="width: 100%; height: 100%; object-fit: cover;" loading="lazy">
-                                        <span style="position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,0.7); backdrop-filter: blur(6px); color: #fff; font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 4px; text-transform: uppercase;">
+                                        <span style="position: absolute; top: 10px; left: 10px; background: rgba(17,17,17,0.78); color: #ffffff; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 5px;">
                                             <?php echo htmlspecialchars($cg['category'] ?? 'Portrait'); ?>
                                         </span>
-                                        <?php if ($cgHasDrive): ?>
-                                            <span style="position: absolute; top: 12px; right: 12px; background: rgba(37,99,235,0.85); color: #fff; font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px;">
-                                                <i class="fa-brands fa-google-drive"></i> GDrive
-                                            </span>
-                                        <?php endif; ?>
-                                    </div>
+                                    </a>
 
-                                    <div style="padding: 18px 20px; flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
+                                    <div style="padding: 16px 18px; flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
                                         <div>
-                                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                                                <span style="font-size: 0.78rem; font-weight: 700; color: #dc2626; text-transform: uppercase;">
-                                                    <?php echo htmlspecialchars($cg['client'] ?? 'Falhen Client'); ?>
-                                                </span>
-                                                <span style="font-size: 0.78rem; color: #64748b;">
-                                                    <?php echo $cgPhotosCount; ?> Photos
-                                                </span>
+                                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 12.5px; color: #5f6368;">
+                                                <span><?php echo htmlspecialchars($cg['client'] ?? 'Client'); ?></span>
+                                                <span style="font-variant-numeric: tabular-nums;"><?php echo number_format($cgPhotosCount); ?> photos</span>
                                             </div>
-                                            <h3 style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin-bottom: 8px;">
+                                            <h3 style="font-size: 16px; font-weight: 600; color: #111111; margin: 0 0 10px 0; line-height: 1.3;">
                                                 <?php echo htmlspecialchars($cg['title']); ?>
                                             </h3>
 
-                                            <!-- SEO Slug Pill -->
-                                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 8px; font-family: monospace; font-size: 0.74rem; color: #475569; display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                                                <span>/album/<?php echo htmlspecialchars($cgSlug); ?></span>
-                                                <button type="button" onclick="navigator.clipboard.writeText('https://client.falhen.com/album/<?php echo htmlspecialchars($cgSlug); ?>'); alert('Copied live link to clipboard!');" style="background: none; border: none; color: #2563eb; cursor: pointer;" title="Copy Live Link">
-                                                    <i class="fa-regular fa-copy"></i>
+                                            <!-- Joined Share Link + Copy Button (app-screens.md §8.1) -->
+                                            <div style="display: flex; align-items: stretch; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; margin-bottom: 10px; background: #f9fafb;">
+                                                <span style="flex: 1; padding: 5px 9px; font-family: monospace; font-size: 12px; color: #374151; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">client.falhen.com/album/<?php echo htmlspecialchars($cgSlug); ?></span>
+                                                <button type="button" onclick="copyGalleryShareLink('https://client.falhen.com/album/<?php echo htmlspecialchars($cgSlug, ENT_QUOTES); ?>', this)" style="background: #ffffff; border: none; border-left: 1px solid #e5e7eb; color: #111111; font-size: 12px; font-weight: 600; padding: 0 10px; cursor: pointer; white-space: nowrap;">
+                                                    Copy
                                                 </button>
                                             </div>
 
                                             <?php if (!empty($cg['client_email'])): ?>
-                                                <div style="font-size: 0.76rem; color: #059669; display: flex; align-items: center; gap: 5px; margin-bottom: 12px;">
-                                                    <i class="fa-solid fa-shield-check"></i> OTP Auth: <?php echo htmlspecialchars($cg['client_email']); ?>
+                                                <div style="font-size: 12px; color: #247b50; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 8px;">
+                                                    Client email: <?php echo htmlspecialchars($cg['client_email']); ?>
                                                 </div>
                                             <?php endif; ?>
                                         </div>
 
-                                        <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid #f1f5f9; margin-top: 8px;">
-                                            <a href="https://client.falhen.com/album/<?php echo htmlspecialchars($cgSlug); ?>" target="_blank" style="color: #0f172a; font-size: 0.82rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;">
-                                                <i class="fa-solid fa-arrow-up-right-from-square" style="color: #dc2626;"></i> View Live
+                                        <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid #f0f0f0; margin-top: 6px;">
+                                            <a href="https://client.falhen.com/album/<?php echo htmlspecialchars($cgSlug); ?>" target="_blank" style="color: #111111; font-size: 13px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;">
+                                                Open Gallery <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 11px; color: #5f6368;"></i>
                                             </a>
-                                            <div style="display: flex; gap: 8px;">
-                                                <button type="button" onclick="syncCloudinaryAlbum(<?php echo (int)$cg['id']; ?>, '<?php echo htmlspecialchars($cgSlug, ENT_QUOTES); ?>', this)" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 0.82rem; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Sync new photos from Cloudinary">
-                                                    <i class="fa-solid fa-arrows-rotate"></i> Sync
-                                                </button>
-                                                <a href="index.php?section=client_galleries&edit_id=<?php echo $cg['id']; ?>" style="color: #475569; font-size: 0.82rem; font-weight: 600; text-decoration: none; padding: 4px 10px; border-radius: 6px; background: #f1f5f9;">
-                                                    <i class="fa-solid fa-pen"></i> Edit
+                                            <div style="display: flex; gap: 6px; align-items: center;">
+                                                <a href="index.php?section=client_galleries&edit_id=<?php echo (int)$cg['id']; ?>" style="color: #111111; font-size: 12.5px; font-weight: 600; text-decoration: none; padding: 5px 11px; border-radius: 6px; border: 1px solid #d1d5db; background: #ffffff;">
+                                                    Edit
                                                 </a>
-                                                <button type="button" onclick="confirmDeleteGallery(<?php echo $cg['id']; ?>, '<?php echo addslashes($cg['title']); ?>')" style="background: #fef2f2; border: none; color: #ef4444; font-size: 0.82rem; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer;">
-                                                    <i class="fa-solid fa-trash"></i>
+                                                <button type="button" onclick="syncCloudinaryAlbum(<?php echo (int)$cg['id']; ?>, '<?php echo htmlspecialchars($cgSlug, ENT_QUOTES); ?>', this)" style="background: #ffffff; border: 1px solid #e5e7eb; color: #5f6368; font-size: 12px; padding: 5px 8px; border-radius: 6px; cursor: pointer;" title="Refresh photos from cloud storage">
+                                                    <i class="fa-solid fa-arrows-rotate"></i>
+                                                </button>
+                                                <button type="button" onclick="confirmDeleteGallery(<?php echo (int)$cg['id']; ?>, '<?php echo addslashes($cg['title']); ?>')" style="background: #ffffff; border: 1px solid #e5e7eb; color: #c4242a; font-size: 12px; padding: 5px 8px; border-radius: 6px; cursor: pointer;" title="Delete gallery">
+                                                    <i class="fa-regular fa-trash-can"></i>
                                                 </button>
                                             </div>
                                         </div>
@@ -13621,33 +14841,28 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <?php endforeach; ?>
                         </div>
 
-                        <!-- Delete & Purge Confirmation Modal -->
-                        <div id="deleteGalleryModal" style="position: fixed; inset: 0; background: rgba(15,23,42,0.72); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 16px;">
-                            <div style="background: #ffffff; border-radius: 16px; padding: 24px; max-width: 460px; width: 100%; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.35);">
-                                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-                                    <div style="width: 38px; height: 38px; border-radius: 10px; background: #fef2f2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.05rem;">
-                                        <i class="fa-solid fa-trash-can"></i>
-                                    </div>
-                                    <h3 style="font-size: 1.12rem; font-weight: 700; color: #0f172a; margin: 0;">Delete &amp; Purge Client Gallery?</h3>
-                                </div>
-                                <p id="deleteGalleryModalText" style="font-size: 0.86rem; color: #475569; line-height: 1.5; margin-bottom: 16px;"></p>
+                        <!-- Plain-English Delete Gallery Modal -->
+                        <div id="deleteGalleryModal" style="position: fixed; inset: 0; background: rgba(17,17,17,0.6); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 16px;">
+                            <div style="background: #ffffff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 24px; max-width: 440px; width: 100%; box-shadow: 0 16px 40px rgba(0,0,0,0.22);">
+                                <h3 style="font-size: 17px; font-weight: 600; color: #111111; margin: 0 0 8px 0;">Delete Gallery?</h3>
+                                <p id="deleteGalleryModalText" style="font-size: 13.5px; color: #5f6368; line-height: 1.5; margin: 0 0 16px 0;"></p>
                                 <form action="index.php?section=client_galleries" method="POST">
                                     <input type="hidden" name="action" value="delete_client_gallery">
                                     <input type="hidden" name="id" id="deleteGalleryIdInput" value="">
-                                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px;">
-                                        <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #0f172a; cursor: pointer; font-weight: 600;">
-                                            <input type="checkbox" name="purge_database_cache" value="1" checked style="margin-top: 2px; accent-color: #dc2626; width: 15px; height: 15px;">
-                                            <span>Purge from Database, Sync Map, Drive Cache &amp; ZIP Archives <span style="display:block; font-weight:400; color:#64748b; font-size:0.75rem;">Prevents old or mixed photos from ever being pulled back on re-upload.</span></span>
+                                    <div style="background: #f9fafb; border: 1px solid #e8e8e8; border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px;">
+                                        <label style="display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #111111; cursor: pointer; font-weight: 600;">
+                                            <input type="checkbox" name="purge_database_cache" value="1" checked style="margin-top: 2px; accent-color: #111111; width: 15px; height: 15px;">
+                                            <span>Remove permanently from database <span style="display:block; font-weight:400; color:#5f6368; font-size:12px; margin-top:1px;">Ensures old photos never come back if you create a new gallery later.</span></span>
                                         </label>
-                                        <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #0f172a; cursor: pointer; font-weight: 600;">
-                                            <input type="checkbox" name="purge_cloudinary" value="1" style="margin-top: 2px; accent-color: #dc2626; width: 15px; height: 15px;">
-                                            <span>Also destroy uploaded copies on Cloudinary CDN <span style="display:block; font-weight:400; color:#64748b; font-size:0.75rem;">Permanently deletes remote Cloudinary copies (up to 40 per request).</span></span>
+                                        <label style="display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #111111; cursor: pointer; font-weight: 600;">
+                                            <input type="checkbox" name="purge_cloudinary" value="1" style="margin-top: 2px; accent-color: #111111; width: 15px; height: 15px;">
+                                            <span>Also delete backup copies from cloud storage <span style="display:block; font-weight:400; color:#5f6368; font-size:12px; margin-top:1px;">Frees up cloud storage space (optional).</span></span>
                                         </label>
                                     </div>
-                                    <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                                        <button type="button" onclick="document.getElementById('deleteGalleryModal').style.display='none';" style="background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer;">Cancel</button>
-                                        <button type="submit" style="background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 9px 18px; font-weight: 700; cursor: pointer;">
-                                            <i class="fa-solid fa-database"></i> Confirm Delete &amp; Purge
+                                    <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                                        <button type="button" onclick="document.getElementById('deleteGalleryModal').style.display='none';" style="background: #ffffff; color: #374151; border: 1px solid #d1d5db; border-radius: 7px; height: 36px; padding: 0 16px; font-size: 13px; font-weight: 600; cursor: pointer;">Cancel</button>
+                                        <button type="submit" style="background: #dc2626; color: #ffffff; border: none; border-radius: 7px; height: 36px; padding: 0 18px; font-size: 13px; font-weight: 600; cursor: pointer;">
+                                            Delete Gallery
                                         </button>
                                     </div>
                                 </form>
@@ -13655,6 +14870,18 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         </div>
 
                         <script>
+                        function copyGalleryShareLink(url, btn) {
+                            navigator.clipboard.writeText(url).then(function() {
+                                const orig = btn.textContent;
+                                btn.textContent = 'Copied ✓';
+                                btn.style.color = '#247b50';
+                                setTimeout(function() {
+                                    btn.textContent = orig;
+                                    btn.style.color = '#111111';
+                                }, 1800);
+                            });
+                        }
+
                         function syncCloudinaryAlbum(id, slug, btn) {
                             const originalHtml = btn.innerHTML;
                             btn.disabled = true;

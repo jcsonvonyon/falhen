@@ -41,11 +41,13 @@ if (function_exists('falhenRateLimitCheck') && !falhenRateLimitCheck('discovery_
 $fullName       = function_exists('cleanTextInput') ? cleanTextInput($_POST['full_name'] ?? '', 150) : sanitizeInput($_POST['full_name'] ?? '');
 $email          = function_exists('cleanEmailInput') ? cleanEmailInput($_POST['email'] ?? '') : filter_var(trim((string)($_POST['email'] ?? '')), FILTER_VALIDATE_EMAIL);
 $phone          = function_exists('cleanPhoneInput') ? cleanPhoneInput($_POST['phone'] ?? '') : sanitizeInput($_POST['phone'] ?? '');
+$company        = function_exists('cleanTextInput') ? cleanTextInput($_POST['company'] ?? '', 150) : sanitizeInput($_POST['company'] ?? '');
 $serviceType    = function_exists('cleanTextInput') ? cleanTextInput($_POST['service_type'] ?? '', 120) : sanitizeInput($_POST['service_type'] ?? '');
 $budgetRange    = function_exists('cleanTextInput') ? cleanTextInput($_POST['budget_range'] ?? '', 100) : sanitizeInput($_POST['budget_range'] ?? '');
+$rawDetails     = $_POST['project_details'] ?? ($_POST['project_desc'] ?? ($_POST['about_project'] ?? ''));
 $projectDetails = function_exists('cleanTextInput')
-    ? cleanTextInput($_POST['project_details'] ?? ($_POST['project_desc'] ?? ($_POST['about_project'] ?? '')), 3000)
-    : sanitizeInput($_POST['project_details'] ?? ($_POST['project_desc'] ?? ($_POST['about_project'] ?? '')));
+    ? cleanTextInput($rawDetails, 3000, true)
+    : sanitizeInput($rawDetails);
 
 if ($fullName === '') {
     sendJSONResponse(false, 'Please enter your full name.');
@@ -73,13 +75,24 @@ $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
 if ($pdo) {
     try {
         $stmt = $pdo->prepare(
-            "INSERT INTO `inquiries` (`full_name`, `email`, `phone`, `service_type`, `budget_range`, `project_details`) VALUES (?, ?, ?, ?, ?, ?)"
+            "INSERT INTO `inquiries` (`full_name`, `email`, `phone`, `company`, `service_type`, `budget_range`, `project_details`, `source_page`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         );
-        $stmt->execute([$fullName, $email, $phone, $serviceType, $budgetRange, $cleanDetails]);
+        $stmt->execute([$fullName, $email, $phone, $company !== '' ? $company : null, $serviceType, $budgetRange, $cleanDetails, $sourcePage !== '' ? substr($sourcePage, 0, 255) : null]);
         $inquiryId = (int)$pdo->lastInsertId();
         $dbSaved = true;
     } catch (PDOException $e) {
-        error_log("Insert Inquiry Error: " . $e->getMessage());
+        // Graceful fallback if table migration has not completed yet
+        try {
+            $fallbackDetails = ($company !== '' ? ("Company: {$company}\n" . $cleanDetails) : $cleanDetails);
+            $stmt = $pdo->prepare(
+                "INSERT INTO `inquiries` (`full_name`, `email`, `phone`, `service_type`, `budget_range`, `project_details`) VALUES (?, ?, ?, ?, ?, ?)"
+            );
+            $stmt->execute([$fullName, $email, $phone, $serviceType, $budgetRange, $fallbackDetails]);
+            $inquiryId = (int)$pdo->lastInsertId();
+            $dbSaved = true;
+        } catch (PDOException $e2) {
+            error_log("Insert Inquiry Error: " . $e2->getMessage());
+        }
     }
 }
 
@@ -189,6 +202,7 @@ if ($configuredNotify !== '' && filter_var($configuredNotify, FILTER_VALIDATE_EM
 
 $safeName    = htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8');
 $safeEmail   = htmlspecialchars($email, ENT_QUOTES, 'UTF-8');
+$safeCompany = htmlspecialchars($company, ENT_QUOTES, 'UTF-8');
 $safeService = htmlspecialchars($serviceType, ENT_QUOTES, 'UTF-8');
 $safeDetails = nl2br(htmlspecialchars($cleanDetails, ENT_QUOTES, 'UTF-8'));
 $safePhone   = htmlspecialchars($phone, ENT_QUOTES, 'UTF-8');
@@ -216,7 +230,8 @@ $studioHtml = '<!DOCTYPE html>
                 <tr>
                   <td style="padding:10px 0;border-bottom:1px solid #1f2229;color:#a1a1aa;font-size:12px;font-weight:700;text-transform:uppercase;width:130px;">Client</td>
                   <td style="padding:10px 0;border-bottom:1px solid #1f2229;color:#f8fafc;font-size:14px;font-weight:600;">' . $safeName . '</td>
-                </tr>
+                </tr>' .
+                ($safeCompany !== '' ? '<tr><td style="padding:10px 0;border-bottom:1px solid #1f2229;color:#a1a1aa;font-size:12px;font-weight:700;text-transform:uppercase;">Company</td><td style="padding:10px 0;border-bottom:1px solid #1f2229;color:#f8fafc;font-size:14px;">' . $safeCompany . '</td></tr>' : '') . '
                 <tr>
                   <td style="padding:10px 0;border-bottom:1px solid #1f2229;color:#a1a1aa;font-size:12px;font-weight:700;text-transform:uppercase;">Email</td>
                   <td style="padding:10px 0;border-bottom:1px solid #1f2229;font-size:14px;"><a href="mailto:' . $safeEmail . '" style="color:#f87171;text-decoration:none;font-weight:600;">' . $safeEmail . '</a></td>
@@ -236,7 +251,7 @@ $studioHtml = '<!DOCTYPE html>
               <div style="margin-top:22px;padding:12px 14px;background:#181a21;border:1px solid #27272a;border-radius:8px;font-size:12px;color:#a1a1aa;line-height:1.5;">
                 <strong style="color:#f8fafc;">Submitted:</strong> ' . htmlspecialchars($submittedAt) . '<br>
                 <strong style="color:#f8fafc;">Google Form Sync:</strong> ' . htmlspecialchars($googleFormStatus) . '<br>
-                <strong style="color:#f8fafc;">Admin Inbox:</strong> <a href="https://www.falhen.com/admin/inquiries" style="color:#f87171;">Open Inquiries Dashboard</a>
+                <strong style="color:#f8fafc;">Admin Inbox:</strong> <a href="https://www.falhen.com/admin/inquiries' . ($inquiryId ? '?view=' . (int)$inquiryId : '') . '" style="color:#f87171;">Open &amp; Assign Inquiry in Admin</a>
               </div>
 
               <div style="margin-top:20px;">
@@ -254,6 +269,7 @@ $studioHtml = '<!DOCTYPE html>
 $studioText = "New Discovery Call Request ({$refLabel})\n"
     . "----------------------------------------\n"
     . "Client: {$fullName}\n"
+    . ($company !== '' ? "Company: {$company}\n" : '')
     . "Email: {$email}\n"
     . ($phone !== '' ? "Phone: {$phone}\n" : '')
     . "Service: {$serviceType}\n"

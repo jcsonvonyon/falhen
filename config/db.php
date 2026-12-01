@@ -6,7 +6,8 @@
 
 // Auto-load .env configuration if present
 if (!function_exists('falhenLoadEnv')) {
-    function falhenLoadEnv($envFile = null) {
+    function falhenLoadEnv($envFile = null)
+    {
         if ($envFile === null) {
             $envFile = dirname(__DIR__) . '/.env';
         }
@@ -23,8 +24,10 @@ if (!function_exists('falhenLoadEnv')) {
                 list($key, $val) = explode('=', $line, 2);
                 $key = trim($key);
                 $val = trim($val);
-                if ((str_starts_with($val, '"') && str_ends_with($val, '"')) ||
-                    (str_starts_with($val, "'") && str_ends_with($val, "'"))) {
+                if (
+                    (str_starts_with($val, '"') && str_ends_with($val, '"')) ||
+                    (str_starts_with($val, "'") && str_ends_with($val, "'"))
+                ) {
                     $val = substr($val, 1, -1);
                 }
                 if (!array_key_exists($key, $_SERVER) && !array_key_exists($key, $_ENV) && getenv($key) === false) {
@@ -63,25 +66,31 @@ if (is_array($customDBCreds) && !empty($customDBCreds['user'])) {
     $resolvedDbPass = getenv('DB_PASS') !== false ? getenv('DB_PASS') : $defaultDbPass;
 }
 
-if (!defined('DB_HOST')) define('DB_HOST', $resolvedDbHost);
-if (!defined('DB_PORT')) define('DB_PORT', $resolvedDbPort);
-if (!defined('DB_NAME')) define('DB_NAME', $resolvedDbName);
-if (!defined('DB_USER')) define('DB_USER', $resolvedDbUser);
-if (!defined('DB_PASS')) define('DB_PASS', $resolvedDbPass);
+if (!defined('DB_HOST'))
+    define('DB_HOST', $resolvedDbHost);
+if (!defined('DB_PORT'))
+    define('DB_PORT', $resolvedDbPort);
+if (!defined('DB_NAME'))
+    define('DB_NAME', $resolvedDbName);
+if (!defined('DB_USER'))
+    define('DB_USER', $resolvedDbUser);
+if (!defined('DB_PASS'))
+    define('DB_PASS', $resolvedDbPass);
 
-function getDBConnection($forceNew = false) {
+function getDBConnection($forceNew = false)
+{
     static $pdo = null;
     if ($pdo !== null && !$forceNew) {
         return $pdo;
     }
 
     $options = [
-        PDO::ATTR_ERRMODE                  => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE       => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES         => false,
-        PDO::ATTR_TIMEOUT                  => 4,
-        PDO::MYSQL_ATTR_MULTI_STATEMENTS   => false,
-        PDO::MYSQL_ATTR_INIT_COMMAND       => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_TIMEOUT => 4,
+        PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
+        PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
     ];
 
     // Priority connection candidates (socket first on cPanel, then TCP)
@@ -131,16 +140,19 @@ function getDBConnection($forceNew = false) {
     return false;
 }
 
-function initDatabaseSchema($pdo = null, $force = false) {
+function initDatabaseSchema($pdo = null, $force = false)
+{
     if (!$pdo) {
         $pdo = getDBConnection();
     }
-    if (!$pdo) return;
+    if (!$pdo)
+        return;
     static $initialized = false;
-    if ($initialized && !$force) return;
+    if ($initialized && !$force)
+        return;
 
     // Skip expensive DDL/SHOW COLUMNS on hot web requests once current schema version is applied
-    $schemaVersion = 'v20261125_opt1';
+    $schemaVersion = 'v20261201_inq_assign1';
     $markerDir = dirname(__DIR__) . '/storage';
     $markerFile = $markerDir . '/.schema_' . $schemaVersion;
     if (!$force && file_exists($markerFile)) {
@@ -180,7 +192,8 @@ function initDatabaseSchema($pdo = null, $force = false) {
         try {
             $colStmt = $pdo->query("SHOW COLUMNS FROM `admin_users`");
             $columns = $colStmt ? $colStmt->fetchAll(PDO::FETCH_COLUMN) : [];
-        } catch (Exception $e) {}
+        } catch (Exception $e) {
+        }
 
         if (!in_array('alt_email', $columns)) {
             @$pdo->exec("ALTER TABLE `admin_users` ADD COLUMN `alt_email` VARCHAR(150) DEFAULT NULL AFTER `email`");
@@ -252,7 +265,8 @@ function initDatabaseSchema($pdo = null, $force = false) {
         try {
             $colStmt = $pdo->query("SHOW COLUMNS FROM `client_download_logs`");
             $dlColumns = $colStmt ? $colStmt->fetchAll(PDO::FETCH_COLUMN) : [];
-        } catch (Exception $e) {}
+        } catch (Exception $e) {
+        }
 
         if (!in_array('organization', $dlColumns)) {
             @$pdo->exec("ALTER TABLE `client_download_logs` ADD COLUMN `organization` VARCHAR(150) DEFAULT NULL AFTER `client_phone`");
@@ -305,10 +319,12 @@ function initDatabaseSchema($pdo = null, $force = false) {
             if (!empty($sql)) {
                 $statements = array_filter(array_map('trim', preg_split('/;\s*(?:\r?\n|$)/', $sql)));
                 foreach ($statements as $stmtSql) {
-                    if ($stmtSql === '' || strpos($stmtSql, '--') === 0) continue;
+                    if ($stmtSql === '' || strpos($stmtSql, '--') === 0)
+                        continue;
                     try {
                         $pdo->exec($stmtSql);
-                    } catch (Exception $e) {}
+                    } catch (Exception $e) {
+                    }
                 }
             }
         }
@@ -318,18 +334,20 @@ function initDatabaseSchema($pdo = null, $force = false) {
         $ensureIndex = function ($table, $indexName, $ddl) use ($pdo, $indexCheck) {
             try {
                 $indexCheck->execute([$table, $indexName]);
-                if ((int)$indexCheck->fetchColumn() === 0) {
+                if ((int) $indexCheck->fetchColumn() === 0) {
                     $pdo->exec($ddl);
                 }
-            } catch (Exception $e) {}
+            } catch (Exception $e) {
+            }
         };
         $dropIndexIfExists = function ($table, $indexName) use ($pdo, $indexCheck) {
             try {
                 $indexCheck->execute([$table, $indexName]);
-                if ((int)$indexCheck->fetchColumn() > 0) {
+                if ((int) $indexCheck->fetchColumn() > 0) {
                     $pdo->exec("ALTER TABLE `{$table}` DROP INDEX `{$indexName}`");
                 }
-            } catch (Exception $e) {}
+            } catch (Exception $e) {
+            }
         };
 
         $ensureIndex('admin_users', 'idx_admin_users_remember_token', "ALTER TABLE `admin_users` ADD INDEX `idx_admin_users_remember_token` (`remember_token`)");
@@ -337,6 +355,62 @@ function initDatabaseSchema($pdo = null, $force = false) {
         $ensureIndex('admin_users', 'idx_admin_users_status', "ALTER TABLE `admin_users` ADD INDEX `idx_admin_users_status` (`status`)");
         $ensureIndex('inquiries', 'idx_inquiries_status_created', "ALTER TABLE `inquiries` ADD INDEX `idx_inquiries_status_created` (`status`, `created_at`)");
         $ensureIndex('inquiries', 'idx_inquiries_email_created', "ALTER TABLE `inquiries` ADD INDEX `idx_inquiries_email_created` (`email`, `created_at`)");
+
+        // 5b. Non-destructive schema evolution for `inquiries` & `inquiry_assignments`
+        $inqColumns = [];
+        try {
+            $inqColStmt = $pdo->query("SHOW COLUMNS FROM `inquiries`");
+            $inqColumns = $inqColStmt ? $inqColStmt->fetchAll(PDO::FETCH_COLUMN) : [];
+        } catch (Exception $e) {
+        }
+        if (!empty($inqColumns)) {
+            @$pdo->exec("ALTER TABLE `inquiries` MODIFY COLUMN `status` VARCHAR(32) NOT NULL DEFAULT 'new'");
+            if (!in_array('company', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `company` VARCHAR(150) DEFAULT NULL AFTER `phone`");
+            }
+            if (!in_array('source_page', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `source_page` VARCHAR(255) DEFAULT NULL AFTER `project_details`");
+            }
+            if (!in_array('assigned_to_username', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `assigned_to_username` VARCHAR(100) DEFAULT NULL AFTER `status`");
+            }
+            if (!in_array('assigned_to_name', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `assigned_to_name` VARCHAR(150) DEFAULT NULL AFTER `assigned_to_username`");
+            }
+            if (!in_array('assigned_to_email', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `assigned_to_email` VARCHAR(150) DEFAULT NULL AFTER `assigned_to_name`");
+            }
+            if (!in_array('assigned_by', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `assigned_by` VARCHAR(100) DEFAULT NULL AFTER `assigned_to_email`");
+            }
+            if (!in_array('assigned_at', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `assigned_at` DATETIME DEFAULT NULL AFTER `assigned_by`");
+            }
+            if (!in_array('assignment_note', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `assignment_note` TEXT DEFAULT NULL AFTER `assigned_at`");
+            }
+            if (!in_array('internal_notes', $inqColumns, true)) {
+                @$pdo->exec("ALTER TABLE `inquiries` ADD COLUMN `internal_notes` TEXT DEFAULT NULL AFTER `assignment_note`");
+            }
+        }
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `inquiry_assignments` (
+            `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            `inquiry_id` INT NOT NULL,
+            `assigned_to_username` VARCHAR(100) NOT NULL,
+            `assigned_to_name` VARCHAR(150) NOT NULL,
+            `assigned_to_email` VARCHAR(150) NOT NULL,
+            `assigned_by_username` VARCHAR(100) NOT NULL,
+            `assigned_by_name` VARCHAR(150) NOT NULL DEFAULT '',
+            `note` TEXT DEFAULT NULL,
+            `email_sent` TINYINT(1) NOT NULL DEFAULT 0,
+            `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX `idx_inq_assign_inquiry` (`inquiry_id`, `created_at`),
+            INDEX `idx_inq_assign_user` (`assigned_to_username`, `created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $ensureIndex('inquiries', 'idx_inquiries_assignee_status_created', "ALTER TABLE `inquiries` ADD INDEX `idx_inquiries_assignee_status_created` (`assigned_to_username`, `status`, `created_at`)");
+        $ensureIndex('inquiries', 'idx_inquiries_assignee_email', "ALTER TABLE `inquiries` ADD INDEX `idx_inquiries_assignee_email` (`assigned_to_email`, `created_at`)");
         $ensureIndex('client_download_logs', 'idx_dl_album_tier_id', "ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_album_tier_id` (`album_id`, `access_tier`, `id`)");
         $ensureIndex('client_download_logs', 'idx_dl_tier_id', "ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_tier_id` (`access_tier`, `id`)");
         $ensureIndex('audit_logs', 'idx_audit_action_created', "ALTER TABLE `audit_logs` ADD INDEX `idx_audit_action_created` (`action_type`, `created_at`)");
@@ -359,13 +433,14 @@ function initDatabaseSchema($pdo = null, $force = false) {
 /**
  * Test custom DB connection parameters live
  */
-function testCustomDBConnection($host, $port, $name, $user, $pass) {
+function testCustomDBConnection($host, $port, $name, $user, $pass)
+{
     $options = [
-        PDO::ATTR_ERRMODE                  => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE       => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES         => false,
-        PDO::ATTR_TIMEOUT                  => 4,
-        PDO::MYSQL_ATTR_MULTI_STATEMENTS   => false,
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_TIMEOUT => 4,
+        PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
     ];
     $candidates = [
         "mysql:host={$host};dbname={$name};charset=utf8mb4",
@@ -389,10 +464,10 @@ function testCustomDBConnection($host, $port, $name, $user, $pass) {
                 $stmt = $conn->query("SELECT VERSION() as v");
                 $ver = $stmt ? $stmt->fetchColumn() : 'Unknown';
                 return [
-                    'success'    => true,
+                    'success' => true,
                     'latency_ms' => $lat,
-                    'dsn'        => $dsn,
-                    'version'    => $ver
+                    'dsn' => $dsn,
+                    'version' => $ver
                 ];
             }
         } catch (PDOException $e) {
@@ -401,20 +476,21 @@ function testCustomDBConnection($host, $port, $name, $user, $pass) {
     }
     return [
         'success' => false,
-        'error'   => $lastErr ?: 'Failed to connect with provided credentials'
+        'error' => $lastErr ?: 'Failed to connect with provided credentials'
     ];
 }
 
 /**
  * Persist custom DB credentials to config/db_credentials.json
  */
-function saveDBCredentials($host, $port, $name, $user, $pass) {
+function saveDBCredentials($host, $port, $name, $user, $pass)
+{
     $creds = [
-        'host'       => trim($host),
-        'port'       => trim($port) ?: '3306',
-        'name'       => trim($name),
-        'user'       => trim($user),
-        'pass'       => (string)$pass,
+        'host' => trim($host),
+        'port' => trim($port) ?: '3306',
+        'name' => trim($name),
+        'user' => trim($user),
+        'pass' => (string) $pass,
         'updated_at' => date('Y-m-d H:i:s'),
         'updated_by' => $_SESSION['admin_username'] ?? 'Admin'
     ];

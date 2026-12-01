@@ -7,13 +7,40 @@ CREATE TABLE IF NOT EXISTS `inquiries` (
     `full_name` VARCHAR(150) NOT NULL,
     `email` VARCHAR(150) NOT NULL,
     `phone` VARCHAR(50) DEFAULT NULL,
+    `company` VARCHAR(150) DEFAULT NULL,
     `service_type` VARCHAR(100) NOT NULL,
     `budget_range` VARCHAR(100) DEFAULT NULL,
     `project_details` TEXT NOT NULL,
-    `status` ENUM('new', 'in_review', 'contacted', 'archived') DEFAULT 'new',
+    `source_page` VARCHAR(255) DEFAULT NULL,
+    `status` VARCHAR(32) NOT NULL DEFAULT 'new',
+    `assigned_to_username` VARCHAR(100) DEFAULT NULL,
+    `assigned_to_name` VARCHAR(150) DEFAULT NULL,
+    `assigned_to_email` VARCHAR(150) DEFAULT NULL,
+    `assigned_by` VARCHAR(100) DEFAULT NULL,
+    `assigned_at` DATETIME DEFAULT NULL,
+    `assignment_note` TEXT DEFAULT NULL,
+    `internal_notes` TEXT DEFAULT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX `idx_inquiries_status_created` (`status`, `created_at`),
-    INDEX `idx_inquiries_email_created` (`email`, `created_at`)
+    INDEX `idx_inquiries_email_created` (`email`, `created_at`),
+    INDEX `idx_inquiries_assignee_status_created` (`assigned_to_username`, `status`, `created_at`),
+    INDEX `idx_inquiries_assignee_email` (`assigned_to_email`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 1b. Inquiry Team Assignments & Email Dispatch History
+CREATE TABLE IF NOT EXISTS `inquiry_assignments` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `inquiry_id` INT NOT NULL,
+    `assigned_to_username` VARCHAR(100) NOT NULL,
+    `assigned_to_name` VARCHAR(150) NOT NULL,
+    `assigned_to_email` VARCHAR(150) NOT NULL,
+    `assigned_by_username` VARCHAR(100) NOT NULL,
+    `assigned_by_name` VARCHAR(150) NOT NULL DEFAULT '',
+    `note` TEXT DEFAULT NULL,
+    `email_sent` TINYINT(1) NOT NULL DEFAULT 0,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_inq_assign_inquiry` (`inquiry_id`, `created_at`),
+    INDEX `idx_inq_assign_user` (`assigned_to_username`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 2. Services Offered

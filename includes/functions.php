@@ -5223,6 +5223,174 @@ function getRolePermissions($role, $email = null, $username = null)
 /**
  * Check if a given user/role has permission to access a specific section
  */
+/**
+ * Decode legacy HTML-encoded inquiry strings once before escaping for output
+ * (prevents double-escaped strings like "Music Video &amp; Creative Cinema").
+ */
+function decodeInquiryField($value)
+{
+    $str = (string) ($value ?? '');
+    if ($str === '') {
+        return '';
+    }
+    return html_entity_decode($str, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+}
+
+/**
+ * Retrieve deduplicated list of active Falhen team / staff members eligible for inquiry assignment.
+ * Merges `getStaffAccountsRepo()` and MySQL `admin_users`.
+ */
+function getAssignableTeamMembers()
+{
+    $membersByKey = [];
+
+    if (function_exists('getStaffAccountsRepo')) {
+        $staffRepo = getStaffAccountsRepo();
+        if (is_array($staffRepo)) {
+            foreach ($staffRepo as $st) {
+                $status = strtolower(trim((string) ($st['status'] ?? 'active')));
+                if ($status === 'suspended' || $status === 'disabled') {
+                    continue;
+                }
+                $uname = strtolower(trim((string) ($st['username'] ?? '')));
+                $email = strtolower(trim((string) ($st['email'] ?? '')));
+                if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    continue;
+                }
+                if ($uname === '') {
+                    $uname = explode('@', $email)[0];
+                }
+                $membersByKey[$uname] = [
+                    'username'    => $uname,
+                    'full_name'   => trim((string) ($st['full_name'] ?? $uname)),
+                    'email'       => $email,
+                    'alt_email'   => strtolower(trim((string) ($st['alt_email'] ?? ''))),
+                    'role'        => trim((string) ($st['role'] ?? 'Staff')),
+                    'designation' => trim((string) ($st['designation'] ?? ($st['role'] ?? 'Team Member'))),
+                    'avatar'      => trim((string) ($st['avatar'] ?? '')),
+                ];
+            }
+        }
+    }
+
+    if (function_exists('getDBConnection')) {
+        $pdo = getDBConnection();
+        if ($pdo) {
+            try {
+                $stmt = $pdo->query("SELECT `username`, `email`, `alt_email`, `full_name`, `role`, `avatar`, `status` FROM `admin_users` WHERE `status` != 'suspended' ORDER BY `is_owner` DESC, `id` ASC");
+                $dbUsers = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+                foreach ($dbUsers as $du) {
+                    $uname = strtolower(trim((string) ($du['username'] ?? '')));
+                    $email = strtolower(trim((string) ($du['email'] ?? '')));
+                    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                        continue;
+                    }
+                    if ($uname === '') {
+                        $uname = explode('@', $email)[0];
+                    }
+                    // Skip duplicate email under a different username alias
+                    $existingMatchKey = null;
+                    if (isset($membersByKey[$uname])) {
+                        $existingMatchKey = $uname;
+                    } else {
+                        foreach ($membersByKey as $k => $m) {
+                            if ($m['email'] === $email || ($m['alt_email'] !== '' && $m['alt_email'] === $email)) {
+                                $existingMatchKey = $k;
+                                break;
+                            }
+                        }
+                    }
+                    if ($existingMatchKey !== null) {
+                        if (empty($membersByKey[$existingMatchKey]['avatar']) && !empty($du['avatar'])) {
+                            $membersByKey[$existingMatchKey]['avatar'] = trim((string) $du['avatar']);
+                        }
+                        continue;
+                    }
+                    $role = trim((string) ($du['role'] ?? 'Staff'));
+                    $membersByKey[$uname] = [
+                        'username'    => $uname,
+                        'full_name'   => trim((string) ($du['full_name'] ?: $uname)),
+                        'email'       => $email,
+                        'alt_email'   => strtolower(trim((string) ($du['alt_email'] ?? ''))),
+                        'role'        => $role,
+                        'designation' => $role,
+                        'avatar'      => trim((string) ($du['avatar'] ?? '')),
+                    ];
+                }
+            } catch (Exception $e) {
+            }
+        }
+    }
+
+    return array_values($membersByKey);
+}
+
+/**
+ * Determine if user has full manager access to view & assign ALL inquiries
+ * (as opposed to scoped assignee-only access).
+ */
+function canManageAllInquiries($role = null, $email = null, $username = null)
+{
+    if ($role === null) {
+        $role = $_SESSION['admin_role'] ?? 'Staff';
+    }
+    if ($email === null) {
+        $email = $_SESSION['admin_email'] ?? '';
+    }
+    if ($username === null) {
+        $username = $_SESSION['admin_username'] ?? '';
+    }
+    if (isSuperAdminUser($role, $email, $username) || isITUser($role, $email, $username)) {
+        return true;
+    }
+    $assignedModules = getUserAssignedModules($username, $email, $role);
+    if (in_array('*', $assignedModules, true) || in_array('inquiries', $assignedModules, true)) {
+        return true;
+    }
+    $permissions = getRolePermissions($role, $email, $username);
+    return in_array('*', $permissions, true) || in_array('inquiries', $permissions, true);
+}
+
+/**
+ * Check whether a specific staff member has at least one inquiry assigned to them.
+ */
+function getUserAssignedInquiriesCount($username = null, $email = null)
+{
+    static $cache = [];
+    if ($username === null) {
+        $username = $_SESSION['admin_username'] ?? '';
+    }
+    if ($email === null) {
+        $email = $_SESSION['admin_email'] ?? '';
+    }
+    $u = strtolower(trim((string) $username));
+    $e = strtolower(trim((string) $email));
+    if ($u === '' && $e === '') {
+        return 0;
+    }
+    $key = $u . '|' . $e;
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    $count = 0;
+    if (function_exists('getDBConnection')) {
+        $pdo = getDBConnection();
+        if ($pdo) {
+            try {
+                $stmt = $pdo->prepare(
+                    "SELECT COUNT(1) FROM `inquiries` WHERE (`assigned_to_username` != '' AND LOWER(`assigned_to_username`) = ?) OR (`assigned_to_email` != '' AND LOWER(`assigned_to_email`) = ?)"
+                );
+                $stmt->execute([$u, $e]);
+                $count = (int) $stmt->fetchColumn();
+            } catch (Exception $ex) {
+                $count = 0;
+            }
+        }
+    }
+    $cache[$key] = $count;
+    return $count;
+}
+
 function hasSectionAccess($section, $role = null, $email = null, $username = null)
 {
     if ($role === null) {
@@ -5295,6 +5463,11 @@ function hasSectionAccess($section, $role = null, $email = null, $username = nul
             || in_array('hero', $permissions, true)
             || in_array('services', $permissions, true)
             || in_array('portfolio', $permissions, true);
+    }
+
+    // Scoped inquiry access: allow any team member who has inquiries assigned to them
+    if ($section === 'inquiries' && getUserAssignedInquiriesCount($username, $email) > 0) {
+        return true;
     }
 
     return false;

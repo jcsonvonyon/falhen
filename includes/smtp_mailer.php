@@ -1372,4 +1372,223 @@ function sendClientGalleryDownloadDeliveryEmail($toEmail, $recipientName, $album
     }
 }
 
+/**
+ * Send Branded Daylight & Nighttime Inquiry Assignment Copy to Team Member
+ */
+function sendInquiryAssignmentEmail(array $inquiry, array $assignee, $assignedByName = 'Falhen Admin', $handoffNote = '') {
+    $toEmail = trim((string)($assignee['email'] ?? ''));
+    if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        return false;
+    }
+
+    $decodeFn = function ($val) {
+        return html_entity_decode((string)($val ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    };
+
+    $inqId       = (int)($inquiry['id'] ?? 0);
+    $refLabel    = $inqId > 0 ? ('#INQ-' . $inqId) : '#INQ';
+    $clientName  = trim($decodeFn($inquiry['full_name'] ?? 'Client'));
+    $clientEmail = trim((string)($inquiry['email'] ?? ''));
+    $clientPhone = trim($decodeFn($inquiry['phone'] ?? ''));
+    $company     = trim($decodeFn($inquiry['company'] ?? ''));
+    $serviceType = trim($decodeFn($inquiry['service_type'] ?? 'Production Inquiry'));
+    $budgetRange = trim($decodeFn($inquiry['budget_range'] ?? ''));
+    $rawDetails  = trim($decodeFn($inquiry['project_details'] ?? ''));
+    $createdAt   = !empty($inquiry['created_at']) ? date('M j, Y · g:i A', strtotime($inquiry['created_at'])) : gmdate('M j, Y · g:i A') . ' UTC';
+
+    // Extract legacy "Company: ..." prefix cleanly if company column was empty
+    if ($company === '' && preg_match('/^Company:\s*(.+?)(?:\r?\n|$)/i', $rawDetails, $cm)) {
+        $company = trim($cm[1]);
+        $rawDetails = trim(substr($rawDetails, strlen($cm[0])));
+    }
+    if ($rawDetails === '') {
+        $rawDetails = 'No additional project details provided.';
+    }
+
+    $recipientName = trim((string)($assignee['full_name'] ?? 'Team Member'));
+    $firstName     = explode(' ', $recipientName)[0] ?: $recipientName;
+    $assignerClean = trim((string)($assignedByName ?: 'Falhen Studio Desk'));
+    $noteClean     = trim((string)$handoffNote);
+
+    $adminUrl  = 'https://www.falhen.com/admin/inquiries' . ($inqId > 0 ? ('?view=' . $inqId) : '');
+    $mailtoUrl = $clientEmail !== ''
+        ? ('mailto:' . rawurlencode($clientEmail) . '?subject=' . rawurlencode('Re: Your Falhen Inquiry — ' . $serviceType . ' (' . $refLabel . ')'))
+        : '';
+
+    $safeRecipient = htmlspecialchars($firstName, ENT_QUOTES, 'UTF-8');
+    $safeAssigner  = htmlspecialchars($assignerClean, ENT_QUOTES, 'UTF-8');
+    $safeClient    = htmlspecialchars($clientName, ENT_QUOTES, 'UTF-8');
+    $safeEmail     = htmlspecialchars($clientEmail, ENT_QUOTES, 'UTF-8');
+    $safePhone     = htmlspecialchars($clientPhone, ENT_QUOTES, 'UTF-8');
+    $safeCompany   = htmlspecialchars($company, ENT_QUOTES, 'UTF-8');
+    $safeService   = htmlspecialchars($serviceType, ENT_QUOTES, 'UTF-8');
+    $safeBudget    = htmlspecialchars($budgetRange, ENT_QUOTES, 'UTF-8');
+    $safeCreated   = htmlspecialchars($createdAt, ENT_QUOTES, 'UTF-8');
+    $safeRef       = htmlspecialchars($refLabel, ENT_QUOTES, 'UTF-8');
+    $safeDetails   = nl2br(htmlspecialchars($rawDetails, ENT_QUOTES, 'UTF-8'));
+    $safeNote      = $noteClean !== '' ? nl2br(htmlspecialchars($noteClean, ENT_QUOTES, 'UTF-8')) : '';
+
+    $noteBlockHtml = '';
+    if ($safeNote !== '') {
+        $noteBlockHtml = '
+            <div class="note-card" style="margin: 0 0 20px 0; padding: 14px 16px; background-color: #fef2f2; border: 1px solid #fecaca; border-left: 3px solid #dc2626; border-radius: 10px; text-align: left;">
+                <div class="note-label" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #b91c1c; margin-bottom: 4px;">Note from ' . $safeAssigner . '</div>
+                <div class="note-body" style="font-size: 14px; line-height: 1.55; color: #1e293b;">' . $safeNote . '</div>
+            </div>';
+    }
+
+    $subject = "Assigned to You ({$refLabel}): {$clientName} — {$serviceType}";
+
+    $html = '<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <meta name="supported-color-schemes" content="light dark">
+    <title>Inquiry Assigned — Falhen Productions</title>
+    <style>
+        :root { color-scheme: light dark; supported-color-schemes: light dark; }
+        body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+        table, td { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+        img { border: 0; height: auto; line-height: 100%; outline: none; text-decoration: none; }
+
+        @media (prefers-color-scheme: dark) {
+            body, .email-body { background-color: #07080c !important; }
+            .email-card { background-color: #11131a !important; border-color: #232736 !important; }
+            .text-headline { color: #ffffff !important; }
+            .text-body { color: #cbd5e1 !important; }
+            .text-secondary { color: #94a3b8 !important; }
+            .pill-tag { background-color: rgba(220, 38, 38, 0.2) !important; border-color: rgba(220, 38, 38, 0.45) !important; color: #f87171 !important; }
+            .meta-box { background-color: #161923 !important; border-color: #262b3d !important; }
+            .meta-row { border-bottom-color: #232838 !important; }
+            .meta-key { color: #94a3b8 !important; }
+            .meta-val { color: #f8fafc !important; }
+            .brief-box { background-color: #0d0f16 !important; border-color: #262b3d !important; color: #e2e8f0 !important; }
+            .note-card { background-color: rgba(220, 38, 38, 0.12) !important; border-color: rgba(220, 38, 38, 0.35) !important; }
+            .note-label { color: #fca5a5 !important; }
+            .note-body { color: #f1f5f9 !important; }
+            .btn-secondary { background-color: #1a1e2b !important; border-color: #334155 !important; color: #f8fafc !important; }
+            .divider { border-top-color: #222634 !important; }
+            .link-accent { color: #f87171 !important; }
+        }
+        @media only screen and (max-width: 600px) {
+            .email-wrapper { padding: 20px 12px !important; }
+            .email-card-pad { padding: 26px 18px !important; }
+            .btn-action { display: block !important; width: 100% !important; box-sizing: border-box !important; margin: 0 0 10px 0 !important; text-align: center !important; }
+        }
+    </style>
+</head>
+<body class="email-body" style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, Helvetica, Arial, sans-serif;">
+    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" class="email-body" style="background-color: #f1f5f9;">
+        <tr>
+            <td align="center" class="email-wrapper" style="padding: 36px 16px;">
+                <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" class="email-card" style="max-width: 540px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; overflow: hidden;">
+                    <tr>
+                        <td class="email-card-pad" style="padding: 32px 30px 26px 30px; text-align: center;">
+                            <!-- Universal High-Contrast Falhen Brand Capsule -->
+                            <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin: 0 auto 20px auto;">
+                                <tr>
+                                    <td align="center" style="background-color: #09090b; padding: 10px 24px; border-radius: 9999px; border: 1px solid #27272a;">
+                                        <a href="https://www.falhen.com" target="_blank" rel="noopener noreferrer" style="text-decoration: none; display: block;">
+                                            <img src="https://falhen.com/assets/img/icons/wordmark-nighttime.png" alt="Falhen Productions" width="124" height="27" style="display: block; margin: 0 auto; height: 27px; width: auto; border: 0;">
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <div style="margin-bottom: 12px;">
+                                <span class="pill-tag" style="display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #dc2626; background-color: #fee2e2; border: 1px solid #fecaca; padding: 4px 12px; border-radius: 999px;">INQUIRY ASSIGNED &middot; ' . $safeRef . '</span>
+                            </div>
+
+                            <h1 class="text-headline" style="margin: 0 0 8px 0; font-size: 22px; font-weight: 800; color: #09090b; letter-spacing: -0.02em;">Client Inquiry Assigned to You</h1>
+                            <p class="text-body" style="margin: 0 0 20px 0; font-size: 14.5px; line-height: 1.55; color: #475569;">
+                                Hi ' . $safeRecipient . ', <strong>' . $safeAssigner . '</strong> assigned this inquiry to you for follow-up.
+                            </p>
+
+                            ' . $noteBlockHtml . '
+
+                            <!-- Client Summary Table -->
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="meta-box" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 16px; text-align: left;">
+                                <tr>
+                                    <td style="padding: 6px 16px;">
+                                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                                            <tr>
+                                                <td class="meta-row meta-key" style="padding: 9px 0; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 600; color: #64748b; width: 110px;">Client</td>
+                                                <td class="meta-row meta-val" style="padding: 9px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; font-weight: 700; color: #0f172a;">' . $safeClient . ($safeCompany !== '' ? ' <span style="font-weight:500;color:#64748b;">&middot; ' . $safeCompany . '</span>' : '') . '</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="meta-row meta-key" style="padding: 9px 0; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 600; color: #64748b;">Email</td>
+                                                <td class="meta-row meta-val" style="padding: 9px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px;"><a href="mailto:' . $safeEmail . '" class="link-accent" style="color: #dc2626; text-decoration: none; font-weight: 600;">' . $safeEmail . '</a></td>
+                                            </tr>' .
+                                            ($safePhone !== '' ? '<tr><td class="meta-row meta-key" style="padding: 9px 0; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 600; color: #64748b;">Phone</td><td class="meta-row meta-val" style="padding: 9px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #0f172a;">' . $safePhone . '</td></tr>' : '') . '
+                                            <tr>
+                                                <td class="meta-row meta-key" style="padding: 9px 0; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 600; color: #64748b;">Service</td>
+                                                <td class="meta-row meta-val" style="padding: 9px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; font-weight: 600; color: #0f172a;">' . $safeService . ($safeBudget !== '' ? ' <span style="font-weight:500;color:#64748b;">(' . $safeBudget . ')</span>' : '') . '</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="meta-key" style="padding: 9px 0; font-size: 12px; font-weight: 600; color: #64748b;">Received</td>
+                                                <td class="meta-val" style="padding: 9px 0; font-size: 13px; color: #475569;">' . $safeCreated . '</td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <!-- Client Message -->
+                            <div style="text-align: left; margin-bottom: 22px;">
+                                <div class="text-secondary" style="font-size: 12px; font-weight: 700; color: #64748b; margin-bottom: 6px;">Message from ' . $safeClient . '</div>
+                                <div class="brief-box" style="background-color: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px 16px; font-size: 14.5px; line-height: 1.65; color: #0f172a;">' . $safeDetails . '</div>
+                            </div>
+
+                            <!-- Actions -->
+                            <div style="margin: 0 0 8px 0;">
+                                <a href="' . htmlspecialchars($adminUrl, ENT_QUOTES, 'UTF-8') . '" class="btn-action" style="background-color: #dc2626; color: #ffffff !important; text-decoration: none; padding: 13px 24px; border-radius: 10px; font-weight: 700; font-size: 14px; display: inline-block; margin: 4px;">
+                                    Open Inquiry in Admin
+                                </a>' .
+                                ($mailtoUrl !== '' ? '
+                                <a href="' . htmlspecialchars($mailtoUrl, ENT_QUOTES, 'UTF-8') . '" class="btn-action btn-secondary" style="background-color: #ffffff; color: #0f172a !important; border: 1px solid #cbd5e1; text-decoration: none; padding: 12px 22px; border-radius: 10px; font-weight: 700; font-size: 14px; display: inline-block; margin: 4px;">
+                                    Reply to Client
+                                </a>' : '') . '
+                            </div>
+
+                            <div class="divider" style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0;">
+                                <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.5;">
+                                    &copy; ' . date('Y') . ' Falhen Productions &bull; Internal Team Dispatch
+                                </p>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>';
+
+    $textBody = "Falhen Productions — Inquiry Assigned ({$refLabel})\n"
+        . "========================================\n"
+        . "Assigned to: {$recipientName}\n"
+        . "Assigned by: {$assignerClean}\n"
+        . ($noteClean !== '' ? "\nNote from {$assignerClean}:\n{$noteClean}\n" : '')
+        . "\nClient: {$clientName}" . ($company !== '' ? " ({$company})" : '') . "\n"
+        . "Email: {$clientEmail}\n"
+        . ($clientPhone !== '' ? "Phone: {$clientPhone}\n" : '')
+        . "Service: {$serviceType}" . ($budgetRange !== '' ? " ({$budgetRange})" : '') . "\n"
+        . "Received: {$createdAt}\n\n"
+        . "Message:\n{$rawDetails}\n\n"
+        . "Open in Admin: {$adminUrl}\n";
+
+    try {
+        if (function_exists('sendFalhenEmail')) {
+            return sendFalhenEmail($toEmail, $subject, $html, $recipientName, $textBody, true);
+        }
+        $mailer = new FalhenSMTPMailer();
+        return $mailer->sendMail($toEmail, $subject, $html, $recipientName, $textBody);
+    } catch (Throwable $e) {
+        error_log("Failed to send Inquiry Assignment email to {$toEmail}: " . $e->getMessage());
+        return false;
+    }
+}
+
 
