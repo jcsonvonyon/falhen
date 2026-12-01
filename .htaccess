@@ -28,15 +28,7 @@ ErrorDocument 404 /404.php
     RewriteCond %{REQUEST_URI} ^(.+)/+$
     RewriteRule ^ %1 [R=301,L]
 
-    # 2. 301 Redirect direct browser requests for .php files to clean URLs (exclude /api/, /admin/, /vendor/, and POST requests)
-    RewriteCond %{REQUEST_METHOD} !POST
-    RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+(.+?)\.php[\s?] [NC]
-    RewriteCond %{REQUEST_URI} !^/api/ [NC]
-    RewriteCond %{REQUEST_URI} !^/admin/ [NC]
-    RewriteCond %{REQUEST_URI} !^/vendor/ [NC]
-    RewriteRule ^ %1 [R=301,L]
-
-    # 2b. 301 Redirect legacy query-string URLs to clean hierarchical paths (GET only)
+    # 2a. 301 Redirect legacy query-string URLs directly in 1 hop to clean hierarchical paths (GET only)
     RewriteCond %{REQUEST_METHOD} =GET
     RewriteCond %{THE_REQUEST} \s/+portfolio(?:\.php)?\?(?:[^&\s]*&)*(?:tab|type)=(photo|photos)(?:&|\s) [NC]
     RewriteRule ^ /portfolio/photo? [R=301,L]
@@ -56,6 +48,14 @@ ErrorDocument 404 /404.php
     RewriteCond %{REQUEST_METHOD} =GET
     RewriteCond %{THE_REQUEST} \s/+blog-single(?:\.php)?\?id=([0-9]+)(?:\s|&) [NC]
     RewriteRule ^ /blog/%1? [R=301,L]
+
+    # 2b. 301 Redirect direct browser requests for .php files to clean URLs (exclude /api/, /admin/, /vendor/, and POST requests)
+    RewriteCond %{REQUEST_METHOD} !POST
+    RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+(.+?)\.php[\s?] [NC]
+    RewriteCond %{REQUEST_URI} !^/api/ [NC]
+    RewriteCond %{REQUEST_URI} !^/admin/ [NC]
+    RewriteCond %{REQUEST_URI} !^/vendor/ [NC]
+    RewriteRule ^ %1 [R=301,L]
 
     # 3. Host-based routing for client.falhen.com subdomain & custom route aliases
     RewriteCond %{HTTP_HOST} ^client\.falhen\.com(?::\d+)?$ [NC]
