@@ -513,6 +513,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'save_brands_header'                => 'brands',
         'save_services_header'              => 'services',
         'save_featured_work_header'         => 'portfolio',
+        'save_portfolio_page_header'        => 'portfolio',
         'save_testimonials_header'          => 'testimonials',
         'save_bts_header'                   => 'bts',
         'save_discovery_call'               => 'discovery',
@@ -586,13 +587,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $uploadedUrl = $res['url'];
             $persisted = false;
 
-            // Optional immediate persistence for Hero Backup Poster or Direct Stream
+            // Optional immediate persistence for Hero Backup Poster, Direct Stream, or Portfolio Header BG
             $persistKey = trim((string)($_POST['persist_setting'] ?? ''));
-            if (in_array($persistKey, ['hero_poster_image', 'hero_direct_video_url'], true)) {
+            $persistSectionMap = [
+                'hero_poster_image'     => 'hero',
+                'hero_direct_video_url' => 'hero',
+                'portfolio_header_bg'   => 'portfolio'
+            ];
+            if (isset($persistSectionMap[$persistKey])) {
                 $curUser  = $_SESSION['admin_username'] ?? '';
                 $curEmail = $_SESSION['admin_email'] ?? '';
                 $curRole  = $_SESSION['admin_role'] ?? 'Staff';
-                if (hasSectionAccess('hero', $curRole, $curEmail, $curUser)) {
+                if (hasSectionAccess($persistSectionMap[$persistKey], $curRole, $curEmail, $curUser)) {
                     saveSiteSettings([$persistKey => $uploadedUrl]);
                     $persisted = true;
                 }
@@ -1966,6 +1972,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         saveSiteSettings($featuredSettings);
         $_SESSION['saved_message'] = 'Featured work section header updated successfully!';
         header('Location: /admin/featured?saved=1');
+        exit;
+    } else if ($action === 'save_portfolio_page_header') {
+        $resetDefault = !empty($_POST['reset_portfolio_header_bg']);
+        $headerBg = $resetDefault ? '' : trim(strip_tags((string)($_POST['portfolio_header_bg'] ?? '')));
+
+        if (!$resetDefault && !empty($_FILES['portfolio_header_file']['tmp_name']) && is_uploaded_file($_FILES['portfolio_header_file']['tmp_name'])) {
+            if (function_exists('uploadToCloudinary')) {
+                $upRes = uploadToCloudinary($_FILES['portfolio_header_file']['tmp_name'], 'falhen/portfolio-headers');
+                if (!empty($upRes['success']) && !empty($upRes['url'])) {
+                    $headerBg = $upRes['url'];
+                }
+            }
+        }
+
+        // Allow safe relative asset paths or https URLs only
+        if ($headerBg !== '' && !preg_match('#^(https://|/assets/)#i', $headerBg)) {
+            $headerBg = '';
+        }
+
+        $allowedPositions = ['top', 'center', 'bottom'];
+        $headerPos = strtolower(trim((string)($_POST['portfolio_header_position'] ?? 'center')));
+        if (!in_array($headerPos, $allowedPositions, true)) {
+            $headerPos = 'center';
+        }
+
+        $allowedScrims = ['light', 'medium', 'deep'];
+        $headerScrim = strtolower(trim((string)($_POST['portfolio_header_scrim'] ?? 'medium')));
+        if (!in_array($headerScrim, $allowedScrims, true)) {
+            $headerScrim = 'medium';
+        }
+
+        $headerTitle = function_exists('cleanTextInput')
+            ? cleanTextInput($_POST['portfolio_header_title'] ?? 'The Portfolio', 80)
+            : trim(strip_tags((string)($_POST['portfolio_header_title'] ?? 'The Portfolio')));
+        $headerSubtitle = function_exists('cleanTextInput')
+            ? cleanTextInput($_POST['portfolio_header_subtitle'] ?? 'Twelve years of commercial films, live productions, and photography.', 180)
+            : trim(strip_tags((string)($_POST['portfolio_header_subtitle'] ?? 'Twelve years of commercial films, live productions, and photography.')));
+
+        saveSiteSettings([
+            'portfolio_header_bg'       => $headerBg,
+            'portfolio_header_position' => $headerPos,
+            'portfolio_header_scrim'    => $headerScrim,
+            'portfolio_header_title'    => $headerTitle !== '' ? $headerTitle : 'The Portfolio',
+            'portfolio_header_subtitle' => $headerSubtitle !== '' ? $headerSubtitle : 'Twelve years of commercial films, live productions, and photography.'
+        ]);
+        $_SESSION['saved_message'] = 'Portfolio page header updated & published live!';
+        header('Location: index.php?section=portfolio&header_saved=1');
         exit;
     } else if ($action === 'save_testimonials_header') {
         $testSettings = [
@@ -9609,6 +9662,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <i class="fa-solid fa-circle-check" style="font-size: 1.1rem; color: #22c55e;"></i> Portfolio item saved &amp; published live!
                     </div>
                 <?php endif; ?>
+                <?php if (isset($_GET['header_saved'])): ?>
+                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 12px 18px; border-radius: 12px; margin-bottom: 20px; font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-circle-check" style="font-size: 1.1rem; color: #22c55e;"></i> Portfolio header background &amp; copy published live to falhen.com/portfolio!
+                    </div>
+                <?php endif; ?>
                 <?php if (isset($_GET['deleted'])): ?>
                     <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 18px; border-radius: 12px; margin-bottom: 20px; font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-trash-can" style="font-size: 1.1rem; color: #ef4444;"></i> Portfolio item deleted successfully.
@@ -9616,7 +9674,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <?php endif; ?>
 
                 <!-- Header Bar -->
-                <div class="section-header-bar" style="align-items: center; margin-bottom: 24px;">
+                <div class="section-header-bar" style="align-items: center; margin-bottom: 20px;">
                     <div>
                         <h1 class="section-header-title" style="font-size: 1.55rem; font-weight: 800; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
                             <i class="fa-solid fa-layer-group" style="color: #dc2626;"></i> Portfolio
@@ -9631,12 +9689,176 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'project'; })); ?> Projects</span>
                         </p>
                     </div>
-                    <?php if ($subAction !== 'add' && $editingPortfolioId === null): ?>
-                        <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&sub_action=add" class="btn-save-primary" style="text-decoration: none;">
-                            <i class="fa-solid fa-plus"></i> Add Item
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <a href="/portfolio" target="_blank" rel="noopener noreferrer" class="btn-secondary-clean" style="text-decoration: none; font-size: 0.82rem; padding: 8px 14px;">
+                            <i class="fa-solid fa-arrow-up-right-from-square"></i> View Live
                         </a>
-                    <?php endif; ?>
+                        <?php if ($subAction !== 'add' && $editingPortfolioId === null): ?>
+                            <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&sub_action=add" class="btn-save-primary" style="text-decoration: none;">
+                                <i class="fa-solid fa-plus"></i> Add Item
+                            </a>
+                        <?php endif; ?>
+                    </div>
                 </div>
+
+                <?php if ($subAction !== 'add' && $editingPortfolioId === null):
+                    $pfHeaderBgRaw   = trim((string)($settings['portfolio_header_bg'] ?? ''));
+                    $pfHeaderBgShow  = $pfHeaderBgRaw !== '' ? $pfHeaderBgRaw : '/assets/img/portfolio/portfolio-hero.jpg';
+                    $pfHeaderBgPrev  = function_exists('getCloudinaryUrl') && strpos($pfHeaderBgShow, 'cloudinary.com') !== false
+                        ? getCloudinaryUrl($pfHeaderBgShow, 'f_auto,q_auto:good,w_1200,c_limit')
+                        : $pfHeaderBgShow;
+                    $pfHeaderPos     = in_array(($settings['portfolio_header_position'] ?? 'center'), ['top', 'center', 'bottom'], true) ? $settings['portfolio_header_position'] : 'center';
+                    $pfHeaderScrim   = in_array(($settings['portfolio_header_scrim'] ?? 'medium'), ['light', 'medium', 'deep'], true) ? $settings['portfolio_header_scrim'] : 'medium';
+                    $pfHeaderTitle   = trim((string)($settings['portfolio_header_title'] ?? 'The Portfolio'));
+                    $pfHeaderSub     = trim((string)($settings['portfolio_header_subtitle'] ?? 'Twelve years of commercial films, live productions, and photography.'));
+                    $scrimAlphaMap   = ['light' => '0.45', 'medium' => '0.65', 'deep' => '0.82'];
+                    $pfScrimAlpha    = $scrimAlphaMap[$pfHeaderScrim] ?? '0.65';
+                ?>
+                <!-- COLLAPSIBLE PORTFOLIO PAGE HEADER & BACKGROUND CARD -->
+                <details id="portfolioHeaderSettingsCard" <?php echo isset($_GET['header_saved']) ? 'open' : ''; ?> style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 20px; overflow: hidden;">
+                    <summary style="list-style: none; cursor: pointer; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; user-select: none;">
+                        <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                            <img id="pf_header_mini_thumb" src="<?php echo htmlspecialchars($pfHeaderBgPrev); ?>" alt="Header preview" style="width: 56px; height: 34px; border-radius: 6px; object-fit: cover; object-position: center <?php echo htmlspecialchars($pfHeaderPos); ?>; border: 1px solid #cbd5e1; background: #0f172a; flex-shrink: 0;">
+                            <div style="min-width: 0;">
+                                <div style="font-size: 0.92rem; font-weight: 800; color: #0f172a;">Portfolio Page Header &amp; Background</div>
+                                <div style="font-size: 0.78rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    <?php echo htmlspecialchars($pfHeaderTitle); ?> &middot; <?php echo $pfHeaderBgRaw !== '' ? 'Custom background active' : 'Default header background'; ?>
+                                </div>
+                            </div>
+                        </div>
+                        <span style="font-size: 0.78rem; font-weight: 700; color: #dc2626; background: #fff1f2; border: 1px solid #fecdd3; padding: 5px 11px; border-radius: 8px; flex-shrink: 0;">
+                            <i class="fa-solid fa-image"></i> Customize
+                        </span>
+                    </summary>
+
+                    <div style="padding: 16px 18px 18px; border-top: 1px solid #f1f5f9;">
+                        <!-- Live Dark-Scrim Header Preview -->
+                        <div id="pf_header_live_preview" style="position: relative; width: 100%; height: 150px; border-radius: 10px; overflow: hidden; background: #09090b; margin-bottom: 16px; display: flex; align-items: flex-end; padding: 18px 20px;">
+                            <img id="pf_header_preview_img" src="<?php echo htmlspecialchars($pfHeaderBgPrev); ?>" alt="Portfolio Header Preview" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center <?php echo htmlspecialchars($pfHeaderPos); ?>;">
+                            <div id="pf_header_preview_scrim" style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,9,11,0.35) 0%, rgba(9,9,11,<?php echo $pfScrimAlpha; ?>) 70%, rgba(9,9,11,0.94) 100%);"></div>
+                            <div style="position: relative; z-index: 2; max-width: 560px;">
+                                <div id="pf_header_preview_title" style="color: #ffffff; font-size: 1.45rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 4px;"><?php echo htmlspecialchars($pfHeaderTitle); ?></div>
+                                <div id="pf_header_preview_sub" style="color: #d4d4d8; font-size: 0.82rem; font-weight: 500; line-height: 1.4;"><?php echo htmlspecialchars($pfHeaderSub); ?></div>
+                            </div>
+                        </div>
+
+                        <form action="index.php?section=portfolio" method="POST" enctype="multipart/form-data" style="margin: 0;">
+                            <input type="hidden" name="action" value="save_portfolio_page_header">
+
+                            <div class="studio-split-2" style="gap: 14px; margin-bottom: 14px;">
+                                <div>
+                                    <label class="form-label-title">Header Background Image</label>
+                                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px;">
+                                        <button type="button" id="pf_header_upload_btn" onclick="document.getElementById('pf_header_file_input').click()" style="background: #dc2626; color: #ffffff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload Image
+                                        </button>
+                                        <select id="pf_header_quick_pick" class="form-text-input" style="flex: 1; min-width: 160px; padding: 6px 10px; font-size: 0.8rem;" onchange="if(this.value){ applyPortfolioHeaderBgUrl(this.value); }">
+                                            <option value="">Or pick from Portfolio...</option>
+                                            <?php foreach ($portfolioItems as $pickItem):
+                                                $pickImg = trim((string)($pickItem['image'] ?? ''));
+                                                if ($pickImg === '' || strpos($pickImg, 'ytimg.com') !== false) continue;
+                                            ?>
+                                                <option value="<?php echo htmlspecialchars($pickImg); ?>" <?php echo ($pfHeaderBgRaw === $pickImg) ? 'selected' : ''; ?>>
+                                                    <?php echo htmlspecialchars(mb_strimwidth((string)($pickItem['title'] ?? 'Untitled'), 0, 44, '…')); ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <span id="pf_header_upload_badge" style="display: none; font-size: 0.75rem; font-weight: 600; padding: 4px 8px; border-radius: 6px;"></span>
+                                    </div>
+                                    <input type="file" id="pf_header_file_input" name="portfolio_header_file" accept="image/*" style="display: none;" onchange="uploadPortfolioHeaderBgFile(this)">
+                                    <input type="text" id="pf_header_bg_url_input" name="portfolio_header_bg" class="form-text-input" style="font-size: 0.82rem;" value="<?php echo htmlspecialchars($pfHeaderBgRaw); ?>" placeholder="https://res.cloudinary.com/... or /assets/img/..." oninput="applyPortfolioHeaderBgUrl(this.value)">
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                    <div>
+                                        <label class="form-label-title">Focal Position</label>
+                                        <select id="pf_header_pos_select" name="portfolio_header_position" class="form-text-input" onchange="updatePortfolioHeaderPreviewStyle()">
+                                            <option value="top" <?php echo $pfHeaderPos === 'top' ? 'selected' : ''; ?>>Top (Faces / Portraits)</option>
+                                            <option value="center" <?php echo $pfHeaderPos === 'center' ? 'selected' : ''; ?>>Center (Balanced)</option>
+                                            <option value="bottom" <?php echo $pfHeaderPos === 'bottom' ? 'selected' : ''; ?>>Bottom</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="form-label-title">Scrim Contrast</label>
+                                        <select id="pf_header_scrim_select" name="portfolio_header_scrim" class="form-text-input" onchange="updatePortfolioHeaderPreviewStyle()">
+                                            <option value="light" <?php echo $pfHeaderScrim === 'light' ? 'selected' : ''; ?>>Light (Bright Photo)</option>
+                                            <option value="medium" <?php echo $pfHeaderScrim === 'medium' ? 'selected' : ''; ?>>Medium (Recommended)</option>
+                                            <option value="deep" <?php echo $pfHeaderScrim === 'deep' ? 'selected' : ''; ?>>Deep (Max Legibility)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="form-label-title">Headline</label>
+                                        <input type="text" name="portfolio_header_title" class="form-text-input" maxlength="80" value="<?php echo htmlspecialchars($pfHeaderTitle); ?>" oninput="document.getElementById('pf_header_preview_title').textContent = this.value || 'The Portfolio';">
+                                    </div>
+                                    <div>
+                                        <label class="form-label-title">Subtitle</label>
+                                        <input type="text" name="portfolio_header_subtitle" class="form-text-input" maxlength="180" value="<?php echo htmlspecialchars($pfHeaderSub); ?>" oninput="document.getElementById('pf_header_preview_sub').textContent = this.value;">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                                <button type="submit" name="reset_portfolio_header_bg" value="1" class="btn-secondary-clean" style="font-size: 0.8rem; padding: 7px 14px;" onclick="return confirm('Reset Portfolio header background to default?');">
+                                    <i class="fa-solid fa-rotate-left"></i> Reset Default
+                                </button>
+                                <button type="submit" class="btn-save-primary" style="padding: 8px 20px; font-size: 0.84rem;">
+                                    <i class="fa-solid fa-floppy-disk"></i> Save Header
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+                <script>
+                function applyPortfolioHeaderBgUrl(url) {
+                    var input = document.getElementById('pf_header_bg_url_input');
+                    var img = document.getElementById('pf_header_preview_img');
+                    var mini = document.getElementById('pf_header_mini_thumb');
+                    if (input && input.value !== url) input.value = url;
+                    var displaySrc = (url && url.trim()) ? url.trim() : '/assets/img/portfolio/portfolio-hero.jpg';
+                    if (img) img.src = displaySrc;
+                    if (mini) mini.src = displaySrc;
+                }
+                function updatePortfolioHeaderPreviewStyle() {
+                    var pos = (document.getElementById('pf_header_pos_select') || {}).value || 'center';
+                    var scrim = (document.getElementById('pf_header_scrim_select') || {}).value || 'medium';
+                    var alphaMap = { light: '0.45', medium: '0.65', deep: '0.82' };
+                    var alpha = alphaMap[scrim] || '0.65';
+                    var img = document.getElementById('pf_header_preview_img');
+                    var mini = document.getElementById('pf_header_mini_thumb');
+                    var scrimEl = document.getElementById('pf_header_preview_scrim');
+                    if (img) img.style.objectPosition = 'center ' + pos;
+                    if (mini) mini.style.objectPosition = 'center ' + pos;
+                    if (scrimEl) scrimEl.style.background = 'linear-gradient(180deg, rgba(9,9,11,0.35) 0%, rgba(9,9,11,' + alpha + ') 70%, rgba(9,9,11,0.94) 100%)';
+                }
+                async function uploadPortfolioHeaderBgFile(input) {
+                    if (!input || !input.files || !input.files[0]) return;
+                    var btn = document.getElementById('pf_header_upload_btn');
+                    var badge = document.getElementById('pf_header_upload_badge');
+                    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...'; }
+                    if (badge) { badge.style.display = 'inline-flex'; badge.style.background = '#eff6ff'; badge.style.color = '#1d4ed8'; badge.textContent = 'Uploading to Cloudinary...'; }
+                    try {
+                        var fd = new FormData();
+                        fd.append('action', 'upload_cloudinary_ajax');
+                        fd.append('folder', 'falhen/portfolio-headers');
+                        fd.append('persist_setting', 'portfolio_header_bg');
+                        fd.append('file', input.files[0]);
+                        var resp = await fetch('index.php?ajax=upload_cloudinary', { method: 'POST', body: fd });
+                        var data = await resp.json();
+                        if (data && data.success && data.url) {
+                            applyPortfolioHeaderBgUrl(data.url);
+                            if (badge) { badge.style.background = '#f0fdf4'; badge.style.color = '#166534'; badge.textContent = 'Uploaded & live!'; }
+                        } else {
+                            if (badge) { badge.style.background = '#fef2f2'; badge.style.color = '#991b1b'; badge.textContent = (data && data.message) ? data.message : 'Upload failed'; }
+                        }
+                    } catch (err) {
+                        if (badge) { badge.style.background = '#fef2f2'; badge.style.color = '#991b1b'; badge.textContent = 'Network error'; }
+                    } finally {
+                        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Upload Image'; }
+                        input.value = '';
+                    }
+                }
+                </script>
+                <?php endif; ?>
 
                 <?php if ($subAction === 'add' || $editingPortfolioId !== null): ?>
                     <?php

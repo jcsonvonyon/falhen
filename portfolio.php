@@ -1,7 +1,9 @@
 <?php
-// portfolio.php - Portfolio Showcase
+// portfolio.php — Falhen Productions Portfolio Showcase
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/seo_helper.php';
+
+$settings = function_exists('getSiteSettings') ? getSiteSettings() : [];
 
 $seo = getSeoConfig('portfolio', [
     'title'       => 'The Portfolio — Twelve Years of Stories, Brands & Cinema',
@@ -10,1004 +12,655 @@ $seo = getSeoConfig('portfolio', [
     'keywords'    => 'video production portfolio, concert cinematography showcase, commercial films, brand storytelling, Falhen Productions work'
 ]);
 
-$masterPortfolioItems = getPortfolioRepo();
+/**
+ * Resize Cloudinary or Google Drive thumbnail URLs without cropping (c_limit).
+ */
+function formatPortfolioThumbUrl($url, $width = 760)
+{
+    $url = trim((string)$url);
+    if ($url === '') {
+        return 'https://res.cloudinary.com/pnabfi91/image/upload/f_auto,q_auto:good,w_' . (int)$width . ',c_limit/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg';
+    }
+    if (stripos($url, 'res.cloudinary.com') !== false && function_exists('getCloudinaryUrl')) {
+        return getCloudinaryUrl($url, 'f_auto,q_auto:good,w_' . (int)$width . ',c_limit');
+    }
+    if (stripos($url, 'lh3.googleusercontent.com') !== false) {
+        if (preg_match('/=w\d+[^&]*$/i', $url)) {
+            return preg_replace('/=w\d+[^&]*$/i', '=w' . (int)$width, $url);
+        }
+        return $url . '=w' . (int)$width;
+    }
+    return $url;
+}
 
-$portfolioAlbums = [];
-$portfolioVideos = [];
+/**
+ * Resolve HD 16:9 YouTube thumbnail (maxresdefault.jpg) with clean fallback URLs.
+ */
+function resolvePortfolioVideoMedia($item)
+{
+    $rawImg = trim((string)($item['image'] ?? ''));
+    $rawVid = trim((string)($item['video_url'] ?? ''));
+    $ytId   = '';
+
+    if ($rawVid !== '' && function_exists('extractYouTubeId')) {
+        $ytId = (string)extractYouTubeId($rawVid);
+    }
+    if ($ytId === '' && preg_match('#i\.ytimg\.com/vi/([a-zA-Z0-9_-]{11})/#', $rawImg, $m)) {
+        $ytId = $m[1];
+    }
+
+    if ($rawImg !== '' && stripos($rawImg, 'i.ytimg.com') === false) {
+        return [
+            'src'    => formatPortfolioThumbUrl($rawImg, 840),
+            'sd'     => '',
+            'hq'     => ''
+        ];
+    }
+
+    if ($ytId !== '') {
+        return [
+            'src' => 'https://i.ytimg.com/vi/' . $ytId . '/maxresdefault.jpg',
+            'sd'  => 'https://i.ytimg.com/vi/' . $ytId . '/sddefault.jpg',
+            'hq'  => 'https://i.ytimg.com/vi/' . $ytId . '/hqdefault.jpg'
+        ];
+    }
+
+    return [
+        'src' => formatPortfolioThumbUrl($rawImg, 840),
+        'sd'  => '',
+        'hq'  => ''
+    ];
+}
+
+// Partition portfolio repository by media type
+$masterPortfolioItems = getPortfolioRepo();
+$portfolioAlbums   = [];
+$portfolioVideos   = [];
 $portfolioProjects = [];
-$allProjects = [];
 
 foreach ($masterPortfolioItems as $item) {
     $mediaType = $item['media_type'] ?? 'photo';
-    if ($mediaType === 'photo') {
-        $portfolioAlbums[$item['id']] = $item;
-    } elseif ($mediaType === 'video') {
-        $portfolioVideos[$item['id']] = $item;
+    if ($mediaType === 'video') {
+        $portfolioVideos[] = $item;
     } elseif ($mediaType === 'project') {
-        $portfolioProjects[$item['id']] = $item;
+        $portfolioProjects[] = $item;
+    } else {
+        $portfolioAlbums[] = $item;
     }
-    $allProjects[] = $item;
 }
 
-$featuredAlbums = array_filter($portfolioAlbums, function($item) {
-    return !empty($item['featured']);
-});
+// Prioritize featured items first inside each gallery without duplicating them
+$sortFeaturedFirst = function ($a, $b) {
+    $fa = !empty($a['featured']) ? 1 : 0;
+    $fb = !empty($b['featured']) ? 1 : 0;
+    return $fb <=> $fa;
+};
+usort($portfolioAlbums, $sortFeaturedFirst);
+usort($portfolioVideos, $sortFeaturedFirst);
+usort($portfolioProjects, $sortFeaturedFirst);
 
-$featuredVideos = array_filter($portfolioVideos, function($item) {
-    return !empty($item['featured']);
-});
+// Normalize photo categories
+$photoCategories = [];
+$seenPhotoCats   = [];
+$hasFeaturedAlbums = false;
+foreach ($portfolioAlbums as $pAlb) {
+    if (!empty($pAlb['featured'])) {
+        $hasFeaturedAlbums = true;
+    }
+    $rawCat = trim((string)($pAlb['category'] ?? ''));
+    if ($rawCat === '') continue;
+    if (strcasecmp($rawCat, 'Event') === 0) $rawCat = 'Events';
+    $cKey = strtolower($rawCat);
+    if (!isset($seenPhotoCats[$cKey])) {
+        $seenPhotoCats[$cKey] = true;
+        $photoCategories[] = $rawCat;
+    }
+}
 
-$featuredAllProjects = array_filter($allProjects, function($item) {
-    return !empty($item['featured']);
-});
+// Normalize video categories
+$videoCategories = [];
+$seenVideoCats   = [];
+foreach ($portfolioVideos as $vItem) {
+    $rawCat = trim((string)($vItem['category'] ?? ''));
+    if ($rawCat === '') continue;
+    $cKey = strtolower($rawCat);
+    if (!isset($seenVideoCats[$cKey])) {
+        $seenVideoCats[$cKey] = true;
+        $videoCategories[] = $rawCat;
+    }
+}
+
+// Normalize project categories
+$projectCategories = [];
+$seenProjectCats   = [];
+foreach ($portfolioProjects as $pItem) {
+    $rawCat = trim((string)($pItem['category'] ?? ''));
+    if ($rawCat === '') continue;
+    if (strcasecmp($rawCat, 'Event') === 0) $rawCat = 'Events';
+    $cKey = strtolower($rawCat);
+    if (!isset($seenProjectCats[$cKey])) {
+        $seenProjectCats[$cKey] = true;
+        $projectCategories[] = $rawCat;
+    }
+}
+
+// Admin-configured Portfolio Header Background & Copy
+$rawHeaderBg   = trim((string)($settings['portfolio_header_bg'] ?? ''));
+$headerBgBase  = $rawHeaderBg !== '' ? $rawHeaderBg : '/assets/img/portfolio/portfolio-hero.jpg';
+$headerBgDesk  = formatPortfolioThumbUrl($headerBgBase, 1920);
+$headerBgMob   = formatPortfolioThumbUrl($headerBgBase, 960);
+
+$headerPosRaw  = strtolower(trim((string)($settings['portfolio_header_position'] ?? 'center')));
+$headerPos     = in_array($headerPosRaw, ['top', 'center', 'bottom'], true) ? $headerPosRaw : 'center';
+
+$headerScrimRaw = strtolower(trim((string)($settings['portfolio_header_scrim'] ?? 'medium')));
+$scrimTopMap    = ['light' => '0.28', 'medium' => '0.42', 'deep' => '0.58'];
+$scrimMidMap    = ['light' => '0.52', 'medium' => '0.68', 'deep' => '0.84'];
+$scrimTop       = $scrimTopMap[$headerScrimRaw] ?? '0.42';
+$scrimMid       = $scrimMidMap[$headerScrimRaw] ?? '0.68';
+
+$headerTitle    = trim((string)($settings['portfolio_header_title'] ?? ''));
+if ($headerTitle === '') $headerTitle = 'The Portfolio';
+$headerSubtitle = trim((string)($settings['portfolio_header_subtitle'] ?? ''));
+if ($headerSubtitle === '') $headerSubtitle = 'Twelve years of commercial films, live productions, and photography.';
+
+// Initial active tab from query param (preserves links from portfolio-photo/video/project.php)
+$reqTab = strtolower(trim((string)($_GET['tab'] ?? ($_GET['type'] ?? 'photo'))));
+if ($reqTab === 'all') $reqTab = 'project';
+if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    
+
     <?php require_once __DIR__ . '/includes/analytics.php'; ?>
     <?php renderSeoHeadTags($seo); ?>
-    <?php 
+    <?php
     renderSchemaJsonLd('global', [
         'canonical' => getSiteBaseUrl() . '/portfolio',
         'breadcrumbs' => [
             ['name' => 'Home', 'url' => getSiteBaseUrl() . '/'],
             ['name' => 'Portfolio', 'url' => getSiteBaseUrl() . '/portfolio']
         ]
-    ]); 
+    ]);
     ?>
-    
-    <!-- Favicon -->
+
     <link rel="icon" type="image/png" href="/assets/img/icons/favicon.png">
     <link rel="shortcut icon" type="image/png" href="/assets/img/icons/favicon.png">
     <link rel="apple-touch-icon" href="/assets/img/icons/favicon.png">
 
-    <!-- Preconnects & Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
+    <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
-    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" as="style" crossorigin="anonymous" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous"></noscript>
     <link rel="stylesheet" href="/assets/css/style.css">
 
     <style>
-        body {
-            background-color: #030305;
-            color: #d4d4d8;
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            margin: 0;
-            padding: 0;
+        :root {
+            --pf-ground: #09090b;
+            --pf-surface: #111115;
+            --pf-surface-hover: #17171d;
+            --pf-ink: #fafafa;
+            --pf-ink-muted: #a1a1aa;
+            --pf-ink-subtle: #71717a;
+            --pf-accent: #dc2626;
+            --pf-accent-hover: #ef4444;
+            --pf-border: rgba(255, 255, 255, 0.08);
+            --pf-border-strong: rgba(255, 255, 255, 0.16);
+            --pf-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+            --pf-ease-move: cubic-bezier(0.25, 1, 0.5, 1);
+            --pf-ease-press: cubic-bezier(0.25, 0.46, 0.45, 0.94);
         }
 
-        /* Top Sub-Nav Bar */
-        .port-nav-bar {
-            padding: 20px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            background: #030305;
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--pf-ground);
+            color: var(--pf-ink);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            margin: 0;
+            padding: 0;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Sticky Top Bar */
+        .pf-topbar {
             position: sticky;
             top: 0;
             z-index: 100;
+            background: rgba(9, 9, 11, 0.94);
+            border-bottom: 1px solid var(--pf-border);
         }
 
-        .port-nav-container {
-            max-width: 1240px;
+        .pf-topbar-inner {
+            max-width: 1320px;
             margin: 0 auto;
+            height: 62px;
             padding: 0 24px;
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 16px;
         }
 
-        .port-back-link {
-            color: #a1a1aa;
-            text-decoration: none;
-            font-size: 0.9rem;
-            font-weight: 600;
-            display: flex;
+        .pf-back-link {
+            display: inline-flex;
             align-items: center;
             gap: 8px;
-            transition: color 0.25s ease;
+            color: var(--pf-ink-muted);
+            text-decoration: none;
+            font-size: 0.875rem;
+            font-weight: 600;
+            padding: 8px 2px;
+            touch-action: manipulation;
+            transition: color 180ms ease;
         }
 
-        .port-back-link:hover {
-            color: #ffffff;
+        .pf-back-link:focus-visible,
+        .pf-contact-btn:focus-visible,
+        .pf-tab-btn:focus-visible,
+        .pf-filter-btn:focus-visible,
+        .pf-card:focus-visible,
+        .pf-cta-btn:focus-visible {
+            outline: 2px solid var(--pf-accent);
+            outline-offset: 2px;
         }
 
-        .port-logo-center img {
-            height: 28px;
+        .pf-logo {
+            display: inline-flex;
+            align-items: center;
+            text-decoration: none;
+        }
+
+        .pf-logo img {
+            height: 32px;
             width: auto;
+            display: block;
             object-fit: contain;
         }
 
-        .btn-port-contact {
-            background: #dc2626;
-            color: #ffffff;
-            font-size: 0.88rem;
-            font-weight: 700;
-            padding: 10px 22px;
-            border-radius: 10px;
-            text-decoration: none;
-            transition: all 0.3s ease;
-            box-shadow: 0 4px 15px rgba(220, 38, 38, 0.4);
+        .pf-contact-btn {
             display: inline-flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .btn-port-contact:hover {
-            background: #ef4444;
-            transform: translateY(-1px);
-        }
-
-        /* Hero Stage */
-        .port-hero-section {
-            position: relative;
-            padding: 90px 24px 70px 24px;
-            text-align: center;
-            background: linear-gradient(180deg, rgba(3, 3, 5, 0.72) 0%, rgba(3, 3, 5, 0.92) 80%, rgba(3, 3, 5, 1) 100%),
-                        radial-gradient(circle at 50% 30%, rgba(220, 38, 38, 0.25) 0%, transparent 60%),
-                        url('/assets/img/portfolio/portfolio-hero.jpg') center/cover no-repeat;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            overflow: hidden;
-        }
-
-        .port-hero-title {
-            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-            font-size: 72px;
-            font-weight: 850;
-            color: #ffffff;
-            letter-spacing: -1.5px;
-            margin: 0 0 12px 0;
-            line-height: 1.1;
-        }
-
-        .port-hero-title span {
-            color: #dc2626;
-        }
-
-        .port-hero-subtitle {
-            font-size: 1.15rem;
-            color: #a1a1aa;
-            margin: 0 0 110px 0;
-            font-weight: 500;
-        }
-
-        /* Type Switcher Bar */
-        .gallery-type-bar {
-            display: inline-flex;
-            align-items: center;
-            background: rgba(14, 14, 18, 0.9);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 14px;
-            padding: 6px;
-            gap: 8px;
-            backdrop-filter: blur(12px);
-        }
-
-        .gallery-tab-btn {
-            background: transparent;
-            border: none;
-            color: #a1a1aa;
-            font-family: inherit;
-            font-size: 0.88rem;
-            font-weight: 700;
-            padding: 10px 20px;
-            border-radius: 10px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            transition: all 0.25s ease;
-        }
-
-        .gallery-tab-btn.active {
-            background: #dc2626;
-            color: #ffffff;
-            box-shadow: 0 4px 15px rgba(220, 38, 38, 0.4);
-        }
-
-        .gallery-tab-btn span.tab-tag {
-            font-size: 0.76rem;
-            opacity: 0.85;
-            font-weight: 600;
-            margin-left: 4px;
-        }
-
-        .type-counter-badge {
-            border-left: 1px solid rgba(255, 255, 255, 0.1);
-            padding-left: 16px;
-            padding-right: 12px;
-            color: #71717a;
-            font-size: 0.84rem;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        /* Main Container */
-        .port-main-container {
-            max-width: 1240px;
-            margin: 0 auto;
-            padding: 60px 24px;
-        }
-
-        /* Booking Callout Banner */
-        .book-shoot-card {
-            background: linear-gradient(135deg, rgba(35, 10, 15, 0.95) 0%, rgba(14, 14, 18, 0.95) 100%);
-            border: 1px solid rgba(220, 38, 38, 0.3);
-            border-radius: 18px;
-            padding: 24px 32px;
-            margin-bottom: 60px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-        }
-
-        .book-shoot-left {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-        }
-
-        .book-shoot-icon {
-            width: 48px;
-            height: 48px;
-            border-radius: 14px;
-            background: rgba(220, 38, 38, 0.2);
-            border: 1px solid rgba(220, 38, 38, 0.4);
-            color: #ff4d4d;
-            display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.2rem;
-            flex-shrink: 0;
-        }
-
-        .book-shoot-title {
-            font-size: 1.15rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 0 0 4px 0;
-        }
-
-        .book-shoot-desc {
-            color: #a1a1aa;
-            font-size: 0.9rem;
-            margin: 0;
-        }
-
-        .btn-book-shoot {
-            background: #dc2626;
-            color: #ffffff;
-            font-size: 0.9rem;
-            font-weight: 700;
-            padding: 12px 24px;
-            border-radius: 10px;
-            text-decoration: none;
-            transition: all 0.3s ease;
-            box-shadow: 0 4px 18px rgba(220, 38, 38, 0.4);
-            white-space: nowrap;
-            display: inline-flex;
-            align-items: center;
             gap: 8px;
-        }
-
-        .btn-book-shoot:hover {
-            background: #ef4444;
-            transform: translateY(-2px);
-        }
-
-        /* Section Headers */
-        .port-section-header {
-            margin-bottom: 30px;
-            display: flex;
-            align-items: baseline;
-            gap: 12px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            padding-bottom: 16px;
-        }
-
-        .port-section-title {
-            font-size: 1.4rem;
-            font-weight: 700;
+            background: var(--pf-accent);
             color: #ffffff;
-            margin: 0;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .port-section-title i {
-            color: #eab308;
-            font-size: 1.1rem;
-        }
-
-        .port-section-subtitle {
-            color: #71717a;
-            font-size: 0.9rem;
-            font-weight: 500;
-            margin: 0;
-        }
-
-        /* Featured Albums Grid (3 columns) */
-        .featured-albums-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 24px;
-            align-items: start;
-            margin-bottom: 70px;
-        }
-
-        .album-card {
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
-            overflow: hidden;
             text-decoration: none;
-            color: inherit;
-            display: flex;
-            flex-direction: column;
-            position: relative;
-            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 9px 18px;
+            border-radius: 6px;
+            touch-action: manipulation;
+            transition: background-color 160ms ease, transform 120ms var(--pf-ease-press);
         }
 
-        .album-card:hover {
-            border-color: rgba(220, 38, 38, 0.5);
-            transform: translateY(-6px);
-            box-shadow: 0 16px 40px rgba(220, 38, 38, 0.2);
+        .pf-contact-btn:active {
+            transform: scale(0.97);
         }
 
-        .album-thumb-wrap {
+        /* Admin-Configurable Portfolio Hero Header */
+        .pf-hero {
             position: relative;
-            width: 100%;
-            height: 320px;
             overflow: hidden;
+            background: var(--pf-ground);
+            isolation: isolate;
         }
 
-        .album-thumb-wrap img {
+        .pf-hero-media {
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .pf-hero-media img {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            transform: scale(1.10);
-            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+            object-position: center <?php echo htmlspecialchars($headerPos); ?>;
+            display: block;
+            transform: scale(1.01);
         }
 
-        .album-card:hover .album-thumb-wrap img {
-            transform: scale(1.0);
-        }
-
-        .album-badges {
-            position: absolute;
-            top: 14px;
-            left: 14px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            z-index: 3;
-        }
-
-        .badge-feat {
-            background: rgba(234, 179, 8, 0.2);
-            border: 1px solid rgba(234, 179, 8, 0.4);
-            color: #facc15;
-            font-size: 0.72rem;
-            font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 50px;
-            backdrop-filter: blur(8px);
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .badge-cat {
-            background: rgba(14, 14, 18, 0.85);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: #ffffff;
-            font-size: 0.72rem;
-            font-weight: 600;
-            padding: 4px 10px;
-            border-radius: 50px;
-            backdrop-filter: blur(8px);
-        }
-
-        .album-overlay-center {
+        .pf-hero-scrim {
             position: absolute;
             inset: 0;
-            background: rgba(3, 3, 5, 0.35);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            opacity: 0;
-            transition: opacity 0.35s ease;
+            z-index: 1;
+            pointer-events: none;
+            background: linear-gradient(
+                180deg,
+                rgba(9, 9, 11, <?php echo $scrimTop; ?>) 0%,
+                rgba(9, 9, 11, <?php echo $scrimMid; ?>) 68%,
+                rgba(9, 9, 11, 1) 100%
+            );
+        }
+
+        .pf-hero-inner {
+            position: relative;
             z-index: 2;
-        }
-
-        .album-card:hover .album-overlay-center,
-        .grid-album-card:hover .album-overlay-center {
-            opacity: 1;
-        }
-
-        .icon-view-btn {
-            width: 44px;
-            height: 44px;
-            border-radius: 50%;
-            background: #dc2626;
-            color: #ffffff;
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 64px 24px 36px;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.1rem;
-            box-shadow: 0 4px 20px rgba(220, 38, 38, 0.6);
-            transform: scale(0.8);
-            transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .album-card:hover .icon-view-btn,
-        .grid-album-card:hover .icon-view-btn {
-            transform: scale(1);
-        }
-
-        .grid-star-badge {
-            position: absolute;
-            top: 14px;
-            left: 14px;
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            background: #eab308;
-            color: #000000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.72rem;
-            z-index: 3;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-        }
-
-        .album-content-body {
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            flex-grow: 1;
+            align-items: flex-end;
             justify-content: space-between;
+            gap: 28px;
+            flex-wrap: wrap;
         }
 
-        .album-title-text {
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 0 0 8px 0;
-            line-height: 1.3;
+        .pf-hero-copy {
+            max-width: 620px;
         }
 
-        .album-desc-text {
-            color: #a1a1aa;
-            font-size: 0.84rem;
+        .pf-hero-title {
+            margin: 0 0 10px;
+            font-size: clamp(2.15rem, 4.6vw, 3.65rem);
+            font-weight: 800;
+            line-height: 1.04;
+            letter-spacing: -0.035em;
+            color: var(--pf-ink);
+        }
+
+        .pf-hero-subtitle {
+            margin: 0;
+            font-size: clamp(0.95rem, 1.35vw, 1.08rem);
             line-height: 1.5;
-            margin-bottom: 0;
-            display: -webkit-box;
-            -webkit-line-clamp: 3;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-            opacity: 0;
-            max-height: 0;
-            visibility: hidden;
-            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+            color: #d4d4d8;
+            font-weight: 400;
+            max-width: 52ch;
         }
 
-        .album-card:hover .album-desc-text {
-            opacity: 1;
-            max-height: 100px;
-            margin-bottom: 16px;
-            visibility: visible;
-        }
-
-        .album-footer-row {
-            display: flex;
+        /* Sliding Mode Switcher (Photo / Video / Projects) */
+        .pf-mode-switcher {
+            position: relative;
+            display: inline-grid;
+            grid-template-columns: repeat(3, auto);
             align-items: center;
-            justify-content: space-between;
-            font-size: 0.8rem;
-            color: #71717a;
-            font-weight: 600;
-            padding-top: 12px;
-            border-top: 1px solid rgba(255, 255, 255, 0.06);
-        }
-
-        .album-view-link {
-            color: #dc2626;
-            display: flex;
-            align-items: center;
+            background: rgba(17, 17, 21, 0.92);
+            border: 1px solid var(--pf-border-strong);
+            border-radius: 8px;
+            padding: 4px;
             gap: 4px;
+            flex-shrink: 0;
+        }
+
+        .pf-tab-indicator {
+            position: absolute;
+            top: 4px;
+            left: 0;
+            height: calc(100% - 8px);
+            background: var(--pf-accent);
+            border-radius: 5px;
+            z-index: 0;
+            pointer-events: none;
+            transform-origin: left center;
             opacity: 0;
-            visibility: hidden;
-            transform: translateX(-6px);
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: transform 240ms var(--pf-ease-move), opacity 140ms ease;
         }
 
-        .album-card:hover .album-view-link {
-            opacity: 1;
-            visibility: visible;
-            transform: translateX(0);
-            gap: 8px;
+        .pf-tab-btn {
+            position: relative;
+            z-index: 1;
+            appearance: none;
+            background: transparent;
+            border: none;
+            color: var(--pf-ink-muted);
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 9px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            white-space: nowrap;
+            touch-action: manipulation;
+            transition: color 180ms ease, transform 110ms var(--pf-ease-press);
         }
 
-        /* Category Filter Tabs with Horizontal Scroll and Underline Indicator */
-        .filter-pills-row {
+        .pf-tab-btn:active {
+            transform: scale(0.97);
+        }
+
+        .pf-tab-btn.active {
+            color: #ffffff;
+        }
+
+        .pf-tab-count {
+            font-size: 0.74rem;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            opacity: 0.72;
+        }
+
+        .pf-tab-btn.active .pf-tab-count {
+            opacity: 0.92;
+        }
+
+        /* Main Workspace */
+        .pf-main {
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 20px 24px 64px;
+        }
+
+        /* Category Filter Bar with Sliding Underline */
+        .pf-filter-bar-wrap {
+            position: relative;
+            margin-bottom: 22px;
+            border-bottom: 1px solid var(--pf-border);
+        }
+
+        .pf-filter-bar {
+            position: relative;
             display: flex;
             align-items: center;
-            gap: 24px;
-            margin-bottom: 28px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            padding-bottom: 10px;
+            gap: 20px;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
             scrollbar-width: none;
-            white-space: nowrap;
+            padding-bottom: 10px;
         }
 
-        .filter-pills-row::-webkit-scrollbar {
+        .pf-filter-bar::-webkit-scrollbar {
             display: none;
         }
 
-        .cat-pill-btn,
-        .project-pill-btn {
-            background: transparent;
-            border: none;
-            border-bottom: 2px solid transparent;
-            border-radius: 0;
-            color: #94a3b8;
-            font-family: inherit;
-            font-size: 0.88rem;
-            font-weight: 800;
-            letter-spacing: 0.6px;
-            text-transform: uppercase;
-            padding: 4px 4px 10px 4px;
-            cursor: pointer;
-            box-shadow: none;
-            transition: all 0.25s ease;
-            flex-shrink: 0;
-            white-space: nowrap;
-        }
-
-        .cat-pill-btn:hover,
-        .project-pill-btn:hover {
-            color: #ffffff;
-            border-bottom-color: transparent;
-            background: transparent;
-            box-shadow: none;
-        }
-
-        .cat-pill-btn.active,
-        .project-pill-btn.active {
-            color: #ef4444;
-            border-bottom: 2px solid #ef4444;
-            background: transparent;
-            box-shadow: none;
-        }
-
-        /* All Albums 3-Column Grid on Desktop, 2-Column on Tablet & Mobile */
-        .all-albums-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 24px;
-            margin-bottom: 50px;
-        }
-
-        @media (max-width: 992px) {
-            .all-albums-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 16px;
-            }
-        }
-
-        @media (max-width: 640px) {
-            .all-albums-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 12px;
-                margin-bottom: 36px;
-            }
-        }
-
-        /* Projects 4-Column Grid on Desktop, 2-Column on Mobile */
-        .projects-4col-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 20px;
-            margin-bottom: 50px;
-        }
-
-        @media (max-width: 1200px) {
-            .projects-4col-grid {
-                grid-template-columns: repeat(3, 1fr);
-            }
-        }
-
-        @media (max-width: 900px) {
-            .projects-4col-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 16px;
-            }
-        }
-
-        @media (max-width: 640px) {
-            .projects-4col-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 12px;
-                margin-bottom: 36px;
-            }
-        }
-
-        /* Projects Search Bar */
-        .port-search-bar-wrap {
-            margin-bottom: 22px;
-            width: 100%;
-        }
-
-        .port-search-box {
-            display: flex;
-            align-items: center;
-            background: #101015;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 9999px;
-            padding: 10px 18px;
-            gap: 12px;
-            transition: all 0.25s ease;
-        }
-
-        .port-search-box:focus-within {
-            border-color: rgba(239, 68, 68, 0.7);
-            background: #14141a;
-            box-shadow: 0 0 16px rgba(239, 68, 68, 0.18);
-        }
-
-        .port-search-box .search-icon {
-            color: #71717a;
-            font-size: 0.9rem;
-            flex-shrink: 0;
-        }
-
-        .port-search-box input {
-            background: transparent;
-            border: none;
-            outline: none;
-            color: #ffffff;
-            font-size: 0.88rem;
-            font-family: inherit;
-            width: 100%;
-        }
-
-        .port-search-box input::placeholder {
-            color: #71717a;
-            font-size: 0.84rem;
-        }
-
-        .port-search-box .search-end-icon {
-            color: #71717a;
-            font-size: 0.82rem;
-            flex-shrink: 0;
-        }
-
-        .project-card {
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 16px;
-            overflow: hidden;
-            position: relative;
-            cursor: pointer;
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-            display: flex;
-            flex-direction: column;
-        }
-
-        .project-card:hover {
-            border-color: rgba(220, 38, 38, 0.6);
-            transform: translateY(-4px);
-            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 20px rgba(220, 38, 38, 0.15);
-        }
-
-        .project-card-image-wrap {
-            position: relative;
-            width: 100%;
-            aspect-ratio: 16 / 10;
-            background: #000000;
-            overflow: hidden;
-        }
-
-        .project-card-image-wrap img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-            transform: scale(1.0);
-            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .project-card:hover .project-card-image-wrap img {
-            transform: scale(1.05);
-        }
-
-        .project-star-badge {
+        .pf-filter-indicator {
             position: absolute;
-            top: 10px;
-            right: 10px;
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            background: rgba(0, 0, 0, 0.65);
-            border: 1px solid rgba(234, 179, 8, 0.6);
-            color: #facc15;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.72rem;
-            backdrop-filter: blur(4px);
-            z-index: 2;
-        }
-
-        .project-card-info {
-            padding: 14px 16px 16px 16px;
-            background: #0e0e12;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-
-        .project-card-cat {
-            color: #ef4444;
-            font-size: 0.82rem;
-            font-weight: 600;
-            line-height: 1.2;
-            margin: 0;
-            text-transform: capitalize;
-            letter-spacing: 0.2px;
-        }
-
-        .project-card-title {
-            font-size: 0.9rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 0;
-            line-height: 1.35;
-            transition: color 0.2s ease;
-        }
-
-        .project-card:hover .project-card-title {
-            color: #ff4d4d;
-        }
-
-        .grid-album-card {
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
-            overflow: hidden;
-            text-decoration: none;
-            color: inherit;
-            display: flex;
-            flex-direction: column;
-            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-            cursor: pointer;
-        }
-
-        .grid-album-card:hover {
-            border-color: rgba(220, 38, 38, 0.5);
-            transform: translateY(-6px);
-            box-shadow: 0 16px 40px rgba(220, 38, 38, 0.2);
-        }
-
-        .grid-thumb-box {
-            position: relative;
-            width: 100%;
-            height: 540px;
-            overflow: hidden;
-        }
-
-        .grid-thumb-box img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            transform: scale(1.10);
-            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .grid-album-card:hover .grid-thumb-box img {
-            transform: scale(1.0);
-        }
-
-        .grid-card-footer {
-            padding: 16px 20px;
-            background: #0e0e12;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .grid-card-title {
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 0 0 2px 0;
-        }
-
-        .grid-card-cat {
-            font-size: 0.78rem;
-            color: #71717a;
-            font-weight: 600;
-        }
-
-        .grid-card-arrow {
-            color: #71717a;
-            font-size: 0.85rem;
-            transition: color 0.25s ease, transform 0.25s ease;
-        }
-
-        .grid-album-card:hover .grid-card-arrow {
-            color: #dc2626;
-            transform: translateX(3px);
-        }
-
-        /* Lightbox Modal */
-        .lightbox-modal-backdrop {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
             bottom: 0;
-            background: rgba(0, 0, 0, 0.92);
-            backdrop-filter: blur(12px);
-            z-index: 99999;
-            align-items: center;
-            justify-content: center;
-            padding: 24px;
+            left: 0;
+            height: 2px;
+            background: var(--pf-accent);
+            transform-origin: left center;
+            pointer-events: none;
+            opacity: 0;
+            transition: transform 220ms var(--pf-ease-move), opacity 140ms ease;
         }
 
-        .lightbox-modal-backdrop.active {
-            display: flex;
-        }
-
-        .lightbox-modal-box {
-            max-width: 900px;
-            width: 100%;
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            border-radius: 20px;
-            overflow: hidden;
-            position: relative;
-            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.9);
-        }
-
-        .lightbox-close-btn {
-            position: absolute;
-            top: 16px;
-            right: 16px;
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            color: #ffffff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+        .pf-filter-btn {
+            appearance: none;
+            background: transparent;
+            border: none;
+            color: var(--pf-ink-muted);
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 600;
+            padding: 6px 2px;
             cursor: pointer;
-            font-size: 1.1rem;
-            transition: all 0.25s ease;
-            z-index: 10;
+            white-space: nowrap;
+            flex-shrink: 0;
+            touch-action: manipulation;
+            transition: color 160ms ease, transform 110ms var(--pf-ease-press);
         }
 
-        .lightbox-close-btn:hover {
-            background: #dc2626;
-            border-color: #dc2626;
+        .pf-filter-btn:active {
+            transform: scale(0.96);
         }
 
-        .lightbox-img-wrap {
-            width: 100%;
-            max-height: 520px;
-            background: #000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
+        .pf-filter-btn.active {
+            color: var(--pf-ink);
         }
 
-        .lightbox-img-wrap img {
-            width: 100%;
-            max-height: 520px;
-            object-fit: contain;
+        /* View Panel Transitions */
+        .pf-panel {
+            display: none;
         }
 
-        .lightbox-info-bar {
-            padding: 24px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            background: #0e0e12;
+        .pf-panel.active {
+            display: block;
         }
 
-        .lightbox-title-wrap h3 {
-            font-size: 1.3rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 0 0 4px 0;
+        @keyframes pfPanelEnter {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
-        .lightbox-title-wrap p {
-            color: #a1a1aa;
-            font-size: 0.88rem;
-            margin: 0;
+        .pf-panel.is-entering {
+            animation: pfPanelEnter 240ms var(--pf-ease-enter) both;
         }
 
-        /* Footer Bar */
-        .port-footer-bar {
-            padding: 18px 0;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 0.88rem;
-            color: #71717a;
+        @keyframes pfCardReveal {
+            from {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
-        .port-footer-links {
-            display: flex;
-            gap: 24px;
+        .pf-card-reveal {
+            animation: pfCardReveal 260ms var(--pf-ease-enter) both;
+            animation-delay: var(--stagger, 0ms);
         }
 
-        .port-footer-links a {
-            color: #a1a1aa;
-            text-decoration: none;
-            transition: color 0.25s ease;
-        }
-
-        /* Video Gallery Extensions & Horizontally Wide 16:9 Layout */
-        .video-grid {
+        /* Compact Full-Picture Photo Masonry (4 cols desktop / 3 tablet / 2 mobile) */
+        .pf-photo-grid {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 28px 24px;
-            margin-bottom: 50px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            align-items: start;
         }
 
-        @media (max-width: 992px) {
-            .video-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 16px;
-            }
+        .pf-masonry-col {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            min-width: 0;
         }
 
-        @media (max-width: 640px) {
-            .video-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 12px;
-                margin-bottom: 36px;
-            }
-        }
-
-        .video-card {
-            background: #0c0c10;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
+        .pf-card {
+            display: flex;
+            flex-direction: column;
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border);
+            border-radius: 8px;
             overflow: hidden;
             text-decoration: none;
             color: inherit;
+            touch-action: manipulation;
+            transition: border-color 180ms ease, background-color 180ms ease, transform 140ms var(--pf-ease-press);
+        }
+
+        .pf-card:active {
+            transform: scale(0.985);
+        }
+
+        .pf-photo-media {
+            position: relative;
+            width: 100%;
+            background: #0c0c10;
+            overflow: hidden;
+        }
+
+        /* Full uncropped image — natural aspect ratio preserved on every device */
+        .pf-photo-media img {
+            width: 100%;
+            height: auto;
+            display: block;
+            transition: transform 320ms var(--pf-ease-enter);
+        }
+
+        .pf-card-body {
+            padding: 10px 12px 11px;
             display: flex;
-            flex-direction: column;
-            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-            cursor: pointer;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            min-width: 0;
         }
 
-        .video-card:hover {
-            border-color: rgba(220, 38, 38, 0.5);
-            transform: translateY(-5px);
-            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 20px rgba(220, 38, 38, 0.15);
+        .pf-card-text {
+            min-width: 0;
+            flex: 1;
         }
 
-        .video-card-thumb {
+        .pf-card-title {
+            margin: 0;
+            font-size: 0.875rem;
+            font-weight: 700;
+            line-height: 1.3;
+            color: var(--pf-ink);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: color 160ms ease;
+        }
+
+        .pf-card-meta {
+            margin-top: 2px;
+            font-size: 0.76rem;
+            font-weight: 500;
+            color: var(--pf-ink-subtle);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .pf-feat-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--pf-accent);
+            flex-shrink: 0;
+        }
+
+        .pf-card-arrow {
+            color: var(--pf-ink-subtle);
+            font-size: 0.75rem;
+            flex-shrink: 0;
+            transition: transform 180ms var(--pf-ease-enter), color 160ms ease;
+        }
+
+        /* Video Reels Grid (Crisp 16:9 HD Frames) */
+        .pf-video-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .pf-video-media {
             position: relative;
             width: 100%;
             aspect-ratio: 16 / 9;
@@ -1015,1064 +668,984 @@ $featuredAllProjects = array_filter($allProjects, function($item) {
             overflow: hidden;
         }
 
-        .video-card-thumb img {
+        .pf-video-media img {
             width: 100%;
             height: 100%;
             object-fit: cover;
             display: block;
-            transform: scale(1.01);
-            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: transform 320ms var(--pf-ease-enter);
         }
 
-        .video-card:hover .video-card-thumb img {
-            transform: scale(1.06);
-        }
-
-        .video-card-thumb::after {
-            content: '';
+        .pf-video-scrim {
             position: absolute;
             inset: 0;
-            background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, transparent 45%, rgba(0, 0, 0, 0.75) 100%);
+            background: linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.58) 100%);
             pointer-events: none;
         }
 
-        .video-featured-tag {
+        .pf-video-duration {
             position: absolute;
-            top: 14px;
-            left: 14px;
-            color: #facc15;
+            right: 8px;
+            bottom: 8px;
+            padding: 2px 7px;
+            border-radius: 4px;
+            background: rgba(9, 9, 11, 0.86);
+            color: #ffffff;
             font-size: 0.72rem;
-            font-weight: 800;
-            letter-spacing: 0.8px;
-            text-transform: uppercase;
-            display: flex;
-            align-items: center;
-            gap: 5px;
-            z-index: 3;
-            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-        }
-
-        .video-duration-pill {
-            position: absolute;
-            bottom: 12px;
-            right: 12px;
-            background: rgba(0, 0, 0, 0.82);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            color: #ffffff;
-            font-size: 0.74rem;
             font-weight: 700;
-            padding: 3px 8px;
-            border-radius: 6px;
-            backdrop-filter: blur(8px);
-            z-index: 3;
-            font-family: inherit;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.4;
         }
 
-        .video-play-center {
+        .pf-play-glyph {
             position: absolute;
-            inset: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 2;
-            opacity: 0;
-            transition: opacity 0.3s ease;
-        }
-
-        .video-card:hover .video-play-center {
-            opacity: 1;
-        }
-
-        .video-play-btn-circle {
-            width: 50px;
-            height: 50px;
+            left: 50%;
+            top: 50%;
+            width: 44px;
+            height: 44px;
             border-radius: 50%;
-            background: #dc2626;
+            background: rgba(220, 38, 38, 0.92);
             color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.1rem;
-            box-shadow: 0 4px 20px rgba(220, 38, 38, 0.8);
-            transform: scale(0.85);
-            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background 0.3s ease;
-            padding-left: 3px;
+            padding-left: 2px;
+            font-size: 0.95rem;
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(0.88);
+            transition: opacity 180ms ease, transform 220ms var(--pf-ease-enter);
+            pointer-events: none;
         }
 
-        .video-card:hover .video-play-btn-circle {
-            transform: scale(1.05);
-            background: #ef4444;
+        /* Projects Adaptive Full-Picture Grid */
+        .pf-projects-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 16px;
+            align-items: start;
         }
 
-        .video-card-info {
-            padding: 16px 18px 20px 18px;
+        .pf-projects-grid.is-compact-pair {
+            max-width: 940px;
+        }
+
+        .pf-project-media {
+            position: relative;
+            width: 100%;
             background: #0c0c10;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-
-        .video-card-title {
-            font-size: 1.05rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 0;
-            line-height: 1.3;
-            transition: color 0.25s ease;
-        }
-
-        .video-card:hover .video-card-title {
-            color: #ff4d4d;
-        }
-
-        .video-card-sub {
-            font-size: 0.82rem;
-            color: #a1a1aa;
-            font-weight: 500;
-            margin: 0;
-        }
-
-        .video-duration-badge {
-            position: absolute;
-            bottom: 14px;
-            right: 14px;
-            background: rgba(14, 14, 18, 0.88);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: #ffffff;
-            font-size: 0.72rem;
-            font-weight: 700;
-            padding: 3px 8px;
-            border-radius: 6px;
-            backdrop-filter: blur(8px);
-            z-index: 3;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .icon-play-btn {
-            width: 52px;
-            height: 52px;
-            border-radius: 50%;
-            background: #dc2626;
-            color: #ffffff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.15rem;
-            box-shadow: 0 4px 25px rgba(220, 38, 38, 0.7);
-            transform: scale(0.85);
-            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-            padding-left: 3px;
-        }
-
-        .album-card:hover .icon-play-btn,
-        .grid-album-card:hover .icon-play-btn {
-            transform: scale(1.05);
-            background: #ef4444;
-            box-shadow: 0 6px 30px rgba(239, 68, 68, 0.9);
-        }
-
-        /* Video Modal Window */
-        .video-modal-backdrop {
-            position: fixed;
-            inset: 0;
-            background: rgba(3, 3, 5, 0.92);
-            backdrop-filter: blur(12px);
-            z-index: 9999;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.3s ease;
-            padding: 20px;
-        }
-
-        .video-modal-backdrop.active {
-            opacity: 1;
-            pointer-events: auto;
-        }
-
-        .video-modal-box {
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 20px;
-            width: 100%;
-            max-width: 920px;
             overflow: hidden;
-            position: relative;
-            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85);
+        }
+
+        .pf-project-media img {
+            width: 100%;
+            height: auto;
+            display: block;
+            transition: transform 320ms var(--pf-ease-enter);
+        }
+
+        .pf-search-wrap {
+            margin-bottom: 18px;
+            max-width: 380px;
+        }
+
+        .pf-search-field {
             display: flex;
-            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border-strong);
+            border-radius: 8px;
+            padding: 9px 14px;
+            transition: border-color 160ms ease;
         }
 
-        .video-stage-wrap {
+        .pf-search-field:focus-within {
+            border-color: var(--pf-accent);
+        }
+
+        .pf-search-field i {
+            color: var(--pf-ink-subtle);
+            font-size: 0.85rem;
+        }
+
+        .pf-search-field input {
             width: 100%;
-            background: #000000;
-            aspect-ratio: 16/9;
-            position: relative;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: var(--pf-ink);
+            font-family: inherit;
+            font-size: 0.88rem;
         }
 
-        .video-stage-wrap video {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
+        .pf-search-field input::placeholder {
+            color: var(--pf-ink-subtle);
         }
 
-        .tab-label-short {
+        /* Quiet Empty State */
+        .pf-empty-state {
             display: none;
+            padding: 40px 20px;
+            text-align: center;
+            color: var(--pf-ink-muted);
+            font-size: 0.92rem;
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border);
+            border-radius: 8px;
         }
 
-        .tab-label-full {
-            display: inline;
+        /* Closing CTA Band (Positioned AFTER work — zero AI slop) */
+        .pf-closing-cta {
+            margin-top: 56px;
+            padding: 28px 32px;
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            flex-wrap: wrap;
         }
 
-        @media (max-width: 992px) {
-            .featured-albums-grid,
-            .all-albums-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 16px;
+        .pf-closing-cta h2 {
+            margin: 0 0 4px;
+            font-size: 1.25rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--pf-ink);
+        }
+
+        .pf-closing-cta p {
+            margin: 0;
+            font-size: 0.9rem;
+            color: var(--pf-ink-muted);
+        }
+
+        .pf-cta-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--pf-accent);
+            color: #ffffff;
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 700;
+            padding: 11px 22px;
+            border-radius: 6px;
+            white-space: nowrap;
+            touch-action: manipulation;
+            transition: background-color 160ms ease, transform 120ms var(--pf-ease-press);
+        }
+
+        .pf-cta-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* Clean Footer */
+        .pf-footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid var(--pf-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            font-size: 0.84rem;
+            color: var(--pf-ink-subtle);
+        }
+
+        .pf-footer-links {
+            display: flex;
+            align-items: center;
+            gap: 22px;
+            flex-wrap: wrap;
+        }
+
+        .pf-footer-links a {
+            color: var(--pf-ink-muted);
+            text-decoration: none;
+            transition: color 160ms ease;
+        }
+
+        /* Pointer-only Hover Effects (Prevents Sticky Touch Hover on Mobile) */
+        @media (hover: hover) and (pointer: fine) {
+            .pf-back-link:hover,
+            .pf-footer-links a:hover,
+            .pf-filter-btn:hover,
+            .pf-tab-btn:hover {
+                color: var(--pf-ink);
             }
-            .book-shoot-card {
+
+            .pf-contact-btn:hover,
+            .pf-cta-btn:hover {
+                background: var(--pf-accent-hover);
+            }
+
+            .pf-card:hover {
+                border-color: var(--pf-border-strong);
+                background: var(--pf-surface-hover);
+            }
+
+            .pf-card:hover .pf-photo-media img,
+            .pf-card:hover .pf-video-media img,
+            .pf-card:hover .pf-project-media img {
+                transform: scale(1.028);
+            }
+
+            .pf-card:hover .pf-card-title {
+                color: #ffffff;
+            }
+
+            .pf-card:hover .pf-card-arrow {
+                color: var(--pf-accent-hover);
+                transform: translateX(3px);
+            }
+
+            .pf-card:hover .pf-play-glyph {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        /* Tablet Breakpoint */
+        @media (max-width: 1179px) {
+            .pf-photo-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 1023px) {
+            .pf-video-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        /* Tight Mobile Breakpoint */
+        @media (max-width: 767px) {
+            .pf-topbar-inner {
+                height: 54px;
+                padding: 0 12px;
+            }
+
+            .pf-back-link,
+            .pf-contact-btn {
+                width: 44px;
+                height: 44px;
+                padding: 0;
+                justify-content: center;
+                border-radius: 8px;
+            }
+
+            .pf-back-link {
+                background: var(--pf-surface);
+                border: 1px solid var(--pf-border);
+                color: var(--pf-ink);
+            }
+
+            .pf-nav-label {
+                display: none;
+            }
+
+            .pf-logo img {
+                height: 26px;
+            }
+
+            .pf-hero-inner {
+                padding: 20px 14px 16px;
+                gap: 14px;
                 flex-direction: column;
-                align-items: flex-start;
-                gap: 16px;
-            }
-        }
-
-        @media (max-width: 640px) {
-            /* Header */
-            .port-nav-bar {
-                padding: 12px 0;
-            }
-            .port-nav-container {
-                padding: 0 16px;
-            }
-            .port-back-link {
-                width: 38px;
-                height: 38px;
-                padding: 0;
-                justify-content: center;
-                background: rgba(255, 255, 255, 0.05);
-                border: 1px solid rgba(255, 255, 255, 0.1);
-                border-radius: 10px;
-                color: #e4e4e7;
-                font-size: 0.95rem;
-            }
-            .port-back-link .nav-text {
-                display: none;
-            }
-            .port-logo-center img {
-                height: 24px;
-            }
-            .btn-port-contact {
-                width: 38px;
-                height: 38px;
-                padding: 0;
-                justify-content: center;
-                border-radius: 10px;
-                font-size: 0.95rem;
-            }
-            .btn-port-contact .nav-text {
-                display: none;
+                align-items: stretch;
             }
 
-            /* Hero - Compact & Tight for UX on Mobile */
-            .port-hero-section {
-                padding: 22px 14px 14px 14px;
-            }
-            .port-hero-title {
-                font-size: 1.45rem;
-                letter-spacing: -0.4px;
+            .pf-hero-title {
+                font-size: 1.65rem;
                 margin-bottom: 4px;
-                font-weight: 800;
-                line-height: 1.15;
             }
-            .port-hero-subtitle {
+
+            .pf-hero-subtitle {
+                font-size: 0.84rem;
+                line-height: 1.4;
+            }
+
+            .pf-mode-switcher {
+                width: 100%;
+                grid-template-columns: repeat(3, 1fr);
+            }
+
+            .pf-tab-btn {
+                padding: 9px 8px;
+                font-size: 0.8rem;
+                gap: 5px;
+            }
+
+            .pf-tab-count {
+                font-size: 0.68rem;
+            }
+
+            .pf-main {
+                padding: 12px 12px calc(92px + env(safe-area-inset-bottom));
+            }
+
+            .pf-filter-bar-wrap {
+                margin-bottom: 14px;
+                -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+                mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+            }
+
+            .pf-filter-bar {
+                gap: 16px;
+                padding-right: 24px;
+                padding-bottom: 8px;
+            }
+
+            .pf-filter-btn {
+                font-size: 0.8rem;
+                padding: 4px 2px;
+            }
+
+            .pf-photo-grid,
+            .pf-video-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .pf-masonry-col {
+                gap: 10px;
+            }
+
+            .pf-projects-grid {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+
+            .pf-card {
+                border-radius: 6px;
+            }
+
+            .pf-card-body {
+                padding: 7px 9px 8px;
+                gap: 6px;
+            }
+
+            .pf-card-title {
                 font-size: 0.78rem;
-                margin: 0 0 12px 0;
-                opacity: 0.85;
+                line-height: 1.25;
             }
 
-            /* Switcher Pills - Slim & Compact */
-            .gallery-type-bar {
-                padding: 3px;
-                gap: 3px;
-                border-radius: 10px;
-                background: rgba(14, 14, 18, 0.96);
-                max-width: 300px;
-                width: calc(100% - 16px);
-                margin: 0 auto;
-                display: inline-flex;
-            }
-            .gallery-tab-btn {
-                flex: 1;
-                justify-content: center;
-                padding: 6px 8px;
-                font-size: 0.74rem;
-                font-weight: 600;
-                border-radius: 6px;
-                gap: 4px;
-            }
-            .gallery-tab-btn .tab-tag {
-                display: none !important;
-            }
-            .gallery-tab-btn .tab-label-full {
-                display: none !important;
-            }
-            .gallery-tab-btn .tab-label-short {
-                display: inline !important;
+            .pf-card-meta {
+                font-size: 0.68rem;
+                margin-top: 1px;
             }
 
-            /* Main Container */
-            .port-main-container {
-                padding: 14px 12px 60px;
-            }
-
-            /* Booking Callout Banner - Slim & Non-Intrusive */
-            .book-shoot-card {
-                padding: 8px 10px;
-                border-radius: 10px;
-                margin-bottom: 16px;
-                flex-direction: row;
-                align-items: center;
-                justify-content: space-between;
-                gap: 6px;
-            }
-            .book-shoot-left {
-                gap: 6px;
-                flex-shrink: 1;
-                min-width: 0;
-            }
-            .book-shoot-icon {
-                width: 28px;
-                height: 28px;
-                border-radius: 6px;
-                font-size: 0.75rem;
-                flex-shrink: 0;
-            }
-            .book-shoot-title {
-                font-size: 0.72rem !important;
-                margin: 0;
-                white-space: nowrap;
-                letter-spacing: -0.2px;
-                font-weight: 700;
-            }
-            .book-shoot-desc {
+            .pf-card-arrow {
                 display: none;
             }
-            .btn-book-shoot {
-                padding: 5px 10px;
-                font-size: 0.70rem;
-                border-radius: 6px;
-                white-space: nowrap;
-                gap: 4px;
-                flex-shrink: 0;
-            }
 
-            /* Section Headers - Clean & Compact */
-            .port-section-header {
-                margin-bottom: 10px;
-                padding-bottom: 6px;
-            }
-            .port-section-title {
-                font-size: 0.95rem !important;
-                font-weight: 700;
-            }
-            .port-section-subtitle {
-                display: none !important;
-            }
-
-            /* Dynamic Filter Pills on Mobile */
-            .filter-pills-row {
-                gap: 16px !important;
-                margin-bottom: 12px !important;
-                padding-bottom: 4px !important;
-            }
-            .cat-pill-btn,
-            .project-pill-btn {
-                font-size: 0.74rem !important;
-                padding: 2px 2px 6px 2px !important;
-            }
-
-            /* Photo Albums Grids - High Density 2-Column on Mobile */
-            .featured-albums-grid,
-            .all-albums-grid {
-                grid-template-columns: repeat(2, 1fr) !important;
-                gap: 10px !important;
-                margin-bottom: 20px;
-            }
-
-            .featured-albums-grid .album-card {
-                border-radius: 10px;
-            }
-
-            .featured-albums-grid .album-thumb-wrap {
-                height: auto !important;
-                aspect-ratio: 4 / 4.8 !important;
-            }
-
-            .featured-albums-grid .album-content-body {
-                padding: 6px 8px 8px 8px;
-            }
-
-            .featured-albums-grid .album-title-text {
-                font-size: 0.74rem !important;
-                line-height: 1.2;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .featured-albums-grid .album-badges {
-                top: 6px;
-                left: 6px;
-                gap: 3px;
-            }
-
-            .featured-albums-grid .badge-feat,
-            .featured-albums-grid .badge-cat {
-                font-size: 0.54rem !important;
-                padding: 2px 5px !important;
-            }
-
-            /* All Albums Cards (2 Columns) */
-            .all-albums-grid .grid-album-card {
-                border-radius: 10px;
-            }
-
-            .grid-thumb-box {
-                height: auto !important;
-                aspect-ratio: 4 / 4.8 !important;
-            }
-
-            .grid-card-footer {
-                padding: 6px 8px 8px 8px;
-            }
-
-            .grid-card-title {
-                font-size: 0.74rem !important;
-                line-height: 1.2;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .grid-card-cat {
-                font-size: 0.64rem;
-            }
-
-            .grid-card-arrow {
-                font-size: 0.70rem;
-            }
-
-            /* Project Cards (2 Columns) */
-            .projects-4col-grid {
-                gap: 10px !important;
-                margin-bottom: 24px !important;
-            }
-            .project-card-image-wrap {
-                aspect-ratio: 16 / 10;
-            }
-            .project-card-info {
-                padding: 6px 8px 8px 8px;
-            }
-            .project-card-cat {
-                font-size: 0.64rem;
-                color: #ef4444;
-                font-weight: 700;
-                margin-bottom: 2px;
-            }
-            .project-card-title {
-                font-size: 0.74rem !important;
-                line-height: 1.2;
-                display: -webkit-box;
-                -webkit-line-clamp: 2;
-                -webkit-box-orient: vertical;
-                overflow: hidden;
-            }
-
-            /* Video Cards (2 Columns) */
-            .video-grid {
-                gap: 10px !important;
-                margin-bottom: 24px !important;
-            }
-            .video-card-thumb {
-                aspect-ratio: 16 / 9;
-            }
-            .video-featured-tag {
-                top: 6px;
-                left: 6px;
-                font-size: 0.58rem;
-                padding: 2px 4px;
-            }
-            .video-duration-pill,
-            .video-duration-badge {
-                bottom: 6px;
+            .pf-video-duration {
                 right: 6px;
-                font-size: 0.60rem;
-                padding: 2px 5px;
-            }
-            .video-card-info {
-                padding: 6px 8px 8px 8px;
-                gap: 2px;
-            }
-            .video-card-title {
-                font-size: 0.74rem !important;
-                line-height: 1.2;
-                display: -webkit-box;
-                -webkit-line-clamp: 2;
-                -webkit-box-orient: vertical;
-                overflow: hidden;
-            }
-            .video-card-sub {
+                bottom: 6px;
                 font-size: 0.64rem;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                padding: 1px 5px;
             }
 
-            /* Footer */
-            .port-footer-bar {
-                flex-direction: column;
-                gap: 14px;
-                text-align: center;
-                padding-bottom: 75px;
+            .pf-closing-cta {
+                margin-top: 32px;
+                padding: 18px 16px;
+                gap: 12px;
             }
-            .port-footer-links {
-                justify-content: center;
-                flex-wrap: wrap;
-                gap: 14px;
+
+            .pf-closing-cta h2 {
+                font-size: 1.05rem;
+            }
+
+            .pf-closing-cta p {
                 font-size: 0.82rem;
+            }
+
+            .pf-cta-btn {
+                width: 100%;
+                justify-content: center;
+                padding: 11px 16px;
+            }
+
+            .pf-footer {
+                margin-top: 28px;
+                justify-content: center;
+                text-align: center;
+                gap: 10px;
+                font-size: 0.78rem;
+            }
+
+            .pf-footer-links {
+                justify-content: center;
+                gap: 14px;
+            }
+        }
+
+        /* Reduced Motion Support */
+        @media (prefers-reduced-motion: reduce) {
+            .pf-panel.is-entering,
+            .pf-card-reveal {
+                animation: none !important;
+            }
+
+            .pf-tab-indicator,
+            .pf-filter-indicator,
+            .pf-photo-media img,
+            .pf-video-media img,
+            .pf-project-media img,
+            .pf-card-arrow,
+            .pf-play-glyph,
+            .pf-card,
+            .pf-contact-btn,
+            .pf-cta-btn {
+                transition-duration: 0.01ms !important;
+            }
+
+            .pf-card:active,
+            .pf-contact-btn:active,
+            .pf-cta-btn:active,
+            .pf-tab-btn:active,
+            .pf-filter-btn:active {
+                transform: none !important;
             }
         }
     </style>
 </head>
 <body>
 
-    <!-- Top Sub-Nav Bar -->
-    <header class="port-nav-bar">
-        <div class="port-nav-container">
-            <a href="/index.php" class="port-back-link" title="Back to Home">
-                <i class="fa-solid fa-arrow-left"></i> <span class="nav-text">Back to Home</span>
+    <header class="pf-topbar">
+        <div class="pf-topbar-inner">
+            <a href="/" class="pf-back-link" aria-label="Back to Home">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                <span class="pf-nav-label">Home</span>
             </a>
-            <a href="/" class="port-logo-center">
-                <img src="/assets/img/icons/logo.png" alt="Falhen Logo">
+            <a href="/" class="pf-logo" aria-label="Falhen Productions Home">
+                <img src="/assets/img/icons/logo.png" alt="Falhen Productions" width="108" height="32">
             </a>
-            <a href="/contact.php" class="btn-port-contact" title="Contact Us">
-                <i class="fa-solid fa-envelope"></i> <span class="nav-text">Contact Us</span>
+            <a href="/contact" class="pf-contact-btn" aria-label="Contact Us">
+                <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+                <span class="pf-nav-label">Contact</span>
             </a>
         </div>
     </header>
 
-    <!-- Hero Stage -->
-    <section class="port-hero-section">
-        <h1 class="port-hero-title">The <span>Portfolio</span></h1>
-        <p class="port-hero-subtitle">Twelve years of stories, brands, and moments</p>
+    <section class="pf-hero" aria-label="Portfolio Header">
+        <div class="pf-hero-media" aria-hidden="true">
+            <picture>
+                <source media="(max-width: 767px)" srcset="<?php echo htmlspecialchars($headerBgMob); ?>">
+                <img src="<?php echo htmlspecialchars($headerBgDesk); ?>" alt="" fetchpriority="high" decoding="async" onerror="this.src='/assets/img/portfolio/portfolio-hero.jpg';">
+            </picture>
+        </div>
+        <div class="pf-hero-scrim" aria-hidden="true"></div>
 
-        <!-- Gallery Type Switcher Bar -->
-        <div class="gallery-type-bar">
-            <button class="gallery-tab-btn active" id="btnTypePhoto" onclick="switchGalleryType('photo')">
-                <i class="fa-solid fa-camera"></i> <span class="tab-label-full">Photo Gallery</span><span class="tab-label-short">Photo</span> <span class="tab-tag">Albums</span>
-            </button>
-            <button class="gallery-tab-btn" id="btnTypeVideo" onclick="switchGalleryType('video')">
-                <i class="fa-solid fa-film"></i> <span class="tab-label-full">Video Gallery</span><span class="tab-label-short">Video</span> <span class="tab-tag">Reels</span>
-            </button>
-            <button class="gallery-tab-btn" id="btnTypeProject" onclick="switchGalleryType('project')">
-                <i class="fa-solid fa-border-all"></i> <span class="tab-label-full">All Projects</span><span class="tab-label-short">Projects</span> <span class="tab-tag"><?php echo count($portfolioProjects); ?> projects</span>
-            </button>
+        <div class="pf-hero-inner">
+            <div class="pf-hero-copy">
+                <h1 class="pf-hero-title"><?php echo htmlspecialchars($headerTitle); ?></h1>
+                <p class="pf-hero-subtitle"><?php echo htmlspecialchars($headerSubtitle); ?></p>
+            </div>
+
+            <div class="pf-mode-switcher" id="pfModeSwitcher" role="tablist" aria-label="Portfolio media types">
+                <div class="pf-tab-indicator" id="pfTabIndicator" aria-hidden="true"></div>
+                <button type="button" role="tab" class="pf-tab-btn <?php echo $reqTab === 'photo' ? 'active' : ''; ?>" id="btnTypePhoto" data-tab="photo" aria-selected="<?php echo $reqTab === 'photo' ? 'true' : 'false'; ?>" aria-controls="photoGalleryView">
+                    Photo <span class="pf-tab-count"><?php echo count($portfolioAlbums); ?></span>
+                </button>
+                <button type="button" role="tab" class="pf-tab-btn <?php echo $reqTab === 'video' ? 'active' : ''; ?>" id="btnTypeVideo" data-tab="video" aria-selected="<?php echo $reqTab === 'video' ? 'true' : 'false'; ?>" aria-controls="videoGalleryView">
+                    Video <span class="pf-tab-count"><?php echo count($portfolioVideos); ?></span>
+                </button>
+                <button type="button" role="tab" class="pf-tab-btn <?php echo $reqTab === 'project' ? 'active' : ''; ?>" id="btnTypeProject" data-tab="project" aria-selected="<?php echo $reqTab === 'project' ? 'true' : 'false'; ?>" aria-controls="projectsGalleryView">
+                    Projects <span class="pf-tab-count"><?php echo count($portfolioProjects); ?></span>
+                </button>
+            </div>
         </div>
     </section>
 
-    <main class="port-main-container">
-        
-        <!-- Booking Callout Banner -->
-        <div class="book-shoot-card" id="bookShootCard">
-            <div class="book-shoot-left">
-                <div class="book-shoot-icon">
-                    <i class="fa-solid fa-camera-retro"></i>
-                </div>
-                <div>
-                    <h3 class="book-shoot-title">Ready to book your shoot?</h3>
-                    <p class="book-shoot-desc">Portraits, weddings, events, corporate — we've got you covered.</p>
-                </div>
-            </div>
-            <a href="/index.php#lets-talk" class="btn-book-shoot">
-                <i class="fa-regular fa-calendar-check"></i> Book a Shoot
-            </a>
-        </div>
+    <main class="pf-main">
 
-        <!-- Photo Gallery View -->
-        <div id="photoGalleryView">
-            <?php if (!empty($featuredAlbums)): ?>
-                <!-- Featured Albums Section -->
-                <div class="port-section-header">
-                    <div>
-                        <h2 class="port-section-title"><i class="fa-solid fa-star"></i> Featured Albums</h2>
-                        <p class="port-section-subtitle">Our best work, hand-picked</p>
-                    </div>
-                </div>
-
-                <div class="featured-albums-grid">
-                    <?php foreach ($featuredAlbums as $fItem): ?>
-                        <div class="album-card" onclick="window.location.href='/portfolio-photo.php?id=<?php echo $fItem['id']; ?>'">
-                            <div class="album-thumb-wrap">
-                                <div class="album-badges">
-                                    <span class="badge-feat"><i class="fa-solid fa-star"></i> FEATURED</span>
-                                    <span class="badge-cat"><?php echo htmlspecialchars(strtoupper($fItem['category'])); ?></span>
-                                </div>
-                                <img src="<?php echo htmlspecialchars($fItem['image']); ?>" alt="<?php echo htmlspecialchars($fItem['title']); ?>" loading="lazy">
-                            </div>
-                            <div class="album-content-body">
-                                <div>
-                                    <h3 class="album-title-text"><?php echo htmlspecialchars($fItem['title']); ?></h3>
-                                    <?php if (!empty($fItem['client'])): ?>
-                                        <div style="font-size: 0.8rem; color: #a1a1aa; margin-top: 4px; display: flex; align-items: center; gap: 6px;">
-                                            <i class="fa-regular fa-user" style="font-size: 0.75rem;"></i> <?php echo htmlspecialchars($fItem['client']); ?>
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-
-                <!-- All Albums Section Header -->
-                <div class="port-section-header" style="margin-top: 24px;">
-                    <div>
-                        <h2 class="port-section-title"><i class="fa-solid fa-images"></i> All Albums</h2>
-                        <p class="port-section-subtitle">Browse the full collection</p>
+        <!-- PHOTO ALBUMS VIEW -->
+        <section id="photoGalleryView" class="pf-panel <?php echo $reqTab === 'photo' ? 'active' : ''; ?>" role="tabpanel" aria-labelledby="btnTypePhoto">
+            <?php if (!empty($photoCategories)): ?>
+                <div class="pf-filter-bar-wrap">
+                    <div class="pf-filter-bar" data-filter-group="photo" role="tablist" aria-label="Filter photo albums">
+                        <div class="pf-filter-indicator" aria-hidden="true"></div>
+                        <button type="button" class="pf-filter-btn active" data-filter="all" aria-selected="true">All</button>
+                        <?php if ($hasFeaturedAlbums): ?>
+                            <button type="button" class="pf-filter-btn" data-filter="featured" aria-selected="false">Featured</button>
+                        <?php endif; ?>
+                        <?php foreach ($photoCategories as $pCat): ?>
+                            <button type="button" class="pf-filter-btn" data-filter="<?php echo htmlspecialchars(strtolower($pCat)); ?>" aria-selected="false"><?php echo htmlspecialchars($pCat); ?></button>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             <?php endif; ?>
 
-            <!-- Dynamic Category Filter Tabs -->
-            <div class="filter-pills-row">
-                <button class="cat-pill-btn active" data-filter="all" onclick="filterCategory('all', this)">ALL</button>
-                <?php
-                $photoCategories = [];
-                $seenPhotoCats = [];
-                foreach ($portfolioAlbums as $pAlb) {
-                    $rawCat = trim((string)($pAlb['category'] ?? ''));
-                    if ($rawCat === '') continue;
-                    if (strcasecmp($rawCat, 'Event') === 0) $rawCat = 'Events';
-                    $cKey = strtolower($rawCat);
-                    if (!isset($seenPhotoCats[$cKey])) {
-                        $seenPhotoCats[$cKey] = true;
-                        $photoCategories[] = $rawCat;
-                    }
-                }
-                foreach ($photoCategories as $pCat):
+            <div class="pf-photo-grid" id="photoMasonryGrid">
+                <?php foreach ($portfolioAlbums as $idx => $item):
+                    $normCat = trim((string)($item['category'] ?? 'Photography'));
+                    if (strcasecmp($normCat, 'Event') === 0) $normCat = 'Events';
+                    $thumbSrc = formatPortfolioThumbUrl($item['image'] ?? '', 760);
+                    $isFeat   = !empty($item['featured']);
                 ?>
-                    <button class="cat-pill-btn" data-filter="<?php echo htmlspecialchars($pCat); ?>" onclick="filterCategory('<?php echo htmlspecialchars($pCat, ENT_QUOTES); ?>', this)"><?php echo htmlspecialchars(strtoupper($pCat)); ?></button>
-                <?php endforeach; ?>
-            </div>
-
-            <!-- All Albums 3-Column Grid -->
-            <div class="all-albums-grid" id="allAlbumsGrid">
-                <?php foreach ($portfolioAlbums as $item):
-                    $normItemCat = trim((string)($item['category'] ?? ''));
-                    if (strcasecmp($normItemCat, 'Event') === 0) $normItemCat = 'Events';
-                ?>
-                    <div class="grid-album-card" data-cat="<?php echo htmlspecialchars(strtolower($normItemCat)); ?>" onclick="window.location.href='/portfolio-photo.php?id=<?php echo $item['id']; ?>'">
-                        <div class="grid-thumb-box">
-                            <?php if (!empty($item['featured'])): ?>
-                                <div class="grid-star-badge"><i class="fa-solid fa-star"></i></div>
-                            <?php endif; ?>
-                            <img src="<?php echo htmlspecialchars($item['image']); ?>" alt="<?php echo htmlspecialchars($item['title']); ?>">
-                            <div class="album-overlay-center">
-                                <div class="icon-view-btn">
-                                    <i class="fa-regular fa-image"></i>
+                    <a class="pf-card pf-photo-card"
+                       href="/portfolio-photo.php?id=<?php echo (int)$item['id']; ?>"
+                       data-cat="<?php echo htmlspecialchars(strtolower($normCat)); ?>"
+                       data-featured="<?php echo $isFeat ? '1' : '0'; ?>">
+                        <div class="pf-photo-media">
+                            <img src="<?php echo htmlspecialchars($thumbSrc); ?>"
+                                 alt="<?php echo htmlspecialchars($item['title'] ?? 'Photo album'); ?>"
+                                 loading="<?php echo $idx < 6 ? 'eager' : 'lazy'; ?>"
+                                 decoding="async">
+                        </div>
+                        <div class="pf-card-body">
+                            <div class="pf-card-text">
+                                <h2 class="pf-card-title"><?php echo htmlspecialchars($item['title'] ?? ''); ?></h2>
+                                <div class="pf-card-meta">
+                                    <?php if ($isFeat): ?><span class="pf-feat-dot" title="Featured"></span><?php endif; ?>
+                                    <span><?php echo htmlspecialchars($normCat); ?></span>
                                 </div>
                             </div>
+                            <i class="fa-solid fa-arrow-right pf-card-arrow" aria-hidden="true"></i>
                         </div>
-                        <div class="grid-card-footer">
-                            <div>
-                                <h4 class="grid-card-title"><?php echo htmlspecialchars($item['title']); ?></h4>
-                                <span class="grid-card-cat"><?php echo htmlspecialchars($item['category']); ?></span>
-                            </div>
-                            <i class="fa-solid fa-chevron-right grid-card-arrow"></i>
-                        </div>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+            <div class="pf-empty-state" id="photoEmptyState">No photo albums in this category yet.</div>
+        </section>
+
+        <!-- VIDEO REELS VIEW -->
+        <section id="videoGalleryView" class="pf-panel <?php echo $reqTab === 'video' ? 'active' : ''; ?>" role="tabpanel" aria-labelledby="btnTypeVideo">
+            <?php if (count($videoCategories) > 1): ?>
+                <div class="pf-filter-bar-wrap">
+                    <div class="pf-filter-bar" data-filter-group="video" role="tablist" aria-label="Filter video reels">
+                        <div class="pf-filter-indicator" aria-hidden="true"></div>
+                        <button type="button" class="pf-filter-btn active" data-filter="all" aria-selected="true">All</button>
+                        <?php foreach ($videoCategories as $vCat): ?>
+                            <button type="button" class="pf-filter-btn" data-filter="<?php echo htmlspecialchars(strtolower($vCat)); ?>" aria-selected="false"><?php echo htmlspecialchars($vCat); ?></button>
+                        <?php endforeach; ?>
                     </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-
-        <!-- Video Gallery View -->
-        <div id="videoGalleryView" style="display: none;">
-            <!-- Video Category Filter Tabs -->
-            <div class="filter-pills-row">
-                <button class="cat-pill-btn active" onclick="filterVideoCategory('all', this)">ALL</button>
-                <?php
-                $videoCategories = [];
-                foreach ($portfolioVideos as $vItem) {
-                    if (!empty($vItem['category']) && !in_array($vItem['category'], $videoCategories)) {
-                        $videoCategories[] = $vItem['category'];
-                    }
-                }
-                foreach ($videoCategories as $cat):
-                ?>
-                    <button class="cat-pill-btn" onclick="filterVideoCategory('<?php echo htmlspecialchars($cat); ?>', this)"><?php echo htmlspecialchars(strtoupper($cat)); ?></button>
-                <?php endforeach; ?>
-            </div>
-
-            <!-- All Video Productions 3-Column Grid (Horizontally Wide 16:9 Widescreen) -->
-            <div class="video-grid" id="allVideosGrid">
-                <?php foreach ($portfolioVideos as $vItem): ?>
-                    <div class="video-card" data-cat="<?php echo htmlspecialchars($vItem['category']); ?>" onclick="window.location.href='/portfolio-video.php?id=<?php echo $vItem['id']; ?>'">
-                        <div class="video-card-thumb">
-                            <?php if (!empty($vItem['featured'])): ?>
-                                <div class="video-featured-tag">
-                                    <i class="fa-solid fa-star"></i> FEATURED
-                                </div>
-                            <?php endif; ?>
-                            <img src="<?php echo htmlspecialchars($vItem['image']); ?>" alt="<?php echo htmlspecialchars($vItem['title']); ?>" loading="lazy">
-                            <?php if (!empty($vItem['duration'])): ?>
-                                <div class="video-duration-pill">
-                                    <?php echo htmlspecialchars($vItem['duration']); ?>
-                                </div>
-                            <?php endif; ?>
-                            <div class="video-play-center">
-                                <div class="video-play-btn-circle">
-                                    <i class="fa-solid fa-play"></i>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="video-card-info">
-                            <h4 class="video-card-title"><?php echo htmlspecialchars($vItem['title']); ?></h4>
-                            <div class="video-card-sub"><?php echo htmlspecialchars(!empty($vItem['client']) ? $vItem['client'] : $vItem['category']); ?></div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-
-        <!-- Projects Gallery View -->
-        <div id="projectsGalleryView" style="display: none;">
-            <!-- Category Filter Tabs -->
-            <div class="filter-pills-row">
-                <button class="project-pill-btn active" onclick="filterProjectsCategory('all', this)">ALL WORK</button>
-                <button class="project-pill-btn" onclick="filterProjectsCategory('Corporate', this)">CORPORATE</button>
-                <button class="project-pill-btn" onclick="filterProjectsCategory('Events', this)">EVENTS</button>
-            </div>
-
-            <!-- Search Bar Matching Reference Mockup -->
-            <div class="port-search-bar-wrap">
-                <div class="port-search-box">
-                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                    <input type="text" id="projectSearchInput" placeholder="Search by keyword, e.g. Live Streaming" oninput="filterProjectsKeyword(this.value)">
-                    <span class="search-end-icon"><i class="fa-solid fa-link"></i></span>
                 </div>
-            </div>
+            <?php endif; ?>
 
-            <!-- Projects 4-Column Grid (2-Column on Mobile) -->
-            <div class="projects-4col-grid" id="projectsGrid">
-                <?php foreach ($portfolioProjects as $pItem): ?>
-                    <div class="project-card" data-cat="<?php echo htmlspecialchars($pItem['category']); ?>" onclick="window.location.href='/portfolio-project.php?id=<?php echo $pItem['id']; ?>'">
-                        <div class="project-card-image-wrap">
-                            <img src="<?php echo htmlspecialchars(getCloudinaryUrl($pItem['image'] ?? 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg')); ?>" alt="<?php echo htmlspecialchars($pItem['title']); ?>" onerror="this.src='https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg';">
-                            <?php if (!empty($pItem['featured'])): ?>
-                                <div class="project-star-badge"><i class="fa-solid fa-star"></i></div>
+            <div class="pf-video-grid" id="allVideosGrid">
+                <?php foreach ($portfolioVideos as $vItem):
+                    $vMedia  = resolvePortfolioVideoMedia($vItem);
+                    $vCat    = trim((string)($vItem['category'] ?? 'Film'));
+                    $vClient = trim((string)($vItem['client'] ?? ''));
+                    $vMeta   = $vClient !== '' && strcasecmp($vClient, (string)($vItem['title'] ?? '')) !== 0 ? $vClient : $vCat;
+                ?>
+                    <a class="pf-card pf-video-card"
+                       href="/portfolio-video.php?id=<?php echo (int)$vItem['id']; ?>"
+                       data-cat="<?php echo htmlspecialchars(strtolower($vCat)); ?>">
+                        <div class="pf-video-media">
+                            <img src="<?php echo htmlspecialchars($vMedia['src']); ?>"
+                                 <?php if ($vMedia['sd'] !== ''): ?>data-fallback-sd="<?php echo htmlspecialchars($vMedia['sd']); ?>"<?php endif; ?>
+                                 <?php if ($vMedia['hq'] !== ''): ?>data-fallback-hq="<?php echo htmlspecialchars($vMedia['hq']); ?>"<?php endif; ?>
+                                 alt="<?php echo htmlspecialchars($vItem['title'] ?? 'Video production'); ?>"
+                                 width="640"
+                                 height="360"
+                                 loading="lazy"
+                                 decoding="async">
+                            <div class="pf-video-scrim" aria-hidden="true"></div>
+                            <span class="pf-play-glyph" aria-hidden="true"><i class="fa-solid fa-play"></i></span>
+                            <?php if (!empty($vItem['duration'])): ?>
+                                <span class="pf-video-duration"><?php echo htmlspecialchars($vItem['duration']); ?></span>
                             <?php endif; ?>
                         </div>
-                        <div class="project-card-info">
-                            <div class="project-card-cat"><?php echo htmlspecialchars($pItem['category'] ?? 'Events'); ?></div>
-                            <h4 class="project-card-title"><?php echo htmlspecialchars($pItem['title']); ?></h4>
+                        <div class="pf-card-body">
+                            <div class="pf-card-text">
+                                <h2 class="pf-card-title"><?php echo htmlspecialchars($vItem['title'] ?? ''); ?></h2>
+                                <div class="pf-card-meta">
+                                    <?php if (!empty($vItem['featured'])): ?><span class="pf-feat-dot" title="Featured"></span><?php endif; ?>
+                                    <span><?php echo htmlspecialchars($vMeta); ?></span>
+                                </div>
+                            </div>
+                            <i class="fa-solid fa-arrow-right pf-card-arrow" aria-hidden="true"></i>
                         </div>
-                    </div>
+                    </a>
                 <?php endforeach; ?>
             </div>
-        </div>
+            <div class="pf-empty-state" id="videoEmptyState">No video reels in this category yet.</div>
+        </section>
 
-        <!-- Footer Bar -->
-        <div class="port-footer-bar">
-            <div>© 2026 Falhen Productions. All rights reserved.</div>
-            <div class="port-footer-links">
-                <a href="/">Home</a>
-                <a href="/about.php">About</a>
-                <a href="/services.php">Services</a>
-                <a href="/portfolio.php">Portfolio</a>
-                <a href="/careers.php">Careers</a>
-                <a href="/contact.php">Contact</a>
+        <!-- PROJECTS / CASE STUDIES VIEW -->
+        <section id="projectsGalleryView" class="pf-panel <?php echo $reqTab === 'project' ? 'active' : ''; ?>" role="tabpanel" aria-labelledby="btnTypeProject">
+            <?php if (count($portfolioProjects) > 4): ?>
+                <?php if (count($projectCategories) > 1): ?>
+                    <div class="pf-filter-bar-wrap">
+                        <div class="pf-filter-bar" data-filter-group="project" role="tablist" aria-label="Filter projects">
+                            <div class="pf-filter-indicator" aria-hidden="true"></div>
+                            <button type="button" class="pf-filter-btn active" data-filter="all" aria-selected="true">All</button>
+                            <?php foreach ($projectCategories as $prCat): ?>
+                                <button type="button" class="pf-filter-btn" data-filter="<?php echo htmlspecialchars(strtolower($prCat)); ?>" aria-selected="false"><?php echo htmlspecialchars($prCat); ?></button>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+                <div class="pf-search-wrap">
+                    <label class="pf-search-field" for="projectSearchInput">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" id="projectSearchInput" placeholder="Search projects..." autocomplete="off">
+                    </label>
+                </div>
+            <?php endif; ?>
+
+            <div class="pf-projects-grid <?php echo count($portfolioProjects) <= 2 ? 'is-compact-pair' : ''; ?>" id="projectsGrid">
+                <?php foreach ($portfolioProjects as $pItem):
+                    $pCat    = trim((string)($pItem['category'] ?? 'Production'));
+                    if (strcasecmp($pCat, 'Event') === 0) $pCat = 'Events';
+                    $pClient = trim((string)($pItem['client'] ?? ''));
+                    $pImg    = formatPortfolioThumbUrl($pItem['image'] ?? '', 900);
+                ?>
+                    <a class="pf-card pf-project-card"
+                       href="/portfolio-project.php?id=<?php echo (int)$pItem['id']; ?>"
+                       data-cat="<?php echo htmlspecialchars(strtolower($pCat)); ?>"
+                       data-search="<?php echo htmlspecialchars(strtolower(($pItem['title'] ?? '') . ' ' . $pCat . ' ' . $pClient)); ?>">
+                        <div class="pf-project-media">
+                            <img src="<?php echo htmlspecialchars($pImg); ?>"
+                                 alt="<?php echo htmlspecialchars($pItem['title'] ?? 'Project case study'); ?>"
+                                 loading="lazy"
+                                 decoding="async">
+                        </div>
+                        <div class="pf-card-body">
+                            <div class="pf-card-text">
+                                <h2 class="pf-card-title"><?php echo htmlspecialchars($pItem['title'] ?? ''); ?></h2>
+                                <div class="pf-card-meta">
+                                    <?php if (!empty($pItem['featured'])): ?><span class="pf-feat-dot" title="Featured"></span><?php endif; ?>
+                                    <span><?php echo htmlspecialchars($pClient !== '' ? ($pCat . ' · ' . $pClient) : $pCat); ?></span>
+                                </div>
+                            </div>
+                            <i class="fa-solid fa-arrow-right pf-card-arrow" aria-hidden="true"></i>
+                        </div>
+                    </a>
+                <?php endforeach; ?>
             </div>
-        </div>
+            <div class="pf-empty-state" id="projectsEmptyState">No matching projects found.</div>
+        </section>
 
+        <!-- Quiet Closing CTA (After Work) -->
+        <aside class="pf-closing-cta" aria-label="Book a production">
+            <div>
+                <h2>Planning a shoot or live production?</h2>
+                <p>Commercial films, brand campaigns, concerts, and editorial photography.</p>
+            </div>
+            <a href="/#lets-talk" class="pf-cta-btn">
+                Book a Discovery Call <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+        </aside>
+
+        <footer class="pf-footer">
+            <div>&copy; <?php echo date('Y'); ?> Falhen Productions. All rights reserved.</div>
+            <nav class="pf-footer-links" aria-label="Footer navigation">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/services">Services</a>
+                <a href="/portfolio">Portfolio</a>
+                <a href="/careers">Careers</a>
+                <a href="/contact">Contact</a>
+            </nav>
+        </footer>
     </main>
 
-    <!-- Lightbox Modal (Photo) -->
-    <div class="lightbox-modal-backdrop" id="lightboxModal">
-        <div class="lightbox-modal-box">
-            <button class="lightbox-close-btn" onclick="closeLightbox()">&times;</button>
-            <div class="lightbox-img-wrap">
-                <img id="lightboxImg" src="" alt="Album Preview">
-            </div>
-            <div class="lightbox-info-bar">
-                <div class="lightbox-title-wrap">
-                    <h3 id="lightboxTitle">Album Title</h3>
-                    <p id="lightboxDesc">Album Description</p>
-                </div>
-                <a href="/index.php#lets-talk" class="btn-book-shoot" style="padding: 10px 18px; font-size:0.85rem;">
-                    <i class="fa-regular fa-paper-plane"></i> Inquire Project
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <!-- Video Lightbox Modal -->
-    <div class="video-modal-backdrop" id="videoModal">
-        <div class="video-modal-box">
-            <button class="lightbox-close-btn" onclick="closeVideoModal()">&times;</button>
-            <div class="video-stage-wrap">
-                <video id="videoModalPlayer" controls preload="metadata">
-                    <source src="" type="video/mp4">
-                    Your browser does not support the video tag.
-                </video>
-            </div>
-            <div class="lightbox-info-bar">
-                <div class="lightbox-title-wrap">
-                    <h3 id="videoModalTitle">Video Title</h3>
-                    <p id="videoModalDesc">Video Description</p>
-                </div>
-                <a href="/index.php#lets-talk" class="btn-book-shoot" style="padding: 10px 18px; font-size:0.85rem;">
-                    <i class="fa-regular fa-calendar-check"></i> Book Video Shoot
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <!-- Interactive Scripts -->
-    <script>
-        const albumsData = <?php echo json_encode($portfolioAlbums); ?>;
-        const videosData = <?php echo json_encode($portfolioVideos); ?>;
-        const portfolioProjectsData = <?php echo json_encode($portfolioProjects); ?>;
-
-        function switchGalleryType(type) {
-            const btnPhoto = document.getElementById('btnTypePhoto');
-            const btnVideo = document.getElementById('btnTypeVideo');
-            const btnProject = document.getElementById('btnTypeProject');
-            const photoView = document.getElementById('photoGalleryView');
-            const videoView = document.getElementById('videoGalleryView');
-            const projectView = document.getElementById('projectsGalleryView');
-            const bookShootCard = document.getElementById('bookShootCard');
-
-            if (btnPhoto) btnPhoto.classList.remove('active');
-            if (btnVideo) btnVideo.classList.remove('active');
-            if (btnProject) btnProject.classList.remove('active');
-
-            if (photoView) photoView.style.display = 'none';
-            if (videoView) videoView.style.display = 'none';
-            if (projectView) projectView.style.display = 'none';
-
-            if (type === 'video') {
-                if (btnVideo) btnVideo.classList.add('active');
-                if (videoView) videoView.style.display = 'block';
-                if (bookShootCard) bookShootCard.style.display = 'flex';
-            } else if (type === 'project' || type === 'all') {
-                if (btnProject) btnProject.classList.add('active');
-                if (projectView) projectView.style.display = 'block';
-                if (bookShootCard) bookShootCard.style.display = 'flex';
-            } else {
-                if (btnPhoto) btnPhoto.classList.add('active');
-                if (photoView) photoView.style.display = 'block';
-                if (bookShootCard) bookShootCard.style.display = 'flex';
-            }
-
-            try {
-                const url = new URL(window.location.href);
-                url.searchParams.set('tab', type);
-                window.history.replaceState({}, '', url.toString());
-            } catch(e) {}
-        }
-
-        function filterCategory(cat, btn) {
-            const buttons = document.querySelectorAll('#photoGalleryView .cat-pill-btn');
-            buttons.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            const normTarget = (cat || 'all').toLowerCase() === 'event' ? 'events' : (cat || 'all').toLowerCase();
-            const cards = document.querySelectorAll('#allAlbumsGrid .grid-album-card');
-            cards.forEach(card => {
-                const rawCardCat = (card.getAttribute('data-cat') || '').toLowerCase();
-                const cardCat = rawCardCat === 'event' ? 'events' : rawCardCat;
-                if (normTarget === 'all' || cardCat === normTarget) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-        }
-
-        function filterVideoCategory(cat, btn) {
-            const buttons = document.querySelectorAll('#videoGalleryView .cat-pill-btn');
-            buttons.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            const cards = document.querySelectorAll('#allVideosGrid .video-card, #allVideosGrid .grid-album-card');
-            const target = (cat || 'all').toLowerCase();
-            cards.forEach(card => {
-                const cardCat = (card.getAttribute('data-cat') || '').toLowerCase();
-                if (target === 'all' || cardCat === target || cardCat.includes(target) || target.includes(cardCat)) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-        }
-
-        function filterProjectsCategory(cat, btn) {
-            const buttons = document.querySelectorAll('#projectsGalleryView .project-pill-btn, #projectsGalleryView .cat-pill-btn');
-            buttons.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            const cards = document.querySelectorAll('#projectsGrid .project-card, #projectsGrid .grid-album-card');
-            const target = (cat || 'all').toLowerCase();
-            cards.forEach(card => {
-                const cardCat = (card.getAttribute('data-cat') || '').toLowerCase();
-                if (
-                    target === 'all' || 
-                    cardCat === target || 
-                    (target === 'events' && (cardCat === 'event' || cardCat === 'events')) ||
-                    (target === 'corporate' && (cardCat === 'corporate' || cardCat.includes('corp'))) ||
-                    cardCat.includes(target) || 
-                    target.includes(cardCat)
-                ) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-        }
-
-        function filterProjectsKeyword(query) {
-            const q = (query || '').toLowerCase().trim();
-            const cards = document.querySelectorAll('#projectsGrid .project-card, #projectsGrid .grid-album-card');
-            cards.forEach(card => {
-                const text = (card.innerText || '').toLowerCase();
-                if (!q || text.includes(q)) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-        }
-
-        function openLightbox(id) {
-            const album = albumsData[id];
-            if (!album) return;
-
-            document.getElementById('lightboxImg').src = album.image;
-            document.getElementById('lightboxTitle').textContent = album.title;
-            document.getElementById('lightboxDesc').textContent = `${album.category} • Client: ${album.client} — ${album.desc}`;
-            
-            const modal = document.getElementById('lightboxModal');
-            if (modal) modal.classList.add('active');
-        }
-
-        function closeLightbox() {
-            const modal = document.getElementById('lightboxModal');
-            if (modal) modal.classList.remove('active');
-        }
-
-        function extractYouTubeIdJS(urlOrId) {
-            if (!urlOrId) return '';
-            urlOrId = urlOrId.trim();
-            if (/^[a-zA-Z0-9_-]{11}$/.test(urlOrId)) return urlOrId;
-            const m = urlOrId.match(/(?:v=|\/embed\/|\/watch\?v=|youtu\.be\/|\/v\/)([a-zA-Z0-9_-]{11})/i);
-            return m ? m[1] : '';
-        }
-
-        function openVideoModal(id) {
-            const video = videosData[id];
-            if (!video) return;
-
-            const modal = document.getElementById('videoModal');
-            if (!modal) return;
-            const stageWrap = modal.querySelector('.video-stage-wrap');
-            const titleEl = document.getElementById('videoModalTitle');
-            const descEl = document.getElementById('videoModalDesc');
-
-            const ytId = extractYouTubeIdJS(video.video_url || '');
-
-            if (stageWrap) {
-                if (ytId) {
-                    stageWrap.innerHTML = `<iframe src="https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="width:100%; height:100%; min-height:400px; aspect-ratio:16/9; border-radius:12px; border:none;"></iframe>`;
-                } else {
-                    stageWrap.innerHTML = `<video id="videoModalPlayer" controls autoplay style="width:100%; height:100%; aspect-ratio:16/9; border-radius:12px;"><source src="${video.video_url}" type="video/mp4">Your browser does not support video.</video>`;
-                }
-            }
-
-            if (titleEl) titleEl.textContent = video.title;
-            if (descEl) descEl.textContent = `${video.category} • Client: ${video.client || 'Falhen'} (${video.duration || '0:00'})`;
-
-            modal.classList.add('active');
-        }
-
-        function closeVideoModal() {
-            const modal = document.getElementById('videoModal');
-            if (!modal) return;
-            const stageWrap = modal.querySelector('.video-stage-wrap');
-            if (stageWrap) {
-                stageWrap.innerHTML = '';
-            }
-            modal.classList.remove('active');
-        }
-
-        // Close modals on backdrop click
-        const lbModal = document.getElementById('lightboxModal');
-        if (lbModal) {
-            lbModal.addEventListener('click', function(e) {
-                if (e.target === this) {
-                    closeLightbox();
-                }
-            });
-        }
-        const vModal = document.getElementById('videoModal');
-        if (vModal) {
-            vModal.addEventListener('click', function(e) {
-                if (e.target === this) {
-                    closeVideoModal();
-                }
-            });
-        }
-
-        // Initialize tab based on URL parameter (e.g., ?tab=all or ?type=all)
-        document.addEventListener('DOMContentLoaded', function() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const tabParam = urlParams.get('tab') || urlParams.get('type');
-            if (tabParam === 'project' || tabParam === 'all') {
-                switchGalleryType('project');
-            } else if (tabParam === 'video') {
-                switchGalleryType('video');
-            } else if (tabParam === 'photo') {
-                switchGalleryType('photo');
-            }
-        });
-    </script>
-
-    <!-- Fixed Mobile Floating Bottom Dock Navigation Widget -->
-    <nav class="mobile-bottom-dock">
+    <!-- Fixed Mobile Bottom Dock -->
+    <nav class="mobile-bottom-dock" aria-label="Mobile navigation">
         <a href="/" class="dock-item">
-            <div class="dock-icon-box"><i class="fa-solid fa-house"></i></div>
+            <div class="dock-icon-box"><i class="fa-solid fa-house" aria-hidden="true"></i></div>
             <span class="dock-label">HOME</span>
         </a>
-        <a href="/services.php" class="dock-item">
-            <div class="dock-icon-box"><i class="fa-solid fa-briefcase"></i></div>
+        <a href="/services" class="dock-item">
+            <div class="dock-icon-box"><i class="fa-solid fa-briefcase" aria-hidden="true"></i></div>
             <span class="dock-label">SERVICES</span>
         </a>
-        <a href="/portfolio.php" class="dock-item active">
-            <div class="dock-icon-box"><i class="fa-solid fa-film"></i></div>
+        <a href="/portfolio" class="dock-item active" aria-current="page">
+            <div class="dock-icon-box"><i class="fa-solid fa-film" aria-hidden="true"></i></div>
             <span class="dock-label">WORK</span>
         </a>
-        <a href="/contact.php" class="dock-item">
-            <div class="dock-icon-box"><i class="fa-solid fa-envelope"></i></div>
+        <a href="/contact" class="dock-item">
+            <div class="dock-icon-box"><i class="fa-solid fa-envelope" aria-hidden="true"></i></div>
             <span class="dock-label">CONTACT</span>
         </a>
-        <button type="button" class="dock-item dock-top-btn" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
-            <div class="dock-icon-box"><i class="fa-solid fa-arrow-up"></i></div>
+        <button type="button" class="dock-item dock-top-btn" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" aria-label="Back to top">
+            <div class="dock-icon-box"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></div>
             <span class="dock-label">TOP</span>
         </button>
     </nav>
+
+    <script>
+    (function() {
+        'use strict';
+
+        var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var switcher = document.getElementById('pfModeSwitcher');
+        var tabIndicator = document.getElementById('pfTabIndicator');
+        var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.pf-tab-btn'));
+        var panels = {
+            photo: document.getElementById('photoGalleryView'),
+            video: document.getElementById('videoGalleryView'),
+            project: document.getElementById('projectsGalleryView')
+        };
+
+        // Store original photo card order for balanced responsive masonry reflow
+        var photoGrid = document.getElementById('photoMasonryGrid');
+        var photoCards = photoGrid ? Array.prototype.slice.call(photoGrid.querySelectorAll('.pf-photo-card')) : [];
+        var currentPhotoFilter = 'all';
+
+        function getTargetPhotoColumns() {
+            var w = window.innerWidth;
+            if (w >= 1180) return 4;
+            if (w >= 768) return 3;
+            return 2;
+        }
+
+        function layoutPhotoMasonry(animate) {
+            if (!photoGrid) return;
+            var visible = photoCards.filter(function(card) {
+                var cat = card.getAttribute('data-cat') || '';
+                var feat = card.getAttribute('data-featured') === '1';
+                if (currentPhotoFilter === 'all') return true;
+                if (currentPhotoFilter === 'featured') return feat;
+                return cat === currentPhotoFilter;
+            });
+
+            var emptyEl = document.getElementById('photoEmptyState');
+            if (emptyEl) emptyEl.style.display = visible.length === 0 ? 'block' : 'none';
+
+            var targetCols = getTargetPhotoColumns();
+            var colCount = Math.max(1, Math.min(targetCols, visible.length || 1));
+            photoGrid.style.gridTemplateColumns = 'repeat(' + colCount + ', minmax(0, 1fr))';
+            photoGrid.innerHTML = '';
+
+            var cols = [];
+            var colHeights = [];
+            for (var c = 0; c < colCount; c++) {
+                var colEl = document.createElement('div');
+                colEl.className = 'pf-masonry-col';
+                photoGrid.appendChild(colEl);
+                cols.push(colEl);
+                colHeights.push(0);
+            }
+
+            visible.forEach(function(card, idx) {
+                // Place left-to-right across shortest column using natural aspect ratio when available
+                var bestCol = 0;
+                for (var i = 1; i < colCount; i++) {
+                    if (colHeights[i] < colHeights[bestCol]) bestCol = i;
+                }
+                var img = card.querySelector('img');
+                var ratio = (img && img.naturalWidth > 0 && img.naturalHeight > 0)
+                    ? (img.naturalHeight / img.naturalWidth)
+                    : 1.25;
+                colHeights[bestCol] += ratio + 0.18;
+
+                card.classList.remove('pf-card-reveal');
+                if (animate && !reducedMotion) {
+                    card.style.setProperty('--stagger', Math.min(idx * 26, 200) + 'ms');
+                    void card.offsetWidth;
+                    card.classList.add('pf-card-reveal');
+                }
+                cols[bestCol].appendChild(card);
+            });
+        }
+
+        // Rebalance masonry once portraits/landscapes report natural dimensions
+        var rebalanceTimer = null;
+        photoCards.forEach(function(card) {
+            var img = card.querySelector('img');
+            if (img && !img.complete) {
+                img.addEventListener('load', function() {
+                    clearTimeout(rebalanceTimer);
+                    rebalanceTimer = setTimeout(function() { layoutPhotoMasonry(false); }, 90);
+                }, { once: true });
+            }
+        });
+
+        // Sliding indicator helper (GPU transform only — no layout animation)
+        function moveIndicator(container, indicator, activeEl, immediate) {
+            if (!container || !indicator || !activeEl) return;
+            var left = activeEl.offsetLeft;
+            var width = activeEl.offsetWidth;
+            if (!width) return;
+            if (immediate) indicator.style.transition = 'none';
+            indicator.style.width = '1px';
+            indicator.style.transform = 'translateX(' + left + 'px) scaleX(' + width + ')';
+            indicator.style.opacity = '1';
+            if (immediate) {
+                void indicator.offsetWidth;
+                indicator.style.transition = '';
+            }
+        }
+
+        function syncFilterIndicators(immediate) {
+            document.querySelectorAll('.pf-filter-bar').forEach(function(bar) {
+                var ind = bar.querySelector('.pf-filter-indicator');
+                var active = bar.querySelector('.pf-filter-btn.active');
+                moveIndicator(bar, ind, active, immediate);
+            });
+        }
+
+        function switchGalleryType(type, updateUrl) {
+            if (type === 'all') type = 'project';
+            if (!panels[type]) type = 'photo';
+
+            tabButtons.forEach(function(btn) {
+                var isMatch = btn.getAttribute('data-tab') === type;
+                btn.classList.toggle('active', isMatch);
+                btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+                if (isMatch) {
+                    moveIndicator(switcher, tabIndicator, btn, !updateUrl);
+                }
+            });
+
+            Object.keys(panels).forEach(function(key) {
+                var panel = panels[key];
+                if (!panel) return;
+                var isMatch = key === type;
+                panel.classList.toggle('active', isMatch);
+                panel.classList.remove('is-entering');
+                if (isMatch && updateUrl && !reducedMotion) {
+                    void panel.offsetWidth;
+                    panel.classList.add('is-entering');
+                }
+            });
+
+            if (type === 'photo') {
+                layoutPhotoMasonry(Boolean(updateUrl));
+            }
+            syncFilterIndicators(!updateUrl);
+
+            if (updateUrl) {
+                try {
+                    var url = new URL(window.location.href);
+                    url.searchParams.set('tab', type);
+                    url.searchParams.delete('type');
+                    window.history.replaceState({}, '', url.toString());
+                } catch (e) {}
+            }
+        }
+
+        tabButtons.forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                switchGalleryType(btn.getAttribute('data-tab'), true);
+            });
+        });
+
+        // Filter bar handlers (Photo, Video, Projects)
+        document.querySelectorAll('.pf-filter-bar').forEach(function(bar) {
+            var group = bar.getAttribute('data-filter-group');
+            var indicator = bar.querySelector('.pf-filter-indicator');
+            var buttons = Array.prototype.slice.call(bar.querySelectorAll('.pf-filter-btn'));
+
+            buttons.forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    var filter = (btn.getAttribute('data-filter') || 'all').toLowerCase();
+                    buttons.forEach(function(b) {
+                        var isAct = b === btn;
+                        b.classList.toggle('active', isAct);
+                        b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+                    });
+                    moveIndicator(bar, indicator, btn, false);
+                    btn.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', inline: 'nearest', block: 'nearest' });
+
+                    if (group === 'photo') {
+                        currentPhotoFilter = filter;
+                        layoutPhotoMasonry(true);
+                    } else if (group === 'video') {
+                        var vCards = Array.prototype.slice.call(document.querySelectorAll('#allVideosGrid .pf-video-card'));
+                        var vShown = 0;
+                        vCards.forEach(function(card) {
+                            var cat = (card.getAttribute('data-cat') || '').toLowerCase();
+                            var match = (filter === 'all' || cat === filter);
+                            card.style.display = match ? 'flex' : 'none';
+                            card.classList.remove('pf-card-reveal');
+                            if (match) {
+                                if (!reducedMotion) {
+                                    card.style.setProperty('--stagger', Math.min(vShown * 26, 180) + 'ms');
+                                    void card.offsetWidth;
+                                    card.classList.add('pf-card-reveal');
+                                }
+                                vShown++;
+                            }
+                        });
+                        var vEmpty = document.getElementById('videoEmptyState');
+                        if (vEmpty) vEmpty.style.display = vShown === 0 ? 'block' : 'none';
+                    } else if (group === 'project') {
+                        filterProjects(filter, (document.getElementById('projectSearchInput') || {}).value || '');
+                    }
+                });
+            });
+        });
+
+        // Projects category + keyword search (active when >4 projects)
+        var currentProjectFilter = 'all';
+        function filterProjects(catFilter, query) {
+            if (catFilter !== null) currentProjectFilter = catFilter;
+            var q = (query || '').toLowerCase().trim();
+            var cards = Array.prototype.slice.call(document.querySelectorAll('#projectsGrid .pf-project-card'));
+            var shown = 0;
+            cards.forEach(function(card) {
+                var cat = (card.getAttribute('data-cat') || '').toLowerCase();
+                var text = (card.getAttribute('data-search') || '').toLowerCase();
+                var catMatch = (currentProjectFilter === 'all' || cat === currentProjectFilter);
+                var qMatch = (!q || text.indexOf(q) !== -1);
+                var match = catMatch && qMatch;
+                card.style.display = match ? 'flex' : 'none';
+                if (match) shown++;
+            });
+            var pEmpty = document.getElementById('projectsEmptyState');
+            if (pEmpty) pEmpty.style.display = shown === 0 ? 'block' : 'none';
+        }
+
+        var searchInput = document.getElementById('projectSearchInput');
+        if (searchInput) {
+            searchInput.addEventListener('input', function() {
+                filterProjects(null, this.value);
+            });
+        }
+
+        // YouTube maxresdefault -> sddefault -> hqdefault fallback for any older 480p upload
+        document.querySelectorAll('#allVideosGrid img[data-fallback-sd]').forEach(function(img) {
+            function upgradeOrFallback() {
+                if (img.naturalWidth <= 120) {
+                    if (img.dataset.step !== 'sd' && img.dataset.fallbackSd) {
+                        img.dataset.step = 'sd';
+                        img.src = img.dataset.fallbackSd;
+                    } else if (img.dataset.step !== 'hq' && img.dataset.fallbackHq) {
+                        img.dataset.step = 'hq';
+                        img.src = img.dataset.fallbackHq;
+                    }
+                }
+            }
+            img.addEventListener('error', upgradeOrFallback);
+            img.addEventListener('load', upgradeOrFallback);
+            if (img.complete) upgradeOrFallback();
+        });
+
+        // Initial render + responsive resize reflow
+        var lastCols = getTargetPhotoColumns();
+        var resizeTimer = null;
+        window.addEventListener('resize', function() {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(function() {
+                var activeTab = document.querySelector('.pf-tab-btn.active');
+                moveIndicator(switcher, tabIndicator, activeTab, true);
+                syncFilterIndicators(true);
+                var newCols = getTargetPhotoColumns();
+                if (newCols !== lastCols) {
+                    lastCols = newCols;
+                    layoutPhotoMasonry(false);
+                }
+            }, 80);
+        }, { passive: true });
+
+        var initialTab = '<?php echo $reqTab; ?>';
+        layoutPhotoMasonry(false);
+        requestAnimationFrame(function() {
+            switchGalleryType(initialTab, false);
+        });
+    })();
+    </script>
+
     <?php require_once __DIR__ . '/includes/cookie-banner.php'; ?>
     <script src="/assets/js/main.js"></script>
 </body>
