@@ -2003,6 +2003,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $headerScrim = 'medium';
         }
 
+        $allowedHeights = ['compact', 'large', 'cinematic'];
+        $headerHeight = strtolower(trim((string)($_POST['portfolio_header_height'] ?? 'large')));
+        if (!in_array($headerHeight, $allowedHeights, true)) {
+            $headerHeight = 'large';
+        }
+
+        $allowedBlurs = ['off', 'subtle', 'ambient', 'moody'];
+        $headerBlur = strtolower(trim((string)($_POST['portfolio_header_ambient_blur'] ?? 'ambient')));
+        if (!in_array($headerBlur, $allowedBlurs, true)) {
+            $headerBlur = 'ambient';
+        }
+
         $headerTitle = function_exists('cleanTextInput')
             ? cleanTextInput($_POST['portfolio_header_title'] ?? 'The Portfolio', 80)
             : trim(strip_tags((string)($_POST['portfolio_header_title'] ?? 'The Portfolio')));
@@ -2011,14 +2023,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : trim(strip_tags((string)($_POST['portfolio_header_subtitle'] ?? 'Twelve years of commercial films, live productions, and photography.')));
 
         saveSiteSettings([
-            'portfolio_header_bg'       => $headerBg,
-            'portfolio_header_position' => $headerPos,
-            'portfolio_header_scrim'    => $headerScrim,
-            'portfolio_header_title'    => $headerTitle !== '' ? $headerTitle : 'The Portfolio',
-            'portfolio_header_subtitle' => $headerSubtitle !== '' ? $headerSubtitle : 'Twelve years of commercial films, live productions, and photography.'
+            'portfolio_header_bg'           => $headerBg,
+            'portfolio_header_position'     => $headerPos,
+            'portfolio_header_scrim'        => $headerScrim,
+            'portfolio_header_height'       => $headerHeight,
+            'portfolio_header_ambient_blur' => $headerBlur,
+            'portfolio_header_title'        => $headerTitle !== '' ? $headerTitle : 'The Portfolio',
+            'portfolio_header_subtitle'     => $headerSubtitle !== '' ? $headerSubtitle : 'Twelve years of commercial films, live productions, and photography.'
         ]);
         $_SESSION['saved_message'] = 'Portfolio page header updated & published live!';
-        header('Location: index.php?section=portfolio&header_saved=1');
+        header('Location: /admin/portfolio?header_saved=1');
         exit;
     } else if ($action === 'save_testimonials_header') {
         $testSettings = [
@@ -9701,169 +9715,384 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </div>
                 <?php endif; ?>
 
-                <!-- Header Bar -->
-                <div class="section-header-bar" style="align-items: center; margin-bottom: 20px;">
+                <?php
+                    $pfTotalCount   = count($portfolioItems);
+                    $pfPhotoCount   = count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'photo'; }));
+                    $pfVideoCount   = count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'video'; }));
+                    $pfProjectCount = count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'project'; }));
+
+                    $pfHeaderBgRaw   = trim((string)($settings['portfolio_header_bg'] ?? ''));
+                    $pfHeaderBgShow  = $pfHeaderBgRaw !== '' ? $pfHeaderBgRaw : '/assets/img/portfolio/portfolio-hero.jpg';
+                    $pfHeaderBgPrev  = function_exists('getCloudinaryUrl') && strpos($pfHeaderBgShow, 'cloudinary.com') !== false
+                        ? getCloudinaryUrl($pfHeaderBgShow, 'f_auto,q_auto:good,w_960,c_limit')
+                        : $pfHeaderBgShow;
+                    $pfHeaderPos     = in_array(($settings['portfolio_header_position'] ?? 'center'), ['top', 'center', 'bottom'], true) ? $settings['portfolio_header_position'] : 'center';
+                    $pfHeaderScrim   = in_array(($settings['portfolio_header_scrim'] ?? 'medium'), ['light', 'medium', 'deep'], true) ? $settings['portfolio_header_scrim'] : 'medium';
+                    $pfHeaderHeight  = in_array(($settings['portfolio_header_height'] ?? 'large'), ['compact', 'large', 'cinematic'], true) ? $settings['portfolio_header_height'] : 'large';
+                    $pfHeaderBlur    = in_array(($settings['portfolio_header_ambient_blur'] ?? 'ambient'), ['off', 'subtle', 'ambient', 'moody'], true) ? $settings['portfolio_header_ambient_blur'] : 'ambient';
+                    $pfHeaderTitle   = trim((string)($settings['portfolio_header_title'] ?? 'The Portfolio'));
+                    $pfHeaderSub     = trim((string)($settings['portfolio_header_subtitle'] ?? 'Twelve years of commercial films, live productions, and photography.'));
+                    $scrimAlphaMap   = ['light' => '0.45', 'medium' => '0.65', 'deep' => '0.82'];
+                    $blurAlphaMap    = ['off' => '0', 'subtle' => '0.14', 'ambient' => '0.24', 'moody' => '0.36'];
+                    $heightPrevMap   = ['compact' => '112px', 'large' => '152px', 'cinematic' => '188px'];
+                    $pfScrimAlpha    = $scrimAlphaMap[$pfHeaderScrim] ?? '0.65';
+                    $pfBlurPrevAlpha = $blurAlphaMap[$pfHeaderBlur] ?? '0.24';
+                    $pfPrevHeight    = $heightPrevMap[$pfHeaderHeight] ?? '152px';
+                    $openHeaderByDef = isset($_GET['header_saved']);
+                ?>
+
+                <style>
+                    .pf-adm-topbar {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 16px;
+                        flex-wrap: wrap;
+                        margin-bottom: 18px;
+                    }
+                    .pf-adm-title {
+                        font-size: 1.4rem;
+                        font-weight: 800;
+                        color: #0f172a;
+                        letter-spacing: -0.02em;
+                        margin: 0 0 2px;
+                    }
+                    .pf-adm-stats {
+                        font-size: 0.8rem;
+                        color: #64748b;
+                        font-variant-numeric: tabular-nums;
+                        margin: 0;
+                    }
+                    .pf-adm-actions {
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        flex-wrap: wrap;
+                    }
+                    .pf-adm-btn-ghost {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 7px;
+                        height: 36px;
+                        padding: 0 12px;
+                        background: #ffffff;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 8px;
+                        color: #334155;
+                        font-size: 0.8rem;
+                        font-weight: 600;
+                        text-decoration: none;
+                        cursor: pointer;
+                        transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+                    }
+                    .pf-adm-btn-ghost:hover,
+                    .pf-adm-btn-ghost.is-open {
+                        background: #f8fafc;
+                        border-color: #94a3b8;
+                        color: #0f172a;
+                    }
+                    .pf-adm-btn-ghost.is-open .pf-adm-chevron {
+                        transform: rotate(180deg);
+                    }
+                    .pf-adm-chevron {
+                        font-size: 0.68rem;
+                        color: #64748b;
+                        transition: transform 0.18s ease;
+                    }
+                    .pf-adm-swatch {
+                        width: 22px;
+                        height: 14px;
+                        border-radius: 3px;
+                        object-fit: cover;
+                        border: 1px solid #cbd5e1;
+                        background: #0f172a;
+                    }
+                    .pf-hdr-drawer {
+                        background: #ffffff;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 12px;
+                        padding: 18px 20px;
+                        margin-bottom: 18px;
+                    }
+                    .pf-hdr-drawer-grid {
+                        display: grid;
+                        grid-template-columns: minmax(280px, 0.92fr) minmax(320px, 1.08fr);
+                        gap: 20px;
+                        align-items: start;
+                    }
+                    @media (max-width: 1024px) {
+                        .pf-hdr-drawer-grid {
+                            grid-template-columns: 1fr;
+                        }
+                    }
+                    .pf-hdr-stage-shell {
+                        position: relative;
+                        border-radius: 10px;
+                        overflow: hidden;
+                        background: #09090b;
+                        border: 1px solid #1e293b;
+                    }
+                    .pf-hdr-ambient-preview {
+                        position: absolute;
+                        inset: 0;
+                        pointer-events: none;
+                        overflow: hidden;
+                    }
+                    .pf-hdr-ambient-preview img {
+                        width: 100%;
+                        height: 100%;
+                        object-fit: cover;
+                        filter: blur(22px) saturate(1.25);
+                        transform: scale(1.16);
+                        transition: opacity 0.2s ease;
+                    }
+                    .pf-hdr-banner-preview {
+                        position: relative;
+                        z-index: 2;
+                        display: flex;
+                        align-items: flex-end;
+                        padding: 16px 18px;
+                        overflow: hidden;
+                        transition: height 0.2s ease;
+                    }
+                    .pf-hdr-banner-preview img {
+                        position: absolute;
+                        inset: 0;
+                        width: 100%;
+                        height: 100%;
+                        object-fit: cover;
+                    }
+                    .pf-hdr-mini-canvas {
+                        position: relative;
+                        z-index: 2;
+                        padding: 10px 14px 14px;
+                        display: grid;
+                        grid-template-columns: repeat(4, 1fr);
+                        gap: 8px;
+                    }
+                    .pf-hdr-mini-card {
+                        height: 36px;
+                        border-radius: 4px;
+                        background: rgba(17, 17, 22, 0.78);
+                        border: 1px solid rgba(255, 255, 255, 0.1);
+                    }
+                    .pf-hdr-row-4 {
+                        display: grid;
+                        grid-template-columns: repeat(4, minmax(0, 1fr));
+                        gap: 10px;
+                    }
+                    @media (max-width: 760px) {
+                        .pf-hdr-row-4 {
+                            grid-template-columns: repeat(2, minmax(0, 1fr));
+                        }
+                    }
+                    .pf-hdr-field-label {
+                        display: block;
+                        font-size: 0.74rem;
+                        font-weight: 700;
+                        color: #475569;
+                        margin-bottom: 4px;
+                    }
+                </style>
+
+                <!-- Clean Unified Page Top Bar -->
+                <div class="pf-adm-topbar">
                     <div>
-                        <h1 class="section-header-title" style="font-size: 1.55rem; font-weight: 800; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-layer-group" style="color: #dc2626;"></i> Portfolio
-                        </h1>
-                        <p class="section-header-desc" style="font-size: 0.82rem; color: #475569; margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
-                            <strong style="color: #0f172a;"><?php echo count($portfolioItems); ?> items</strong>
-                            <span>&middot;</span>
-                            <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'photo'; })); ?> Albums</span>
-                            <span>&middot;</span>
-                            <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'video'; })); ?> Reels</span>
-                            <span>&middot;</span>
-                            <span><?php echo count(array_filter($portfolioItems, function($i) { return ($i['media_type'] ?? 'photo') === 'project'; })); ?> Projects</span>
-                        </p>
+                        <h1 class="pf-adm-title">Portfolio</h1>
+                        <p class="pf-adm-stats"><?php echo $pfTotalCount; ?> items &middot; <?php echo $pfPhotoCount; ?> photos &middot; <?php echo $pfVideoCount; ?> videos &middot; <?php echo $pfProjectCount; ?> projects</p>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                        <a href="/portfolio" target="_blank" rel="noopener noreferrer" class="btn-secondary-clean" style="text-decoration: none; font-size: 0.82rem; padding: 8px 14px;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> View Live
+                    <div class="pf-adm-actions">
+                        <?php if ($subAction !== 'add' && $editingPortfolioId === null): ?>
+                            <button type="button" id="pfHeaderToggleBtn" class="pf-adm-btn-ghost <?php echo $openHeaderByDef ? 'is-open' : ''; ?>" aria-expanded="<?php echo $openHeaderByDef ? 'true' : 'false'; ?>" aria-controls="portfolioHeaderPanel" onclick="togglePortfolioHeaderPanel()">
+                                <img id="pf_header_mini_thumb" class="pf-adm-swatch" src="<?php echo htmlspecialchars($pfHeaderBgPrev); ?>" alt="" style="object-position: center <?php echo htmlspecialchars($pfHeaderPos); ?>;">
+                                <span>Header Banner</span>
+                                <i class="fa-solid fa-chevron-down pf-adm-chevron" aria-hidden="true"></i>
+                            </button>
+                        <?php endif; ?>
+                        <a href="/portfolio" target="_blank" rel="noopener noreferrer" class="pf-adm-btn-ghost">
+                            <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.72rem; color: #64748b;"></i>
+                            <span>View Live</span>
                         </a>
                         <?php if ($subAction !== 'add' && $editingPortfolioId === null): ?>
-                            <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&sub_action=add" class="btn-save-primary" style="text-decoration: none;">
+                            <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&sub_action=add" class="btn-save-primary" style="text-decoration: none; height: 36px; padding: 0 14px; font-size: 0.82rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
                                 <i class="fa-solid fa-plus"></i> Add Item
                             </a>
                         <?php endif; ?>
                     </div>
                 </div>
 
-                <?php if ($subAction !== 'add' && $editingPortfolioId === null):
-                    $pfHeaderBgRaw   = trim((string)($settings['portfolio_header_bg'] ?? ''));
-                    $pfHeaderBgShow  = $pfHeaderBgRaw !== '' ? $pfHeaderBgRaw : '/assets/img/portfolio/portfolio-hero.jpg';
-                    $pfHeaderBgPrev  = function_exists('getCloudinaryUrl') && strpos($pfHeaderBgShow, 'cloudinary.com') !== false
-                        ? getCloudinaryUrl($pfHeaderBgShow, 'f_auto,q_auto:good,w_1200,c_limit')
-                        : $pfHeaderBgShow;
-                    $pfHeaderPos     = in_array(($settings['portfolio_header_position'] ?? 'center'), ['top', 'center', 'bottom'], true) ? $settings['portfolio_header_position'] : 'center';
-                    $pfHeaderScrim   = in_array(($settings['portfolio_header_scrim'] ?? 'medium'), ['light', 'medium', 'deep'], true) ? $settings['portfolio_header_scrim'] : 'medium';
-                    $pfHeaderTitle   = trim((string)($settings['portfolio_header_title'] ?? 'The Portfolio'));
-                    $pfHeaderSub     = trim((string)($settings['portfolio_header_subtitle'] ?? 'Twelve years of commercial films, live productions, and photography.'));
-                    $scrimAlphaMap   = ['light' => '0.45', 'medium' => '0.65', 'deep' => '0.82'];
-                    $pfScrimAlpha    = $scrimAlphaMap[$pfHeaderScrim] ?? '0.65';
-                ?>
-                <!-- COLLAPSIBLE PORTFOLIO PAGE HEADER & BACKGROUND CARD -->
-                <details id="portfolioHeaderSettingsCard" open style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 20px; overflow: hidden;">
-                    <summary style="list-style: none; cursor: pointer; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; user-select: none;">
-                        <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
-                            <img id="pf_header_mini_thumb" src="<?php echo htmlspecialchars($pfHeaderBgPrev); ?>" alt="Header preview" style="width: 56px; height: 34px; border-radius: 6px; object-fit: cover; object-position: center <?php echo htmlspecialchars($pfHeaderPos); ?>; border: 1px solid #cbd5e1; background: #0f172a; flex-shrink: 0;">
-                            <div style="min-width: 0;">
-                                <div style="font-size: 0.92rem; font-weight: 800; color: #0f172a;">Portfolio Page Header &amp; Background</div>
-                                <div style="font-size: 0.78rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                    <?php echo htmlspecialchars($pfHeaderTitle); ?> &middot; <?php echo $pfHeaderBgRaw !== '' ? 'Custom background active' : 'Default header background'; ?>
+                <?php if ($subAction !== 'add' && $editingPortfolioId === null): ?>
+                <!-- COLLAPSIBLE SPLIT-PANE HEADER BANNER INSPECTOR (Collapsed by Default) -->
+                <div id="portfolioHeaderPanel" class="pf-hdr-drawer" style="display: <?php echo $openHeaderByDef ? 'block' : 'none'; ?>;">
+                    <form action="/admin/portfolio" method="POST" enctype="multipart/form-data" style="margin: 0;">
+                        <input type="hidden" name="action" value="save_portfolio_page_header">
+
+                        <div class="pf-hdr-drawer-grid">
+                            <!-- Left Zone: Live Banner + Full-Page Ambient Blur Preview -->
+                            <div>
+                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                                    <span style="font-size: 0.78rem; font-weight: 700; color: #0f172a;">Live Banner &amp; Page Blur Preview</span>
+                                    <span id="pf_header_upload_badge" style="display: none; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 6px;"></span>
+                                </div>
+                                <div class="pf-hdr-stage-shell">
+                                    <div class="pf-hdr-ambient-preview">
+                                        <img id="pf_header_ambient_img" src="<?php echo htmlspecialchars($pfHeaderBgPrev); ?>" alt="" style="opacity: <?php echo $pfBlurPrevAlpha; ?>;">
+                                    </div>
+                                    <div id="pf_header_live_preview" class="pf-hdr-banner-preview" style="height: <?php echo $pfPrevHeight; ?>;">
+                                        <img id="pf_header_preview_img" src="<?php echo htmlspecialchars($pfHeaderBgPrev); ?>" alt="Portfolio Header Preview" style="object-position: center <?php echo htmlspecialchars($pfHeaderPos); ?>;">
+                                        <div id="pf_header_preview_scrim" style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,9,11,0.32) 0%, rgba(9,9,11,<?php echo $pfScrimAlpha; ?>) 70%, rgba(9,9,11,0.92) 100%);"></div>
+                                        <div style="position: relative; z-index: 2;">
+                                            <div id="pf_header_preview_title" style="color: #ffffff; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 3px;"><?php echo htmlspecialchars($pfHeaderTitle); ?></div>
+                                            <div id="pf_header_preview_sub" style="color: #d4d4d8; font-size: 0.74rem; line-height: 1.35;"><?php echo htmlspecialchars($pfHeaderSub); ?></div>
+                                        </div>
+                                    </div>
+                                    <div class="pf-hdr-mini-canvas" aria-hidden="true">
+                                        <div class="pf-hdr-mini-card"></div>
+                                        <div class="pf-hdr-mini-card"></div>
+                                        <div class="pf-hdr-mini-card"></div>
+                                        <div class="pf-hdr-mini-card"></div>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                        <span style="font-size: 0.78rem; font-weight: 700; color: #dc2626; background: #fff1f2; border: 1px solid #fecdd3; padding: 5px 11px; border-radius: 8px; flex-shrink: 0;">
-                            <i class="fa-solid fa-image"></i> Customize
-                        </span>
-                    </summary>
 
-                    <div style="padding: 16px 18px 18px; border-top: 1px solid #f1f5f9;">
-                        <!-- Live Dark-Scrim Header Preview -->
-                        <div id="pf_header_live_preview" style="position: relative; width: 100%; height: 150px; border-radius: 10px; overflow: hidden; background: #09090b; margin-bottom: 16px; display: flex; align-items: flex-end; padding: 18px 20px;">
-                            <img id="pf_header_preview_img" src="<?php echo htmlspecialchars($pfHeaderBgPrev); ?>" alt="Portfolio Header Preview" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center <?php echo htmlspecialchars($pfHeaderPos); ?>;">
-                            <div id="pf_header_preview_scrim" style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,9,11,0.35) 0%, rgba(9,9,11,<?php echo $pfScrimAlpha; ?>) 70%, rgba(9,9,11,0.94) 100%);"></div>
-                            <div style="position: relative; z-index: 2; max-width: 560px;">
-                                <div id="pf_header_preview_title" style="color: #ffffff; font-size: 1.45rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 4px;"><?php echo htmlspecialchars($pfHeaderTitle); ?></div>
-                                <div id="pf_header_preview_sub" style="color: #d4d4d8; font-size: 0.82rem; font-weight: 500; line-height: 1.4;"><?php echo htmlspecialchars($pfHeaderSub); ?></div>
-                            </div>
-                        </div>
-
-                        <form action="index.php?section=portfolio" method="POST" enctype="multipart/form-data" style="margin: 0;">
-                            <input type="hidden" name="action" value="save_portfolio_page_header">
-
-                            <div class="studio-split-2" style="gap: 14px; margin-bottom: 14px;">
+                            <!-- Right Zone: Clean Aligned Controls -->
+                            <div style="display: flex; flex-direction: column; gap: 12px;">
+                                <!-- Media Source Row -->
                                 <div>
-                                    <label class="form-label-title">Header Background Image</label>
-                                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px;">
-                                        <button type="button" id="pf_header_upload_btn" onclick="document.getElementById('pf_header_file_input').click()" style="background: #dc2626; color: #ffffff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload Image
+                                    <label class="pf-hdr-field-label">Background Image</label>
+                                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 6px;">
+                                        <button type="button" id="pf_header_upload_btn" onclick="document.getElementById('pf_header_file_input').click()" style="background: #0f172a; color: #ffffff; border: none; border-radius: 7px; height: 34px; padding: 0 12px; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload
                                         </button>
-                                        <select id="pf_header_quick_pick" class="form-text-input" style="flex: 1; min-width: 160px; padding: 6px 10px; font-size: 0.8rem;" onchange="if(this.value){ applyPortfolioHeaderBgUrl(this.value); }">
+                                        <select id="pf_header_quick_pick" class="form-text-input" style="flex: 1; min-width: 170px; height: 34px; padding: 0 10px; font-size: 0.78rem;" onchange="if(this.value){ applyPortfolioHeaderBgUrl(this.value); }">
                                             <option value="">Or pick from Portfolio...</option>
                                             <?php foreach ($portfolioItems as $pickItem):
                                                 $pickImg = trim((string)($pickItem['image'] ?? ''));
                                                 if ($pickImg === '' || strpos($pickImg, 'ytimg.com') !== false) continue;
                                             ?>
                                                 <option value="<?php echo htmlspecialchars($pickImg); ?>" <?php echo ($pfHeaderBgRaw === $pickImg) ? 'selected' : ''; ?>>
-                                                    <?php echo htmlspecialchars(mb_strimwidth((string)($pickItem['title'] ?? 'Untitled'), 0, 44, '…')); ?>
+                                                    <?php echo htmlspecialchars(mb_strimwidth((string)($pickItem['title'] ?? 'Untitled'), 0, 48, '…')); ?>
                                                 </option>
                                             <?php endforeach; ?>
                                         </select>
-                                        <span id="pf_header_upload_badge" style="display: none; font-size: 0.75rem; font-weight: 600; padding: 4px 8px; border-radius: 6px;"></span>
                                     </div>
                                     <input type="file" id="pf_header_file_input" name="portfolio_header_file" accept="image/*" style="display: none;" onchange="uploadPortfolioHeaderBgFile(this)">
-                                    <input type="text" id="pf_header_bg_url_input" name="portfolio_header_bg" class="form-text-input" style="font-size: 0.82rem;" value="<?php echo htmlspecialchars($pfHeaderBgRaw); ?>" placeholder="https://res.cloudinary.com/... or /assets/img/..." oninput="applyPortfolioHeaderBgUrl(this.value)">
+                                    <input type="text" id="pf_header_bg_url_input" name="portfolio_header_bg" class="form-text-input" style="font-size: 0.78rem; height: 34px; padding: 0 10px; color: #475569;" value="<?php echo htmlspecialchars($pfHeaderBgRaw); ?>" placeholder="Paste Cloudinary or /assets/img/... URL" oninput="applyPortfolioHeaderBgUrl(this.value)">
                                 </div>
 
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                <!-- Full-Width Headline & Subtitle -->
+                                <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px;">
                                     <div>
-                                        <label class="form-label-title">Focal Position</label>
-                                        <select id="pf_header_pos_select" name="portfolio_header_position" class="form-text-input" onchange="updatePortfolioHeaderPreviewStyle()">
-                                            <option value="top" <?php echo $pfHeaderPos === 'top' ? 'selected' : ''; ?>>Top (Faces / Portraits)</option>
-                                            <option value="center" <?php echo $pfHeaderPos === 'center' ? 'selected' : ''; ?>>Center (Balanced)</option>
+                                        <label class="pf-hdr-field-label">Headline</label>
+                                        <input type="text" name="portfolio_header_title" class="form-text-input" style="height: 34px; padding: 0 10px; font-size: 0.8rem;" maxlength="80" value="<?php echo htmlspecialchars($pfHeaderTitle); ?>" oninput="document.getElementById('pf_header_preview_title').textContent = this.value || 'The Portfolio';">
+                                    </div>
+                                    <div>
+                                        <label class="pf-hdr-field-label">Subtitle</label>
+                                        <input type="text" name="portfolio_header_subtitle" class="form-text-input" style="height: 34px; padding: 0 10px; font-size: 0.8rem;" maxlength="180" value="<?php echo htmlspecialchars($pfHeaderSub); ?>" oninput="document.getElementById('pf_header_preview_sub').textContent = this.value;">
+                                    </div>
+                                </div>
+
+                                <!-- 4-Column Framing & Atmosphere Row -->
+                                <div class="pf-hdr-row-4">
+                                    <div>
+                                        <label class="pf-hdr-field-label">Focal Point</label>
+                                        <select id="pf_header_pos_select" name="portfolio_header_position" class="form-text-input" style="height: 34px; padding: 0 8px; font-size: 0.78rem;" onchange="updatePortfolioHeaderPreviewStyle()">
+                                            <option value="top" <?php echo $pfHeaderPos === 'top' ? 'selected' : ''; ?>>Top</option>
+                                            <option value="center" <?php echo $pfHeaderPos === 'center' ? 'selected' : ''; ?>>Center</option>
                                             <option value="bottom" <?php echo $pfHeaderPos === 'bottom' ? 'selected' : ''; ?>>Bottom</option>
                                         </select>
                                     </div>
                                     <div>
-                                        <label class="form-label-title">Scrim Contrast</label>
-                                        <select id="pf_header_scrim_select" name="portfolio_header_scrim" class="form-text-input" onchange="updatePortfolioHeaderPreviewStyle()">
-                                            <option value="light" <?php echo $pfHeaderScrim === 'light' ? 'selected' : ''; ?>>Light (Bright Photo)</option>
-                                            <option value="medium" <?php echo $pfHeaderScrim === 'medium' ? 'selected' : ''; ?>>Medium (Recommended)</option>
-                                            <option value="deep" <?php echo $pfHeaderScrim === 'deep' ? 'selected' : ''; ?>>Deep (Max Legibility)</option>
+                                        <label class="pf-hdr-field-label">Scrim</label>
+                                        <select id="pf_header_scrim_select" name="portfolio_header_scrim" class="form-text-input" style="height: 34px; padding: 0 8px; font-size: 0.78rem;" onchange="updatePortfolioHeaderPreviewStyle()">
+                                            <option value="light" <?php echo $pfHeaderScrim === 'light' ? 'selected' : ''; ?>>Light</option>
+                                            <option value="medium" <?php echo $pfHeaderScrim === 'medium' ? 'selected' : ''; ?>>Medium</option>
+                                            <option value="deep" <?php echo $pfHeaderScrim === 'deep' ? 'selected' : ''; ?>>Deep</option>
                                         </select>
                                     </div>
                                     <div>
-                                        <label class="form-label-title">Headline</label>
-                                        <input type="text" name="portfolio_header_title" class="form-text-input" maxlength="80" value="<?php echo htmlspecialchars($pfHeaderTitle); ?>" oninput="document.getElementById('pf_header_preview_title').textContent = this.value || 'The Portfolio';">
+                                        <label class="pf-hdr-field-label">Banner Size</label>
+                                        <select id="pf_header_height_select" name="portfolio_header_height" class="form-text-input" style="height: 34px; padding: 0 8px; font-size: 0.78rem;" onchange="updatePortfolioHeaderPreviewStyle()">
+                                            <option value="compact" <?php echo $pfHeaderHeight === 'compact' ? 'selected' : ''; ?>>Compact</option>
+                                            <option value="large" <?php echo $pfHeaderHeight === 'large' ? 'selected' : ''; ?>>Large</option>
+                                            <option value="cinematic" <?php echo $pfHeaderHeight === 'cinematic' ? 'selected' : ''; ?>>Cinematic</option>
+                                        </select>
                                     </div>
                                     <div>
-                                        <label class="form-label-title">Subtitle</label>
-                                        <input type="text" name="portfolio_header_subtitle" class="form-text-input" maxlength="180" value="<?php echo htmlspecialchars($pfHeaderSub); ?>" oninput="document.getElementById('pf_header_preview_sub').textContent = this.value;">
+                                        <label class="pf-hdr-field-label">Page Blur</label>
+                                        <select id="pf_header_blur_select" name="portfolio_header_ambient_blur" class="form-text-input" style="height: 34px; padding: 0 8px; font-size: 0.78rem;" onchange="updatePortfolioHeaderPreviewStyle()">
+                                            <option value="off" <?php echo $pfHeaderBlur === 'off' ? 'selected' : ''; ?>>Off</option>
+                                            <option value="subtle" <?php echo $pfHeaderBlur === 'subtle' ? 'selected' : ''; ?>>Subtle (7%)</option>
+                                            <option value="ambient" <?php echo $pfHeaderBlur === 'ambient' ? 'selected' : ''; ?>>Ambient (11%)</option>
+                                            <option value="moody" <?php echo $pfHeaderBlur === 'moody' ? 'selected' : ''; ?>>Moody (16%)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- Footer Action Strip -->
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid #f1f5f9;">
+                                    <button type="submit" name="reset_portfolio_header_bg" value="1" style="background: none; border: none; color: #64748b; font-size: 0.78rem; font-weight: 600; cursor: pointer; padding: 4px 2px;" onclick="return confirm('Reset Portfolio header background to default?');">
+                                        <i class="fa-solid fa-rotate-left"></i> Reset Default
+                                    </button>
+                                    <div style="display: flex; align-items: center; gap: 8px;">
+                                        <button type="button" class="pf-adm-btn-ghost" style="height: 34px;" onclick="togglePortfolioHeaderPanel()">Close</button>
+                                        <button type="submit" class="btn-save-primary" style="height: 34px; padding: 0 16px; font-size: 0.8rem; border-radius: 7px;">
+                                            <i class="fa-solid fa-floppy-disk"></i> Save Header
+                                        </button>
                                     </div>
                                 </div>
                             </div>
-
-                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
-                                <button type="submit" name="reset_portfolio_header_bg" value="1" class="btn-secondary-clean" style="font-size: 0.8rem; padding: 7px 14px;" onclick="return confirm('Reset Portfolio header background to default?');">
-                                    <i class="fa-solid fa-rotate-left"></i> Reset Default
-                                </button>
-                                <button type="submit" class="btn-save-primary" style="padding: 8px 20px; font-size: 0.84rem;">
-                                    <i class="fa-solid fa-floppy-disk"></i> Save Header
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </details>
+                        </div>
+                    </form>
+                </div>
                 <script>
+                function togglePortfolioHeaderPanel() {
+                    var panel = document.getElementById('portfolioHeaderPanel');
+                    var btn = document.getElementById('pfHeaderToggleBtn');
+                    if (!panel) return;
+                    var isHidden = panel.style.display === 'none';
+                    panel.style.display = isHidden ? 'block' : 'none';
+                    if (btn) {
+                        btn.classList.toggle('is-open', isHidden);
+                        btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+                    }
+                }
                 function applyPortfolioHeaderBgUrl(url) {
                     var input = document.getElementById('pf_header_bg_url_input');
                     var img = document.getElementById('pf_header_preview_img');
+                    var amb = document.getElementById('pf_header_ambient_img');
                     var mini = document.getElementById('pf_header_mini_thumb');
                     if (input && input.value !== url) input.value = url;
                     var displaySrc = (url && url.trim()) ? url.trim() : '/assets/img/portfolio/portfolio-hero.jpg';
                     if (img) img.src = displaySrc;
+                    if (amb) amb.src = displaySrc;
                     if (mini) mini.src = displaySrc;
                 }
                 function updatePortfolioHeaderPreviewStyle() {
                     var pos = (document.getElementById('pf_header_pos_select') || {}).value || 'center';
                     var scrim = (document.getElementById('pf_header_scrim_select') || {}).value || 'medium';
+                    var height = (document.getElementById('pf_header_height_select') || {}).value || 'large';
+                    var blur = (document.getElementById('pf_header_blur_select') || {}).value || 'ambient';
                     var alphaMap = { light: '0.45', medium: '0.65', deep: '0.82' };
-                    var alpha = alphaMap[scrim] || '0.65';
+                    var heightMap = { compact: '112px', large: '152px', cinematic: '188px' };
+                    var blurMap = { off: '0', subtle: '0.14', ambient: '0.24', moody: '0.36' };
                     var img = document.getElementById('pf_header_preview_img');
                     var mini = document.getElementById('pf_header_mini_thumb');
                     var scrimEl = document.getElementById('pf_header_preview_scrim');
+                    var bannerEl = document.getElementById('pf_header_live_preview');
+                    var ambImg = document.getElementById('pf_header_ambient_img');
                     if (img) img.style.objectPosition = 'center ' + pos;
                     if (mini) mini.style.objectPosition = 'center ' + pos;
-                    if (scrimEl) scrimEl.style.background = 'linear-gradient(180deg, rgba(9,9,11,0.35) 0%, rgba(9,9,11,' + alpha + ') 70%, rgba(9,9,11,0.94) 100%)';
+                    if (scrimEl) scrimEl.style.background = 'linear-gradient(180deg, rgba(9,9,11,0.32) 0%, rgba(9,9,11,' + (alphaMap[scrim] || '0.65') + ') 70%, rgba(9,9,11,0.92) 100%)';
+                    if (bannerEl) bannerEl.style.height = heightMap[height] || '152px';
+                    if (ambImg) ambImg.style.opacity = blurMap[blur] || '0.24';
                 }
                 async function uploadPortfolioHeaderBgFile(input) {
                     if (!input || !input.files || !input.files[0]) return;
                     var btn = document.getElementById('pf_header_upload_btn');
                     var badge = document.getElementById('pf_header_upload_badge');
                     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...'; }
-                    if (badge) { badge.style.display = 'inline-flex'; badge.style.background = '#eff6ff'; badge.style.color = '#1d4ed8'; badge.textContent = 'Uploading to Cloudinary...'; }
+                    if (badge) { badge.style.display = 'inline-flex'; badge.style.background = '#eff6ff'; badge.style.color = '#1d4ed8'; badge.textContent = 'Uploading...'; }
                     try {
                         var fd = new FormData();
                         fd.append('action', 'upload_cloudinary_ajax');
@@ -9874,14 +10103,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         var data = await resp.json();
                         if (data && data.success && data.url) {
                             applyPortfolioHeaderBgUrl(data.url);
-                            if (badge) { badge.style.background = '#f0fdf4'; badge.style.color = '#166534'; badge.textContent = 'Uploaded & live!'; }
+                            if (badge) { badge.style.background = '#f0fdf4'; badge.style.color = '#166534'; badge.textContent = 'Uploaded & live'; }
                         } else {
                             if (badge) { badge.style.background = '#fef2f2'; badge.style.color = '#991b1b'; badge.textContent = (data && data.message) ? data.message : 'Upload failed'; }
                         }
                     } catch (err) {
                         if (badge) { badge.style.background = '#fef2f2'; badge.style.color = '#991b1b'; badge.textContent = 'Network error'; }
                     } finally {
-                        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Upload Image'; }
+                        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Upload'; }
                         input.value = '';
                     }
                 }
@@ -10371,153 +10600,319 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </div>
                 <?php endif; ?>
 
-                <!-- FILTER & SEARCH TOOLBAR -->
-                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 20px; margin-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;">
-                    <!-- Media Type Filter Tabs -->
-                    <div style="display: flex; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 10px;">
-                        <a href="index.php?section=portfolio&type=photo&cat=<?php echo urlencode($catFilter); ?>&q=<?php echo urlencode($searchQuery); ?>" style="padding: 6px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; transition: all 0.2s; <?php echo $typeFilter === 'photo' ? 'background: #ffffff; color: #0f172a; box-shadow: 0 1px 3px rgba(0,0,0,0.1);' : 'color: #64748b;'; ?>">
-                            <i class="fa-solid fa-camera" style="color: #38bdf8; margin-right: 4px;"></i> Photos Only
+                <!-- CLEAN CATALOG TOOLBAR (Segmented Tabs + Instant Search) -->
+                <style>
+                    .pf-cat-toolbar {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 12px;
+                        flex-wrap: wrap;
+                        padding: 10px 12px;
+                        background: #ffffff;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 10px;
+                        margin-bottom: 18px;
+                    }
+                    .pf-cat-tabs {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 2px;
+                        background: #f1f5f9;
+                        padding: 3px;
+                        border-radius: 8px;
+                        flex-wrap: wrap;
+                    }
+                    .pf-cat-tab {
+                        padding: 6px 12px;
+                        border-radius: 6px;
+                        font-size: 0.78rem;
+                        font-weight: 600;
+                        color: #475569;
+                        text-decoration: none;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 6px;
+                        font-variant-numeric: tabular-nums;
+                        transition: background-color 0.15s ease, color 0.15s ease;
+                    }
+                    .pf-cat-tab:hover {
+                        color: #0f172a;
+                    }
+                    .pf-cat-tab.active {
+                        background: #ffffff;
+                        color: #0f172a;
+                        font-weight: 700;
+                        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+                    }
+                    .pf-cat-tab span {
+                        font-size: 0.72rem;
+                        color: #94a3b8;
+                        font-weight: 600;
+                    }
+                    .pf-cat-tab.active span {
+                        color: #475569;
+                    }
+                    .pf-cat-search {
+                        position: relative;
+                        width: 260px;
+                        max-width: 100%;
+                    }
+                    .pf-cat-search input {
+                        width: 100%;
+                        height: 34px;
+                        padding: 0 30px 0 32px;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 8px;
+                        font-size: 0.8rem;
+                        color: #0f172a;
+                        background: #f8fafc;
+                        outline: none;
+                        transition: border-color 0.15s ease, background-color 0.15s ease;
+                    }
+                    .pf-cat-search input:focus {
+                        border-color: #0f172a;
+                        background: #ffffff;
+                    }
+                    .portfolio-admin-grid {
+                        display: grid;
+                        grid-template-columns: repeat(4, minmax(0, 1fr));
+                        gap: 14px;
+                    }
+                    @media (max-width: 1280px) {
+                        .portfolio-admin-grid {
+                            grid-template-columns: repeat(3, minmax(0, 1fr));
+                        }
+                    }
+                    @media (max-width: 900px) {
+                        .portfolio-admin-grid {
+                            grid-template-columns: repeat(2, minmax(0, 1fr));
+                        }
+                    }
+                    @media (max-width: 560px) {
+                        .portfolio-admin-grid {
+                            grid-template-columns: 1fr;
+                        }
+                        .pf-cat-search {
+                            width: 100%;
+                        }
+                    }
+                    .pf-adm-card {
+                        background: #ffffff;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 10px;
+                        overflow: hidden;
+                        display: flex;
+                        flex-direction: column;
+                        transition: border-color 0.15s ease;
+                    }
+                    .pf-adm-card:hover {
+                        border-color: #94a3b8;
+                    }
+                    .pf-adm-card-media {
+                        position: relative;
+                        aspect-ratio: 16 / 10;
+                        background: #0f172a;
+                        overflow: hidden;
+                    }
+                    .pf-adm-card-media img {
+                        width: 100%;
+                        height: 100%;
+                        object-fit: cover;
+                        display: block;
+                    }
+                    .pf-adm-type-pill {
+                        position: absolute;
+                        top: 8px;
+                        left: 8px;
+                        background: rgba(15, 23, 42, 0.82);
+                        color: #f8fafc;
+                        font-size: 0.68rem;
+                        font-weight: 600;
+                        padding: 2px 7px;
+                        border-radius: 5px;
+                        font-variant-numeric: tabular-nums;
+                    }
+                    .pf-adm-star-dot {
+                        position: absolute;
+                        top: 8px;
+                        right: 8px;
+                        width: 22px;
+                        height: 22px;
+                        border-radius: 50%;
+                        background: rgba(15, 23, 42, 0.82);
+                        color: #facc15;
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 0.66rem;
+                    }
+                    .pf-adm-card-body {
+                        padding: 10px 12px 11px;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 8px;
+                    }
+                    .pf-adm-card-title {
+                        font-size: 0.86rem;
+                        font-weight: 700;
+                        color: #0f172a;
+                        margin: 0;
+                        line-height: 1.3;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                    }
+                    .pf-adm-card-meta {
+                        font-size: 0.74rem;
+                        color: #64748b;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        margin-top: 2px;
+                    }
+                    .pf-adm-card-foot {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        padding-top: 8px;
+                        border-top: 1px solid #f1f5f9;
+                    }
+                    .pf-adm-edit-link {
+                        font-size: 0.76rem;
+                        font-weight: 600;
+                        color: #0f172a;
+                        text-decoration: none;
+                        padding: 4px 10px;
+                        border-radius: 6px;
+                        background: #f1f5f9;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 5px;
+                        transition: background-color 0.15s ease;
+                    }
+                    .pf-adm-edit-link:hover {
+                        background: #e2e8f0;
+                    }
+                    .pf-adm-del-btn {
+                        background: transparent;
+                        border: none;
+                        color: #94a3b8;
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 6px;
+                        cursor: pointer;
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 0.78rem;
+                        transition: color 0.15s ease, background-color 0.15s ease;
+                    }
+                    .pf-adm-del-btn:hover {
+                        color: #dc2626;
+                        background: #fef2f2;
+                    }
+                </style>
+
+                <div class="pf-cat-toolbar">
+                    <div class="pf-cat-tabs" role="tablist" aria-label="Filter portfolio type">
+                        <a href="/admin/portfolio?type=all<?php echo $searchQuery !== '' ? '&q=' . urlencode($searchQuery) : ''; ?>" class="pf-cat-tab <?php echo $typeFilter === 'all' ? 'active' : ''; ?>">
+                            All <span><?php echo $pfTotalCount; ?></span>
                         </a>
-                        <a href="index.php?section=portfolio&type=video&cat=<?php echo urlencode($catFilter); ?>&q=<?php echo urlencode($searchQuery); ?>" style="padding: 6px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; transition: all 0.2s; <?php echo $typeFilter === 'video' ? 'background: #ffffff; color: #0f172a; box-shadow: 0 1px 3px rgba(0,0,0,0.1);' : 'color: #64748b;'; ?>">
-                            <i class="fa-solid fa-film" style="color: #ef4444; margin-right: 4px;"></i> Videos Only
+                        <a href="/admin/portfolio?type=photo<?php echo $searchQuery !== '' ? '&q=' . urlencode($searchQuery) : ''; ?>" class="pf-cat-tab <?php echo $typeFilter === 'photo' ? 'active' : ''; ?>">
+                            Photos <span><?php echo $pfPhotoCount; ?></span>
                         </a>
-                        <a href="index.php?section=portfolio&type=project&cat=<?php echo urlencode($catFilter); ?>&q=<?php echo urlencode($searchQuery); ?>" style="padding: 6px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; transition: all 0.2s; <?php echo $typeFilter === 'project' ? 'background: #ffffff; color: #0f172a; box-shadow: 0 1px 3px rgba(0,0,0,0.1);' : 'color: #64748b;'; ?>">
-                            <i class="fa-solid fa-folder-open" style="color: #a78bfa; margin-right: 4px;"></i> Projects Only
+                        <a href="/admin/portfolio?type=video<?php echo $searchQuery !== '' ? '&q=' . urlencode($searchQuery) : ''; ?>" class="pf-cat-tab <?php echo $typeFilter === 'video' ? 'active' : ''; ?>">
+                            Videos <span><?php echo $pfVideoCount; ?></span>
+                        </a>
+                        <a href="/admin/portfolio?type=project<?php echo $searchQuery !== '' ? '&q=' . urlencode($searchQuery) : ''; ?>" class="pf-cat-tab <?php echo $typeFilter === 'project' ? 'active' : ''; ?>">
+                            Projects <span><?php echo $pfProjectCount; ?></span>
                         </a>
                     </div>
 
-                    <!-- Search Form -->
-                    <form action="index.php" method="GET" style="display: flex; gap: 8px; margin: 0;">
-                        <input type="hidden" name="section" value="portfolio">
+                    <form action="/admin/portfolio" method="GET" class="pf-cat-search" style="margin: 0;">
                         <input type="hidden" name="type" value="<?php echo htmlspecialchars($typeFilter); ?>">
-                        <input type="hidden" name="cat" value="<?php echo htmlspecialchars($catFilter); ?>">
-                        <div style="position: relative;">
-                            <input 
-                                type="text" 
-                                name="q" 
-                                class="form-text-input" 
-                                value="<?php echo htmlspecialchars($searchQuery); ?>" 
-                                placeholder="Search by title, client..."
-                                style="padding: 7px 12px 7px 32px; font-size: 0.85rem; width: 220px;"
-                            >
-                            <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 0.8rem;"></i>
-                        </div>
-                        <button type="submit" style="background: #0f172a; color: #ffffff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
-                            Filter
-                        </button>
-                        <?php if (!empty($searchQuery) || $typeFilter !== 'all' || $catFilter !== 'all'): ?>
-                            <a href="index.php?section=portfolio" style="background: #e2e8f0; color: #475569; border-radius: 8px; padding: 7px 12px; font-size: 0.82rem; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center;">
-                                Reset
-                            </a>
-                        <?php endif; ?>
+                        <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 0.76rem; pointer-events: none;"></i>
+                        <input type="search" id="pfAdminLiveSearch" name="q" value="<?php echo htmlspecialchars($searchQuery); ?>" placeholder="Search title, client, category..." autocomplete="off" oninput="filterAdminPortfolioCards(this.value)">
                     </form>
                 </div>
 
-                <!-- PORTFOLIO GRID CARDS -->
+                <!-- UNIFORM 4-COLUMN PORTFOLIO CATALOG -->
                 <?php if (empty($filteredItems)): ?>
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 48px 20px; text-align: center;">
-                        <i class="fa-regular fa-folder-open" style="font-size: 2.5rem; color: #94a3b8; margin-bottom: 12px;"></i>
-                        <h4 style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin-bottom: 6px;">No Portfolio Items Found</h4>
-                        <p style="font-size: 0.88rem; color: #64748b; margin-bottom: 18px;">No projects match your filter criteria or search query.</p>
-                        <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&sub_action=add" class="btn-save-primary" style="text-decoration: none; padding: 8px 18px; background-color: #dc2626; font-size: 0.85rem;">
-                            + Add New Item
-                        </a>
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 44px 20px; text-align: center;">
+                        <h4 style="font-size: 1rem; font-weight: 700; color: #0f172a; margin: 0 0 6px;">No portfolio items found</h4>
+                        <p style="font-size: 0.84rem; color: #64748b; margin: 0 0 16px;">Try another filter or add a new item.</p>
+                        <a href="/admin/portfolio" class="pf-adm-btn-ghost">Show All Items</a>
                     </div>
                 <?php else: ?>
-                    <style>
-                        .portfolio-admin-grid {
-                            display: grid;
-                            grid-template-columns: repeat(3, minmax(0, 1fr));
-                            gap: 20px;
-                        }
-                        @media (max-width: 1100px) {
-                            .portfolio-admin-grid {
-                                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                    <div class="portfolio-admin-grid" id="pfAdminCatalogGrid">
+                        <?php foreach ($filteredItems as $pItem):
+                            $pType    = $pItem['media_type'] ?? 'photo';
+                            $pRawImg  = trim((string)($pItem['image'] ?? ''));
+                            $pThumb   = $pRawImg !== '' ? $pRawImg : 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg';
+                            if (stripos($pThumb, 'res.cloudinary.com') !== false && function_exists('getCloudinaryUrl')) {
+                                $pThumb = getCloudinaryUrl($pThumb, 'f_auto,q_auto:good,w_560,c_limit');
+                            } elseif (stripos($pThumb, 'lh3.googleusercontent.com') !== false) {
+                                $pThumb = preg_replace('/=w\d+[^&]*$/i', '=w560', $pThumb);
                             }
-                        }
-                        @media (max-width: 680px) {
-                            .portfolio-admin-grid {
-                                grid-template-columns: 1fr !important;
-                            }
-                        }
-                    </style>
-                    <div class="portfolio-admin-grid">
-                        <?php foreach ($filteredItems as $pItem): ?>
-                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, box-shadow 0.2s; box-shadow: 0 2px 5px rgba(0,0,0,0.03);">
-                                <!-- Thumbnail Container -->
-                                <div style="position: relative; aspect-ratio: 16/10; background: #0f172a; overflow: hidden;">
-                                    <img 
-                                        src="<?php echo htmlspecialchars(getCloudinaryUrl($pItem['image'] ?? 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg')); ?>" 
-                                        alt="<?php echo htmlspecialchars($pItem['title']); ?>" 
-                                        style="width: 100%; height: 100%; object-fit: cover;"
+                            $pCatLbl  = trim((string)($pItem['category'] ?? 'General'));
+                            $pSubInfo = trim((string)($pItem['client'] ?? '')) ?: trim((string)($pItem['location'] ?? ''));
+                            $pMetaTxt = ($pSubInfo !== '' && strcasecmp($pSubInfo, (string)($pItem['title'] ?? '')) !== 0)
+                                ? ($pCatLbl . ' · ' . $pSubInfo)
+                                : $pCatLbl;
+                            $pTypeLbl = $pType === 'video'
+                                ? ('Video' . (!empty($pItem['duration']) ? ' · ' . $pItem['duration'] : ''))
+                                : ($pType === 'project' ? 'Project' : 'Photo');
+                            $pSearchBlob = strtolower(trim(($pItem['title'] ?? '') . ' ' . $pCatLbl . ' ' . ($pItem['client'] ?? '') . ' ' . ($pItem['location'] ?? '')));
+                        ?>
+                            <div class="pf-adm-card" data-search="<?php echo htmlspecialchars($pSearchBlob); ?>">
+                                <div class="pf-adm-card-media">
+                                    <img
+                                        src="<?php echo htmlspecialchars($pThumb); ?>"
+                                        alt="<?php echo htmlspecialchars($pItem['title'] ?? ''); ?>"
+                                        loading="lazy"
+                                        decoding="async"
                                         onerror="this.src='https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg';"
                                     >
-                                    
-                                    <!-- Top Left Media Type Tag -->
-                                    <div style="position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,0.85); color: #ffffff; font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 6px; backdrop-filter: blur(4px); display: flex; align-items: center; gap: 4px;">
-                                        <?php if (($pItem['media_type'] ?? 'photo') === 'video'): ?>
-                                            <i class="fa-solid fa-play" style="color: #ef4444; font-size: 0.68rem;"></i> Video <?php echo !empty($pItem['duration']) ? '(' . htmlspecialchars($pItem['duration']) . ')' : ''; ?>
-                                        <?php elseif (($pItem['media_type'] ?? 'photo') === 'project'): ?>
-                                            <i class="fa-solid fa-rocket" style="color: #a78bfa; font-size: 0.68rem;"></i> Project
-                                        <?php else: ?>
-                                            <i class="fa-solid fa-camera" style="color: #38bdf8; font-size: 0.68rem;"></i> Photo Album
-                                        <?php endif; ?>
-                                    </div>
-
-                                    <!-- Top Right Featured Pill -->
+                                    <span class="pf-adm-type-pill"><?php echo htmlspecialchars($pTypeLbl); ?></span>
                                     <?php if (!empty($pItem['featured'])): ?>
-                                        <div style="position: absolute; top: 10px; right: 10px; background: #dc2626; color: #ffffff; font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 6px; box-shadow: 0 2px 6px rgba(220,38,38,0.4); display: flex; align-items: center; gap: 4px;">
-                                            <i class="fa-solid fa-star" style="color: #facc15;"></i> FEATURED
-                                        </div>
+                                        <span class="pf-adm-star-dot" title="Featured"><i class="fa-solid fa-star"></i></span>
                                     <?php endif; ?>
                                 </div>
-
-                                <!-- Card Body -->
-                                <div style="padding: 16px 18px; flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between;">
+                                <div class="pf-adm-card-body">
                                     <div>
-                                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                                            <span style="font-size: 0.75rem; font-weight: 700; color: #dc2626; text-transform: uppercase; letter-spacing: 0.5px;">
-                                                <?php echo htmlspecialchars($pItem['category'] ?? 'General'); ?>
-                                            </span>
-                                            <?php if (!empty($pItem['location'])): ?>
-                                                <span style="font-size: 0.75rem; color: #94a3b8; font-weight: 500;">
-                                                    <i class="fa-solid fa-location-dot" style="font-size: 0.7rem;"></i> <?php echo htmlspecialchars($pItem['location']); ?>
-                                                </span>
-                                            <?php endif; ?>
-                                        </div>
-
-                                        <h4 style="font-size: 1rem; font-weight: 700; color: #0f172a; margin: 0 0 6px 0; line-height: 1.3;">
-                                            <?php echo htmlspecialchars($pItem['title']); ?>
-                                        </h4>
-
-                                        <?php if (!empty($pItem['client'])): ?>
-                                            <div style="font-size: 0.8rem; color: #64748b; font-weight: 600; margin-bottom: 8px;">
-                                                Client: <?php echo htmlspecialchars($pItem['client']); ?>
-                                            </div>
-                                        <?php endif; ?>
-
-                                        <?php if (!empty($pItem['desc']) && ($pItem['media_type'] ?? 'photo') !== 'video'): ?>
-                                            <p style="font-size: 0.8rem; color: #475569; margin: 0 0 12px 0; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
-                                                <?php echo htmlspecialchars($pItem['desc']); ?>
-                                            </p>
-                                        <?php endif; ?>
+                                        <h4 class="pf-adm-card-title" title="<?php echo htmlspecialchars($pItem['title'] ?? ''); ?>"><?php echo htmlspecialchars($pItem['title'] ?? ''); ?></h4>
+                                        <div class="pf-adm-card-meta"><?php echo htmlspecialchars($pMetaTxt); ?></div>
                                     </div>
-
-                                    <!-- Bottom Edit / Delete Action Buttons Bar -->
-                                    <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #f1f5f9; padding-top: 12px; margin-top: 10px;">
-                                        <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&edit_id=<?php echo $pItem['id']; ?>" style="color: #0f172a; font-size: 0.82rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; background: #f1f5f9; padding: 5px 12px; border-radius: 6px;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">
-                                            <i class="fa-solid fa-pen-to-square" style="font-size: 0.75rem; color: #dc2626;"></i> Edit Item
+                                    <div class="pf-adm-card-foot">
+                                        <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&edit_id=<?php echo (int)$pItem['id']; ?>" class="pf-adm-edit-link">
+                                            <i class="fa-solid fa-pen" style="font-size: 0.68rem;"></i> Edit
                                         </a>
-
-                                        <button type="button" onclick="openDeletePortfolioModal(<?php echo (int)$pItem['id']; ?>, '<?php echo htmlspecialchars(addslashes($pItem['title']), ENT_QUOTES); ?>')" style="background: none; border: none; color: #94a3b8; font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 6px; transition: color 0.15s ease;" onmouseover="this.style.color='#dc2626'" onmouseout="this.style.color='#94a3b8'">
-                                            <i class="fa-solid fa-trash-can" style="font-size: 0.75rem;"></i> Delete
+                                        <button type="button" class="pf-adm-del-btn" aria-label="Delete <?php echo htmlspecialchars($pItem['title'] ?? 'item'); ?>" title="Delete" onclick="openDeletePortfolioModal(<?php echo (int)$pItem['id']; ?>, '<?php echo htmlspecialchars(addslashes($pItem['title'] ?? ''), ENT_QUOTES); ?>')">
+                                            <i class="fa-solid fa-trash-can"></i>
                                         </button>
                                     </div>
                                 </div>
                             </div>
                         <?php endforeach; ?>
                     </div>
-
+                    <div id="pfAdminSearchEmpty" style="display: none; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 32px 20px; text-align: center; color: #64748b; font-size: 0.86rem; margin-top: 12px;">
+                        No portfolio items match your search.
+                    </div>
+                    <script>
+                    function filterAdminPortfolioCards(q) {
+                        var query = (q || '').toLowerCase().trim();
+                        var cards = document.querySelectorAll('#pfAdminCatalogGrid .pf-adm-card');
+                        var visible = 0;
+                        cards.forEach(function(c) {
+                            var match = !query || (c.getAttribute('data-search') || '').indexOf(query) !== -1;
+                            c.style.display = match ? 'flex' : 'none';
+                            if (match) visible++;
+                        });
+                        var emptyEl = document.getElementById('pfAdminSearchEmpty');
+                        if (emptyEl) emptyEl.style.display = (visible === 0) ? 'block' : 'none';
+                    }
+                    </script>
                 <?php endif; ?>
 
                 <!-- Custom Delete Portfolio Modal Popup -->

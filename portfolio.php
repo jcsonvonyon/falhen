@@ -144,20 +144,39 @@ foreach ($portfolioProjects as $pItem) {
     }
 }
 
-// Admin-configured Portfolio Header Background & Copy
-$rawHeaderBg   = trim((string)($settings['portfolio_header_bg'] ?? ''));
-$headerBgBase  = $rawHeaderBg !== '' ? $rawHeaderBg : '/assets/img/portfolio/portfolio-hero.jpg';
-$headerBgDesk  = formatPortfolioThumbUrl($headerBgBase, 1920);
-$headerBgMob   = formatPortfolioThumbUrl($headerBgBase, 960);
+// Admin-configured Portfolio Header Background, Banner Size, Ambient Blur & Copy
+$rawHeaderBg     = trim((string)($settings['portfolio_header_bg'] ?? ''));
+$headerBgBase    = $rawHeaderBg !== '' ? $rawHeaderBg : '/assets/img/portfolio/portfolio-hero.jpg';
+$headerBgDesk    = formatPortfolioThumbUrl($headerBgBase, 1920);
+$headerBgMob     = formatPortfolioThumbUrl($headerBgBase, 960);
+$headerBgAmbient = formatPortfolioThumbUrl($headerBgBase, 480);
 
 $headerPosRaw  = strtolower(trim((string)($settings['portfolio_header_position'] ?? 'center')));
 $headerPos     = in_array($headerPosRaw, ['top', 'center', 'bottom'], true) ? $headerPosRaw : 'center';
 
 $headerScrimRaw = strtolower(trim((string)($settings['portfolio_header_scrim'] ?? 'medium')));
-$scrimTopMap    = ['light' => '0.28', 'medium' => '0.42', 'deep' => '0.58'];
-$scrimMidMap    = ['light' => '0.52', 'medium' => '0.68', 'deep' => '0.84'];
-$scrimTop       = $scrimTopMap[$headerScrimRaw] ?? '0.42';
-$scrimMid       = $scrimMidMap[$headerScrimRaw] ?? '0.68';
+$scrimTopMap    = ['light' => '0.22', 'medium' => '0.36', 'deep' => '0.54'];
+$scrimMidMap    = ['light' => '0.46', 'medium' => '0.64', 'deep' => '0.82'];
+$scrimTop       = $scrimTopMap[$headerScrimRaw] ?? '0.36';
+$scrimMid       = $scrimMidMap[$headerScrimRaw] ?? '0.64';
+
+$headerHeightRaw = strtolower(trim((string)($settings['portfolio_header_height'] ?? 'large')));
+$heroDeskMap     = [
+    'compact'   => 'clamp(240px, 34vh, 340px)',
+    'large'     => 'clamp(330px, 46vh, 470px)',
+    'cinematic' => 'clamp(410px, 58vh, 580px)'
+];
+$heroMobMap      = [
+    'compact'   => 'clamp(175px, 26vh, 220px)',
+    'large'     => 'clamp(215px, 34vh, 275px)',
+    'cinematic' => 'clamp(260px, 42vh, 330px)'
+];
+$heroDeskMinH    = $heroDeskMap[$headerHeightRaw] ?? $heroDeskMap['large'];
+$heroMobMinH     = $heroMobMap[$headerHeightRaw] ?? $heroMobMap['large'];
+
+$headerBlurRaw   = strtolower(trim((string)($settings['portfolio_header_ambient_blur'] ?? 'ambient')));
+$ambientAlphaMap = ['off' => '0', 'subtle' => '0.07', 'ambient' => '0.11', 'moody' => '0.16'];
+$ambientOpacity  = $ambientAlphaMap[$headerBlurRaw] ?? '0.11';
 
 $headerTitle    = trim((string)($settings['portfolio_header_title'] ?? ''));
 if ($headerTitle === '') $headerTitle = 'The Portfolio';
@@ -203,15 +222,18 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
     <style>
         :root {
             --pf-ground: #09090b;
-            --pf-surface: #111115;
-            --pf-surface-hover: #17171d;
+            --pf-surface: rgba(16, 16, 20, 0.78);
+            --pf-surface-hover: rgba(24, 24, 30, 0.88);
             --pf-ink: #fafafa;
             --pf-ink-muted: #a1a1aa;
             --pf-ink-subtle: #71717a;
             --pf-accent: #dc2626;
             --pf-accent-hover: #ef4444;
-            --pf-border: rgba(255, 255, 255, 0.08);
-            --pf-border-strong: rgba(255, 255, 255, 0.16);
+            --pf-border: rgba(255, 255, 255, 0.09);
+            --pf-border-strong: rgba(255, 255, 255, 0.18);
+            --pf-hero-min-h: <?php echo $heroDeskMinH; ?>;
+            --pf-hero-min-h-mob: <?php echo $heroMobMinH; ?>;
+            --pf-ambient-opacity: <?php echo $ambientOpacity; ?>;
             --pf-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
             --pf-ease-move: cubic-bezier(0.25, 1, 0.5, 1);
             --pf-ease-press: cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -231,7 +253,35 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             margin: 0;
             padding: 0;
+            position: relative;
             -webkit-font-smoothing: antialiased;
+        }
+
+        /* Full-Page Low-Opacity Ambient Blur Layer (Synced Automatically to Admin Header BG) */
+        .pf-page-ambient {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .pf-page-ambient img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center <?php echo htmlspecialchars($headerPos); ?>;
+            opacity: var(--pf-ambient-opacity);
+            filter: blur(64px) saturate(1.22);
+            transform: scale(1.16);
+            display: block;
+        }
+
+        .pf-page-ambient::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse 90% 70% at 50% 15%, rgba(9, 9, 11, 0.12) 0%, rgba(9, 9, 11, 0.62) 100%);
         }
 
         /* Sticky Top Bar (Auto-hides on scroll down per modern-web-guidance) */
@@ -239,7 +289,7 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             position: sticky;
             top: 0;
             z-index: 100;
-            background: rgba(9, 9, 11, 0.94);
+            background: rgba(9, 9, 11, 0.84);
             border-bottom: 1px solid var(--pf-border);
             transition: transform 220ms var(--pf-ease-move);
         }
@@ -321,11 +371,15 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             transform: scale(0.97);
         }
 
-        /* Admin-Configurable Portfolio Hero Header */
+        /* Dynamic Admin-Configurable Portfolio Hero Banner */
         .pf-hero {
             position: relative;
+            z-index: 1;
+            min-height: var(--pf-hero-min-h);
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
             overflow: hidden;
-            background: var(--pf-ground);
             isolation: isolate;
         }
 
@@ -334,6 +388,9 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             inset: 0;
             z-index: 0;
             pointer-events: none;
+            overflow: hidden;
+            -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 68%, transparent 100%);
+            mask-image: linear-gradient(180deg, #000 0%, #000 68%, transparent 100%);
         }
 
         .pf-hero-media img {
@@ -342,9 +399,44 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             object-fit: cover;
             object-position: center <?php echo htmlspecialchars($headerPos); ?>;
             display: block;
-            transform: scale(1.01);
+            transform: scale(1.03);
         }
 
+        @keyframes pfHeroSettle {
+            from {
+                opacity: 0.72;
+                transform: scale(1.08);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1.03);
+            }
+        }
+
+        @keyframes pfHeroParallax {
+            from {
+                transform: translateY(0%) scale(1.03);
+            }
+            to {
+                transform: translateY(14%) scale(1.10);
+            }
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            .pf-hero-media img {
+                animation: pfHeroSettle 820ms var(--pf-ease-enter) both;
+            }
+
+            @supports (animation-timeline: view()) {
+                .pf-hero-media img {
+                    animation: pfHeroParallax linear both;
+                    animation-timeline: view();
+                    animation-range: exit-crossing 0% exit 100%;
+                }
+            }
+        }
+
+        /* Seamless multi-stop readability scrim melting into the full-page blurred canvas */
         .pf-hero-scrim {
             position: absolute;
             inset: 0;
@@ -354,16 +446,17 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                 180deg,
                 rgba(9, 9, 11, <?php echo $scrimTop; ?>) 0%,
                 rgba(9, 9, 11, <?php echo $scrimMid; ?>) 68%,
-                rgba(9, 9, 11, 1) 100%
+                rgba(9, 9, 11, 0) 100%
             );
         }
 
         .pf-hero-inner {
             position: relative;
             z-index: 2;
+            width: 100%;
             max-width: 1320px;
             margin: 0 auto;
-            padding: 64px 24px 36px;
+            padding: 88px 24px 44px;
             display: flex;
             align-items: flex-end;
             justify-content: space-between;
@@ -372,25 +465,30 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
         }
 
         .pf-hero-copy {
-            max-width: 620px;
+            max-width: 640px;
         }
 
         .pf-hero-title {
-            margin: 0 0 10px;
-            font-size: clamp(2.15rem, 4.6vw, 3.65rem);
+            margin: 0 0 12px;
+            font-size: clamp(2.35rem, 5.2vw, 4.1rem);
             font-weight: 800;
-            line-height: 1.04;
+            line-height: 1.02;
             letter-spacing: -0.035em;
             color: var(--pf-ink);
         }
 
         .pf-hero-subtitle {
             margin: 0;
-            font-size: clamp(0.95rem, 1.35vw, 1.08rem);
+            font-size: clamp(0.98rem, 1.4vw, 1.12rem);
             line-height: 1.5;
-            color: #d4d4d8;
+            color: #e4e4e7;
             font-weight: 400;
-            max-width: 52ch;
+            max-width: 54ch;
+        }
+
+        .pf-main {
+            position: relative;
+            z-index: 1;
         }
 
         /* Sliding Mode Switcher (Photo / Video / Projects) */
@@ -967,21 +1065,25 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                 height: 26px;
             }
 
+            .pf-hero {
+                min-height: var(--pf-hero-min-h-mob);
+            }
+
             .pf-hero-inner {
-                padding: 20px 14px 16px;
-                gap: 14px;
+                padding: 36px 14px 20px;
+                gap: 16px;
                 flex-direction: column;
                 align-items: stretch;
             }
 
             .pf-hero-title {
-                font-size: 1.65rem;
-                margin-bottom: 4px;
+                font-size: 1.9rem;
+                margin-bottom: 6px;
             }
 
             .pf-hero-subtitle {
-                font-size: 0.84rem;
-                line-height: 1.4;
+                font-size: 0.86rem;
+                line-height: 1.42;
             }
 
             .pf-mode-switcher {
@@ -1133,6 +1235,13 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
     </style>
 </head>
 <body>
+
+    <?php if ($ambientOpacity !== '0'): ?>
+    <!-- Full-Page Low-Opacity Ambient Blurred Background (Driven by Admin Header Image) -->
+    <div class="pf-page-ambient" aria-hidden="true">
+        <img src="<?php echo htmlspecialchars($headerBgAmbient); ?>" alt="" fetchpriority="low" decoding="async" onerror="this.style.display='none';">
+    </div>
+    <?php endif; ?>
 
     <header class="pf-topbar">
         <div class="pf-topbar-inner">
