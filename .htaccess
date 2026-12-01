@@ -49,6 +49,14 @@ ErrorDocument 404 /404.php
     RewriteCond %{THE_REQUEST} \s/+blog-single(?:\.php)?\?id=([0-9]+)(?:\s|&) [NC]
     RewriteRule ^ /blog/%1? [R=301,L]
 
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+admin/portfolio\?type=(photo|photos|video|videos|project|projects)(?:&|\s) [NC]
+    RewriteRule ^ /admin/portfolio/%1? [R=301,L]
+
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+admin/portfolio\?type=all(?:&|\s) [NC]
+    RewriteRule ^ /admin/portfolio? [R=301,L]
+
     # 2b. 301 Redirect direct browser requests for .php files to clean URLs (exclude /api/, /admin/, /vendor/, and POST requests)
     RewriteCond %{REQUEST_METHOD} !POST
     RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+(.+?)\.php[\s?] [NC]
