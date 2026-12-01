@@ -221,6 +221,10 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             box-sizing: border-box;
         }
 
+        html {
+            container-type: scroll-state;
+        }
+
         body {
             background-color: var(--pf-ground);
             color: var(--pf-ink);
@@ -230,13 +234,24 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             -webkit-font-smoothing: antialiased;
         }
 
-        /* Sticky Top Bar */
+        /* Sticky Top Bar (Auto-hides on scroll down per modern-web-guidance) */
         .pf-topbar {
             position: sticky;
             top: 0;
             z-index: 100;
             background: rgba(9, 9, 11, 0.94);
             border-bottom: 1px solid var(--pf-border);
+            transition: transform 220ms var(--pf-ease-move);
+        }
+
+        @container scroll-state((scrolled: bottom) and (scrollable: top)) {
+            .pf-topbar:not(:focus-within) {
+                transform: translateY(-100%);
+            }
+        }
+
+        .pf-topbar.is-hidden:not(:focus-within) {
+            transform: translateY(-100%);
         }
 
         .pf-topbar-inner {
@@ -994,6 +1009,11 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                 mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
             }
 
+            .pf-filter-bar-wrap:focus-within {
+                -webkit-mask-image: none;
+                mask-image: none;
+            }
+
             .pf-filter-bar {
                 gap: 16px;
                 padding-right: 24px;
@@ -1084,24 +1104,22 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             }
         }
 
-        /* Reduced Motion Support */
+        /* Reduced Motion Support: disable spatial movement/scaling while preserving non-motion state feedback */
         @media (prefers-reduced-motion: reduce) {
             .pf-panel.is-entering,
             .pf-card-reveal {
-                animation: none !important;
+                animation: none;
             }
 
+            .pf-topbar,
             .pf-tab-indicator,
             .pf-filter-indicator,
             .pf-photo-media img,
             .pf-video-media img,
             .pf-project-media img,
             .pf-card-arrow,
-            .pf-play-glyph,
-            .pf-card,
-            .pf-contact-btn,
-            .pf-cta-btn {
-                transition-duration: 0.01ms !important;
+            .pf-play-glyph {
+                transition-property: opacity, color, background-color, border-color;
             }
 
             .pf-card:active,
@@ -1109,7 +1127,7 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
             .pf-cta-btn:active,
             .pf-tab-btn:active,
             .pf-filter-btn:active {
-                transform: none !important;
+                transform: none;
             }
         }
     </style>
@@ -1245,6 +1263,7 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                                  alt="<?php echo htmlspecialchars($vItem['title'] ?? 'Video production'); ?>"
                                  width="640"
                                  height="360"
+                                 <?php echo $reqTab !== 'video' ? 'fetchpriority="low"' : ''; ?>
                                  loading="lazy"
                                  decoding="async">
                             <div class="pf-video-scrim" aria-hidden="true"></div>
@@ -1305,6 +1324,7 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                         <div class="pf-project-media">
                             <img src="<?php echo htmlspecialchars($pImg); ?>"
                                  alt="<?php echo htmlspecialchars($pItem['title'] ?? 'Project case study'); ?>"
+                                 <?php echo $reqTab !== 'project' ? 'fetchpriority="low"' : ''; ?>
                                  loading="lazy"
                                  decoding="async">
                         </div>
@@ -1637,6 +1657,21 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                 }
             }, 80);
         }, { passive: true });
+
+        // Scroll-direction auto-hide fallback for browsers without CSS scroll-state container queries
+        if (typeof CSS === 'undefined' || !CSS.supports('container-type', 'scroll-state')) {
+            var topbarEl = document.querySelector('.pf-topbar');
+            if (topbarEl) {
+                var lastScrollY = window.scrollY || 0;
+                window.addEventListener('scroll', function() {
+                    var maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                    var y = Math.max(0, Math.min(window.scrollY || 0, maxScroll));
+                    if (y === lastScrollY) return;
+                    topbarEl.classList.toggle('is-hidden', y > lastScrollY && y > topbarEl.offsetHeight);
+                    lastScrollY = y;
+                }, { passive: true });
+            }
+        }
 
         var initialTab = '<?php echo $reqTab; ?>';
         layoutPhotoMasonry(false);

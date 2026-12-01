@@ -4724,12 +4724,12 @@ if ($rawSection === null) {
     $activeSection = $rawSection;
 }
 
-// Homepage Studio Sections: hero, brands, services, portfolio/featured, stats, testimonials, bts, discovery
-$homepageStudioSections = ['hero', 'brands', 'services', 'portfolio', 'featured', 'stats', 'testimonials', 'bts', 'discovery'];
+// Homepage Studio Sections: hero, brands, services, featured, stats, testimonials, bts, discovery
+$homepageStudioSections = ['hero', 'brands', 'services', 'featured', 'stats', 'testimonials', 'bts', 'discovery'];
 $isHomepageModule = in_array($activeSection, $homepageStudioSections, true);
 $activeHomepageTab = 'hero';
 if ($isHomepageModule) {
-    $activeHomepageTab = ($activeSection === 'portfolio' || $activeSection === 'featured') ? 'featured' : $activeSection;
+    $activeHomepageTab = $activeSection;
     if ($activeSection === 'hero') {
         $candidateTab = $_GET['tab'] ?? 'hero';
         $activeHomepageTab = in_array($candidateTab, $homepageStudioSections, true) ? $candidateTab : 'hero';
@@ -6327,8 +6327,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
         <!-- Navigation Categories -->
         <?php 
-        $isHomepageActive = in_array($activeSection, ['hero', 'brands', 'services', 'featured', 'portfolio', 'stats', 'testimonials', 'bts', 'discovery'], true);
-        $isContentActive = in_array($activeSection, ['inquiries', 'client_galleries', 'team', 'blog', 'careers'], true);
+        $isHomepageActive = in_array($activeSection, ['hero', 'brands', 'services', 'featured', 'stats', 'testimonials', 'bts', 'discovery'], true);
+        $isContentActive = in_array($activeSection, ['portfolio', 'inquiries', 'client_galleries', 'team', 'blog', 'careers'], true);
         $isOperationsActive = in_array($activeSection, ['hr_portal', 'payroll', 'celebrations', 'vendors', 'activity_log', 'email_templates'], true) || ($activeSection === 'careers' && ($_GET['tab'] ?? '') === 'applications');
         $isEmployeePortalActive = in_array($activeSection, ['dashboard', 'directory', 'announcements', 'attendance', 'leaves', 'payslips'], true);
         $isAccountActive = in_array($activeSection, ['staff_accounts', 'my_profile', 'profile', 'onboarding', 'dev_logs'], true);
@@ -6359,7 +6359,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <span>Services</span>
                     </a>
                 </li>
-                <li class="nav-item <?php echo ($activeSection === 'featured' || $activeSection === 'portfolio') ? 'active' : ''; ?>">
+                <li class="nav-item <?php echo ($activeSection === 'featured') ? 'active' : ''; ?>">
                     <a href="/admin/featured">
                         <i class="fa-solid fa-film nav-icon"></i>
                         <span>Stories We've Told</span>
@@ -6397,6 +6397,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <i class="fa-solid fa-chevron-down nav-category-chevron"></i>
             </div>
             <ul class="nav-list">
+                <li class="nav-item <?php echo ($activeSection === 'portfolio') ? 'active' : ''; ?>">
+                    <a href="/admin/portfolio">
+                        <i class="fa-solid fa-layer-group nav-icon"></i>
+                        <span>Portfolio Page</span>
+                    </a>
+                </li>
                 <li class="nav-item <?php echo ($activeSection === 'inquiries') ? 'active' : ''; ?>">
                     <a href="/admin/inquiries">
                         <i class="fa-solid fa-inbox nav-icon"></i>
@@ -7255,7 +7261,15 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <?php foreach ($featuredItems as $fIt): ?>
                                             <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column;">
                                                 <div style="aspect-ratio: 16/9; background: #0f172a; position: relative;">
-                                                    <img src="<?php echo htmlspecialchars($fIt['thumbnail'] ?? '/assets/img/hero.jpg'); ?>" alt="<?php echo htmlspecialchars($fIt['project_name'] ?? ''); ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.src='/assets/img/hero.jpg';">
+                                                    <?php
+                                                    $fThumb = trim((string)($fIt['thumbnail'] ?? '/assets/img/hero.jpg'));
+                                                    $fYtId  = trim((string)($fIt['youtube_id'] ?? ''));
+                                                    if ($fYtId === '' && preg_match('#i\.ytimg\.com/vi/([a-zA-Z0-9_-]{11})/#', $fThumb, $ytm)) {
+                                                        $fYtId = $ytm[1];
+                                                    }
+                                                    $fFallbackHq = $fYtId !== '' ? ('https://i.ytimg.com/vi/' . $fYtId . '/hqdefault.jpg') : '/assets/img/hero.jpg';
+                                                    ?>
+                                                    <img src="<?php echo htmlspecialchars($fThumb); ?>" alt="<?php echo htmlspecialchars($fIt['project_name'] ?? ''); ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;" onload="if(this.naturalWidth<=120 && !this.dataset.fb){this.dataset.fb='1';this.src='<?php echo htmlspecialchars($fFallbackHq, ENT_QUOTES); ?>';}" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='<?php echo htmlspecialchars($fFallbackHq, ENT_QUOTES); ?>';}else{this.src='/assets/img/hero.jpg';}">
                                                     <span style="position: absolute; bottom: 6px; right: 6px; background: rgba(15,23,42,0.85); color: #ffffff; font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 5px;"><?php echo htmlspecialchars($fIt['duration'] ?? '1:30'); ?></span>
                                                 </div>
                                                 <div style="padding: 9px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
@@ -7309,9 +7323,23 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         </div>
                                         <div>
                                             <label class="form-label-title">Button URL</label>
-                                            <input type="text" name="featured_work_cta_url" class="form-text-input" value="<?php echo htmlspecialchars($settings['featured_work_cta_url'] ?? '/portfolio.php'); ?>">
+                                            <input type="text" name="featured_work_cta_url" class="form-text-input" value="<?php echo htmlspecialchars($settings['featured_work_cta_url'] ?? '/portfolio'); ?>">
                                         </div>
                                     </div>
+                                </div>
+
+                                <!-- Quick Link to Dedicated /portfolio Page Header & Gallery Manager -->
+                                <div class="dashboard-card" style="margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+                                    <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                                        <div class="card-icon-badge" style="color: #dc2626; background: #fff1f2; border-color: #fecdd3;"><i class="fa-solid fa-image"></i></div>
+                                        <div style="min-width: 0;">
+                                            <div style="font-size: 0.9rem; font-weight: 700; color: #0f172a;">Portfolio Page Header &amp; Albums</div>
+                                            <div style="font-size: 0.78rem; color: #64748b;">Change the <code>/portfolio</code> hero background, headline, and full catalog.</div>
+                                        </div>
+                                    </div>
+                                    <a href="/admin/portfolio" class="btn-save-primary" style="text-decoration: none; padding: 8px 14px; font-size: 0.8rem;">
+                                        Open Portfolio Manager <i class="fa-solid fa-arrow-right"></i>
+                                    </a>
                                 </div>
                             </div>
                         </div>
@@ -9715,7 +9743,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     $pfScrimAlpha    = $scrimAlphaMap[$pfHeaderScrim] ?? '0.65';
                 ?>
                 <!-- COLLAPSIBLE PORTFOLIO PAGE HEADER & BACKGROUND CARD -->
-                <details id="portfolioHeaderSettingsCard" <?php echo isset($_GET['header_saved']) ? 'open' : ''; ?> style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 20px; overflow: hidden;">
+                <details id="portfolioHeaderSettingsCard" open style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 20px; overflow: hidden;">
                     <summary style="list-style: none; cursor: pointer; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; user-select: none;">
                         <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
                             <img id="pf_header_mini_thumb" src="<?php echo htmlspecialchars($pfHeaderBgPrev); ?>" alt="Header preview" style="width: 56px; height: 34px; border-radius: 6px; object-fit: cover; object-position: center <?php echo htmlspecialchars($pfHeaderPos); ?>; border: 1px solid #cbd5e1; background: #0f172a; flex-shrink: 0;">
