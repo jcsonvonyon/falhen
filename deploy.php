@@ -449,8 +449,14 @@ if ($action === 'diag_admin') {
 if ($action === 'lint_client') {
     $targets = [
         'client-portal.php',
-        'portfolio-photo.php',
         'portfolio.php',
+        'portfolio-photo.php',
+        'portfolio-video.php',
+        'portfolio-project.php',
+        'blog.php',
+        'blog-single.php',
+        'about.php',
+        'contact.php',
         'services.php',
         'admin/index.php',
         'admin/login.php',
@@ -458,6 +464,7 @@ if ($action === 'lint_client') {
         'api/verify-download.php',
         'api/download-album.php',
         'includes/functions.php',
+        'includes/page_header.php',
         'includes/mxroute_auth.php',
         'includes/smtp_mailer.php',
         'index.php'

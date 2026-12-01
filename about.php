@@ -1,7 +1,10 @@
 <?php
-// about.php - About Us page
+// about.php — About Falhen Productions
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/seo_helper.php';
+require_once __DIR__ . '/includes/page_header.php';
+
+$settings = function_exists('getSiteSettings') ? getSiteSettings() : [];
 
 $seo = getSeoConfig('about', [
     'title'       => 'About Falhen Productions | Vision, Team & Storytelling',
@@ -10,20 +13,58 @@ $seo = getSeoConfig('about', [
     'keywords'    => 'about Falhen Productions, video production team, cinematography crew, film directors, media production agency'
 ]);
 
-// All 8 Team Members Data for the About Page grid
-$rawMembers = getTeamMembers();
+$headerCfg = getPageHeaderConfig('about', [
+    'bg'       => '/assets/img/about.jpg',
+    'title'    => 'About Falhen Productions',
+    'subtitle' => 'Directors, cinematographers, and producers crafting commercial cinema, live broadcasts, and photography across twelve years.',
+    'position' => 'center',
+    'scrim'    => 'medium',
+    'height'   => 'large',
+    'blur'     => 'ambient'
+]);
+
+// Admin-configurable Story & Pillars (zero extra SQL queries — reads from cached site_settings)
+$storyTitle = trim((string)($settings['about_story_title'] ?? ''));
+if ($storyTitle === '') $storyTitle = 'Creating Impact Through Visual Storytelling';
+
+$storyP1 = trim((string)($settings['about_story_p1'] ?? ''));
+if ($storyP1 === '') {
+    $storyP1 = 'Founded to elevate modern commercial and live event production, Falhen Productions operates out of Oakbrook, Illinois with mobile cinema crews across North America and West Africa.';
+}
+$storyP2 = trim((string)($settings['about_story_p2'] ?? ''));
+if ($storyP2 === '') {
+    $storyP2 = 'Every brand, stage, and celebration carries a distinct story. From pre-production concepting and multi-camera direction to HDR color grading and broadcast sound, we build work designed to hold attention.';
+}
+$storyP3 = trim((string)($settings['about_story_p3'] ?? ''));
+if ($storyP3 === '') {
+    $storyP3 = 'Over twelve years, global enterprises, cultural institutions, and families have trusted our team to capture defining moments with technical precision and editorial restraint.';
+}
+
+$storyImageRaw = trim((string)($settings['about_story_image'] ?? ''));
+$storyImage    = falhenFormatMediaUrl($storyImageRaw !== '' ? $storyImageRaw : '/assets/img/team/team.jpeg', 960);
+
+$defaultPillars = [
+    ['title' => 'Vision-First Direction', 'desc' => 'Every production starts with story architecture — listening closely before a single lens goes up.'],
+    ['title' => 'Cinema-Grade Craft', 'desc' => '4K/8K cinema optics, multi-cam broadcast switching, precision lighting, and calibrated color pipelines.'],
+    ['title' => 'True Collaboration', 'desc' => 'We work beside agencies, founders, and event producers as an extension of their creative team.'],
+    ['title' => 'Dependable Delivery', 'desc' => 'Structured call sheets, clear milestone reviews, and on-schedule turnaround without surprises.']
+];
+$pillars = (!empty($settings['about_pillars']) && is_array($settings['about_pillars'])) ? $settings['about_pillars'] : $defaultPillars;
+
+$contactEmail   = trim((string)($settings['contact_email'] ?? 'mail@falhen.com')) ?: 'mail@falhen.com';
+$contactPhone   = trim((string)($settings['contact_phone'] ?? '+1 (331) 465-1119')) ?: '+1 (331) 465-1119';
+$contactAddress = trim((string)($settings['contact_address'] ?? '611 Enterprise Dr. Suite 4, Oakbrook IL 60523')) ?: '611 Enterprise Dr. Suite 4, Oakbrook IL 60523';
+
+$rawMembers  = getTeamMembers();
 $teamMembers = [];
 foreach ($rawMembers as $m) {
     $teamMembers[] = [
-        'id' => $m['id'],
-        'name' => $m['name'],
-        'role' => $m['role'],
-        'dept' => $m['department'],
-        'location' => $m['location'],
-        'exp' => $m['experience'],
-        'bio' => $m['bio'],
-        'img' => $m['image'],
-        'skills' => $m['skills'] ?? []
+        'id'   => (int)($m['id'] ?? 0),
+        'name' => $m['name'] ?? '',
+        'role' => $m['role'] ?? '',
+        'dept' => $m['department'] ?? '',
+        'exp'  => $m['experience'] ?? '',
+        'img'  => falhenFormatMediaUrl($m['image'] ?? '', 560)
     ];
 }
 ?>
@@ -32,1153 +73,598 @@ foreach ($rawMembers as $m) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    
+
     <?php require_once __DIR__ . '/includes/analytics.php'; ?>
     <?php renderSeoHeadTags($seo); ?>
-    <?php 
+    <?php
     renderSchemaJsonLd('global', [
-        'canonical' => getSiteBaseUrl() . '/about',
+        'canonical'   => getSiteBaseUrl() . '/about',
         'breadcrumbs' => [
             ['name' => 'Home', 'url' => getSiteBaseUrl() . '/'],
-            ['name' => 'About Us', 'url' => getSiteBaseUrl() . '/about']
+            ['name' => 'About', 'url' => getSiteBaseUrl() . '/about']
         ]
-    ]); 
+    ]);
     ?>
-    
-    <!-- Favicon -->
+
     <link rel="icon" type="image/png" href="/assets/img/icons/favicon.png">
     <link rel="shortcut icon" type="image/png" href="/assets/img/icons/favicon.png">
     <link rel="apple-touch-icon" href="/assets/img/icons/favicon.png">
 
-    <!-- Preconnects & Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
-    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" as="style" crossorigin="anonymous" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous"></noscript>
     <link rel="stylesheet" href="/assets/css/style.css">
+
+    <?php renderSharedPageHeaderStyles($headerCfg); ?>
+
     <style>
-        body {
-            background-color: #030305;
+        *, *::before, *::after { box-sizing: border-box; }
+
+        .abt-section {
+            padding: 64px 0;
+            border-bottom: 1px solid var(--pf-border);
+        }
+
+        .abt-section:last-of-type { border-bottom: none; }
+
+        /* Story Split */
+        .abt-story-grid {
+            display: grid;
+            grid-template-columns: 1.05fr 0.95fr;
+            gap: 56px;
+            align-items: center;
+        }
+
+        .abt-h2 {
+            margin: 0 0 18px;
+            font-size: clamp(1.65rem, 3vw, 2.35rem);
+            font-weight: 800;
+            line-height: 1.12;
+            letter-spacing: -0.03em;
+            color: var(--pf-ink);
+        }
+
+        .abt-lead-p {
+            margin: 0 0 16px;
+            font-size: 1rem;
+            line-height: 1.68;
             color: #d4d4d8;
-            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-            margin: 0;
-            padding: 0;
         }
 
-        h1, h2, h3, h4, h5, h6, button, input, select, textarea {
-            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-        }
-
-        .about-nav-bar {
-            padding: 24px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            background: #030305;
-        }
-
-        .about-nav-container {
-            max-width: 1240px;
-            margin: 0 auto;
-            padding: 0 24px;
+        .abt-actions {
             display: flex;
             align-items: center;
-            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 28px;
         }
 
-        .about-back-link {
-            color: #a1a1aa;
-            text-decoration: none;
-            font-size: 0.9rem;
-            font-weight: 600;
-            display: flex;
+        .abt-btn-primary {
+            display: inline-flex;
             align-items: center;
             gap: 8px;
-            transition: color 0.25s ease;
-        }
-
-        .about-back-link:hover {
+            background: var(--pf-accent);
             color: #ffffff;
-        }
-
-        .btn-contact-top {
-            background: #dc2626;
-            color: #ffffff;
-            font-size: 0.85rem;
-            font-weight: 700;
-            padding: 8px 20px;
-            border-radius: 8px;
             text-decoration: none;
-            transition: background 0.25s ease;
-        }
-
-        .btn-contact-top:hover {
-            background: #ef4444;
-        }
-
-        /* Hero Stage Section */
-        .about-hero-section {
-            position: relative;
-            padding: 90px 0 70px 0;
-            background: linear-gradient(180deg, rgba(3, 3, 5, 0.75) 0%, rgba(3, 3, 5, 0.95) 100%), url('/assets/img/about.jpg') center/cover no-repeat;
-            text-align: center;
-        }
-
-        .about-container {
-            max-width: 1240px;
-            margin: 0 auto;
-            padding: 0 24px;
-        }
-
-        .story-badge {
-            display: inline-block;
-            background: rgba(220, 38, 38, 0.2);
-            border: 1px solid rgba(220, 38, 38, 0.4);
-            color: #ff4d4d;
-            font-size: 0.8rem;
+            font-size: 0.88rem;
             font-weight: 700;
-            padding: 5px 18px;
-            border-radius: 50px;
-            margin-bottom: 8px;
+            padding: 11px 22px;
+            border-radius: 6px;
+            touch-action: manipulation;
+            transition: background-color 160ms ease, transform 120ms var(--pf-ease-press);
         }
 
-        .about-hero-title {
-            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-            font-size: 60px;
-            font-weight: 800;
-            color: #ffffff;
-            letter-spacing: -1px;
-            margin: 4px 0 14px 0;
-            line-height: 1.1;
-        }
-
-        .about-hero-subtitle {
-            font-size: 1.1rem;
-            color: #a1a1aa;
-            line-height: 1.65;
-            max-width: 600px;
-            margin: 0 auto;
-        }
-
-        /* Section 2: Who We Are Split */
-        .who-we-are-section {
-            padding: 100px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        }
-
-        .who-we-are-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 60px;
+        .abt-btn-secondary {
+            display: inline-flex;
             align-items: center;
+            gap: 8px;
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border-strong);
+            color: var(--pf-ink);
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 600;
+            padding: 11px 20px;
+            border-radius: 6px;
+            touch-action: manipulation;
+            transition: border-color 160ms ease, background-color 160ms ease, transform 120ms var(--pf-ease-press);
         }
 
-        .who-we-are-title {
-            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-            font-size: 32px;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 4px 0 16px 0;
-            line-height: 1.2;
-            letter-spacing: -0.5px;
-        }
+        .abt-btn-primary:active,
+        .abt-btn-secondary:active { transform: scale(0.97); }
 
-        .who-we-are-p {
-            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-            font-size: 16px;
-            color: #a1a1aa;
-            line-height: 1.7;
-            margin-bottom: 20px;
-        }
-
-        .action-btns-row {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            margin-top: 36px;
-            flex-wrap: wrap;
-        }
-
-        .btn-work-red {
-            background: #dc2626;
-            color: #ffffff;
-            font-size: 0.92rem;
-            font-weight: 700;
-            padding: 14px 28px;
+        .abt-story-media {
             border-radius: 10px;
-            text-decoration: none;
-            transition: all 0.3s ease;
-            box-shadow: 0 4px 20px rgba(220, 38, 38, 0.4);
-        }
-
-        .btn-work-red:hover {
-            background: #ef4444;
-            transform: translateY(-2px);
-        }
-
-        .btn-dark-glass {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: #ffffff;
-            font-size: 0.92rem;
-            font-weight: 700;
-            padding: 14px 28px;
-            border-radius: 10px;
-            text-decoration: none;
-            transition: all 0.3s ease;
-        }
-
-        .btn-dark-glass:hover {
-            background: rgba(255, 255, 255, 0.1);
-            transform: translateY(-2px);
-        }
-
-        .who-we-are-img {
-            width: 100%;
-            height: 480px;
-            object-fit: cover;
-            border-radius: 20px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
-        }
-
-        /* Section 3: Core Values */
-        .core-values-section {
-            padding: 100px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            text-align: center;
-        }
-
-        .section-header-title {
-            font-size: 2.2rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 4px 0 10px 0;
-            line-height: 1.1;
-            letter-spacing: -0.5px;
-        }
-
-        .section-header-desc {
-            color: #a1a1aa;
-            font-size: 1.05rem;
-            max-width: 620px;
-            margin: 0 auto 60px auto;
-            line-height: 1.65;
-        }
-
-        .values-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 24px;
-            text-align: left;
-        }
-
-        .value-card-box {
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 18px;
-            padding: 36px 28px;
-            transition: all 0.35s ease;
-        }
-
-        .value-card-box:hover {
-            border-color: rgba(220, 38, 38, 0.45);
-            transform: translateY(-4px);
-            box-shadow: 0 10px 30px rgba(220, 38, 38, 0.12);
-        }
-
-        .value-icon-box {
-            width: 48px;
-            height: 48px;
-            border-radius: 12px;
-            background: rgba(220, 38, 38, 0.15);
-            border: 1px solid rgba(220, 38, 38, 0.3);
-            color: #ef4444;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.2rem;
-            margin-bottom: 24px;
-            transition: all 0.35s ease;
-        }
-
-        .value-card-box:hover .value-icon-box {
-            background: #dc2626;
-            border-color: #dc2626;
-            color: #ffffff;
-            box-shadow: 0 4px 15px rgba(220, 38, 38, 0.5);
-        }
-
-        .value-card-title {
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin-bottom: 12px;
-        }
-
-        .value-card-desc {
-            font-size: 0.8rem;
-            color: #a1a1aa;
-            line-height: 1.6;
-            margin: 0;
-        }
-
-        /* Section 4: Meet Our Team */
-        .team-preview-section {
-            padding: 100px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            text-align: center;
-        }
-
-        .about-team-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 24px;
-            margin-top: 50px;
-            text-align: left;
-        }
-
-        .about-team-card {
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
             overflow: hidden;
-            text-decoration: none;
+            border: 1px solid var(--pf-border);
+            background: #0c0c10;
+        }
+
+        .abt-story-media img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        /* Editorial Studio Pillars (Replaces AI-slop tinted icon boxes) */
+        .abt-section-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin-bottom: 32px;
+        }
+
+        .abt-section-sub {
+            margin: 0;
+            font-size: 0.96rem;
+            line-height: 1.55;
+            color: var(--pf-ink-muted);
+            max-width: 52ch;
+        }
+
+        .abt-pillars-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .abt-pillar-card {
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border);
+            border-top: 2px solid var(--pf-accent);
+            border-radius: 8px;
+            padding: 24px 22px;
+            transition: border-color 180ms ease, background-color 180ms ease;
+        }
+
+        .abt-pillar-title {
+            margin: 0 0 10px;
+            font-size: 1.02rem;
+            font-weight: 700;
+            color: var(--pf-ink);
+            letter-spacing: -0.015em;
+        }
+
+        .abt-pillar-desc {
+            margin: 0;
+            font-size: 0.86rem;
+            line-height: 1.58;
+            color: var(--pf-ink-muted);
+        }
+
+        /* Team Preview Grid */
+        .abt-team-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .abt-team-card {
             display: flex;
             flex-direction: column;
-            transition: all 0.35s ease;
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border);
+            border-radius: 8px;
+            overflow: hidden;
+            text-decoration: none;
+            color: inherit;
+            touch-action: manipulation;
+            transition: border-color 180ms ease, background-color 180ms ease, transform 140ms var(--pf-ease-press);
         }
 
-        .about-team-card:hover {
-            border-color: rgba(220, 38, 38, 0.4);
-            transform: translateY(-4px);
-        }
+        .abt-team-card:active { transform: scale(0.985); }
 
-        .about-card-thumb {
-            position: relative;
-            height: 336px;
+        .abt-team-media {
+            aspect-ratio: 4 / 4.4;
+            background: #0c0c10;
             overflow: hidden;
         }
 
-        .about-card-thumb img {
+        .abt-team-media img {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            transition: transform 0.5s ease;
+            object-position: center top;
+            display: block;
+            transition: transform 320ms var(--pf-ease-enter);
         }
 
-        .about-team-card:hover .about-card-thumb img {
-            transform: scale(1.06);
-        }
-
-        .team-tags-overlay {
-            position: absolute;
-            bottom: 12px;
-            left: 12px;
-            right: 12px;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-            opacity: 0;
-            transform: translateY(8px);
-            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-            z-index: 3;
-            pointer-events: none;
-        }
-
-        .about-team-card:hover .team-tags-overlay,
-        .page-team-card:hover .team-tags-overlay {
-            opacity: 1;
-            transform: translateY(0);
-        }
-
-        .team-skill-tag {
-            background: rgba(12, 12, 16, 0.88);
-            backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            color: #ffffff;
-            font-size: 0.72rem;
-            font-weight: 600;
-            padding: 4px 10px;
-            border-radius: 6px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-        }
-
-        .about-card-body {
-            padding: 22px;
+        .abt-team-body {
+            padding: 13px 14px 15px;
             display: flex;
             flex-direction: column;
-            flex-grow: 1;
-            justify-content: space-between;
+            gap: 3px;
         }
 
-        .about-card-title-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 4px;
-        }
-
-        .about-card-name {
-            font-size: 1.15rem;
-            font-weight: 700;
-            color: #ffffff;
+        .abt-team-name {
             margin: 0;
-        }
-
-        .about-dept-badge {
-            font-size: 0.72rem;
+            font-size: 0.94rem;
             font-weight: 700;
-            padding: 2px 10px;
-            border-radius: 50px;
+            color: var(--pf-ink);
         }
 
-        .about-dept-creative {
-            background: rgba(220, 38, 38, 0.18);
-            color: #ef4444;
-            border: 1px solid rgba(220, 38, 38, 0.35);
-        }
-
-        .about-dept-strategy {
-            background: rgba(16, 185, 129, 0.18);
-            color: #10b981;
-            border: 1px solid rgba(16, 185, 129, 0.35);
-        }
-
-        .about-card-role {
-            color: #ef4444;
-            font-size: 0.85rem;
-            font-weight: 700;
-            margin-bottom: 12px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .about-card-bio {
-            color: #a1a1aa;
-            font-size: 0.86rem;
-            line-height: 1.5;
-            margin-bottom: 16px;
-            display: -webkit-box;
-            -webkit-line-clamp: 3;
-            line-clamp: 3;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .about-card-exp {
-            color: #71717a;
+        .abt-team-role {
             font-size: 0.78rem;
-            font-weight: 600;
+            color: var(--pf-ink-muted);
         }
 
-        /* Section 5: Bottom Contact Section */
-        .about-contact-section {
-            padding: 50px 0 20px 0;
-        }
-
-        .about-contact-grid {
+        /* Inquiry Split Section */
+        .abt-inquiry-grid {
             display: grid;
-            grid-template-columns: 1.15fr 1.1fr;
-            gap: 60px;
+            grid-template-columns: 0.9fr 1.1fr;
+            gap: 48px;
             align-items: start;
         }
 
-        .about-contact-title {
-            font-size: 2.1rem;
-            font-weight: 700;
-            color: #ffffff;
-            margin: 4px 0 10px 0;
-            line-height: 1.1;
-            letter-spacing: -0.5px;
-        }
-
-        .about-contact-desc {
-            color: #a1a1aa;
-            font-size: 1rem;
-            line-height: 1.65;
-            margin-bottom: 36px;
-        }
-
-        .about-contact-info-list {
+        .abt-coords-list {
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 14px;
+            margin-top: 24px;
         }
 
-        .about-info-item {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 14px;
-            padding: 18px 22px;
+        .abt-coord-row {
+            padding: 14px 16px;
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border);
+            border-radius: 8px;
         }
 
-        .about-info-icon-box {
-            width: 44px;
-            height: 44px;
-            border-radius: 10px;
-            background: rgba(220, 38, 38, 0.15);
-            border: 1px solid rgba(220, 38, 38, 0.3);
-            color: #ef4444;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.1rem;
-            flex-shrink: 0;
-        }
-
-        .about-info-lbl {
-            font-size: 0.75rem;
+        .abt-coord-lbl {
+            font-size: 0.72rem;
             font-weight: 700;
-            color: #71717a;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            color: var(--pf-ink-subtle);
             margin-bottom: 3px;
         }
 
-        .about-info-val {
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: #ffffff;
+        .abt-coord-val,
+        .abt-coord-val a {
+            font-size: 0.92rem;
+            font-weight: 600;
+            color: var(--pf-ink);
+            text-decoration: none;
         }
 
-        /* Form Card */
-        .about-form-card {
-            background: #0e0e12;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 20px;
-            padding: 40px;
+        .abt-form-card {
+            background: var(--pf-surface);
+            border: 1px solid var(--pf-border);
+            border-radius: 10px;
+            padding: 28px;
         }
 
-        .form-row-2col {
+        .abt-form-row {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 20px;
-            margin-bottom: 20px;
+            gap: 14px;
         }
 
-        .about-form-field {
-            margin-bottom: 20px;
-            text-align: left;
-        }
+        .abt-field { margin-bottom: 14px; }
 
-        .about-form-field label {
+        .abt-field label {
             display: block;
-            font-size: 0.82rem;
-            font-weight: 700;
-            color: #a1a1aa;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #d4d4d8;
             margin-bottom: 6px;
         }
 
-        .about-form-field input,
-        .about-form-field select,
-        .about-form-field textarea {
+        .abt-field input,
+        .abt-field select,
+        .abt-field textarea {
             width: 100%;
-            background: #030305;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 10px;
-            padding: 13px 16px;
-            color: #ffffff;
-            font-size: 0.92rem;
+            background: rgba(9, 9, 11, 0.75);
+            border: 1px solid var(--pf-border-strong);
+            border-radius: 6px;
+            padding: 10px 12px;
+            color: var(--pf-ink);
             font-family: inherit;
+            font-size: 0.9rem;
             outline: none;
-            box-sizing: border-box;
+            transition: border-color 160ms ease;
         }
 
-        .about-form-field input:focus,
-        .about-form-field select:focus,
-        .about-form-field textarea:focus {
-            border-color: #dc2626;
+        .abt-field input:focus,
+        .abt-field select:focus,
+        .abt-field textarea:focus {
+            border-color: var(--pf-accent);
         }
 
-        .about-form-field select option {
-            background: #0e0e12;
-        }
-
-        .btn-submit-about {
+        .abt-submit-btn {
             width: 100%;
-            background: #dc2626;
+            background: var(--pf-accent);
             color: #ffffff;
-            font-size: 1rem;
-            font-weight: 700;
-            padding: 16px;
-            border-radius: 12px;
             border: none;
+            border-radius: 6px;
+            padding: 12px 20px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 700;
             cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            transition: all 0.3s ease;
-            box-shadow: 0 4px 20px rgba(220, 38, 38, 0.4);
+            touch-action: manipulation;
+            transition: background-color 160ms ease, transform 120ms var(--pf-ease-press);
         }
 
-        .btn-submit-about:hover {
-            background: #ef4444;
-            transform: translateY(-2px);
-        }
+        .abt-submit-btn:active { transform: scale(0.985); }
 
-        /* Footer Bar */
-        .about-footer-bar {
-            padding: 18px 0;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        .pf-footer {
+            margin-top: 24px;
+            padding-top: 20px;
+            border-top: 1px solid var(--pf-border);
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-size: 0.88rem;
-            color: #71717a;
+            gap: 16px;
+            flex-wrap: wrap;
+            font-size: 0.84rem;
+            color: var(--pf-ink-subtle);
         }
 
-        .about-footer-links {
-            display: flex;
-            gap: 24px;
+        .pf-footer-links { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+        .pf-footer-links a { color: var(--pf-ink-muted); text-decoration: none; transition: color 160ms ease; }
+
+        @media (hover: hover) and (pointer: fine) {
+            .abt-btn-primary:hover, .abt-submit-btn:hover { background: var(--pf-accent-hover); }
+            .abt-btn-secondary:hover { background: var(--pf-surface-hover); }
+            .abt-team-card:hover { border-color: var(--pf-border-strong); background: var(--pf-surface-hover); }
+            .abt-team-card:hover .abt-team-media img { transform: scale(1.03); }
+            .pf-footer-links a:hover, .abt-coord-val a:hover { color: var(--pf-ink); }
         }
 
-        .about-footer-links a {
-            color: #a1a1aa;
-            text-decoration: none;
-            transition: color 0.25s ease;
+        @media (max-width: 1024px) {
+            .abt-story-grid, .abt-inquiry-grid { grid-template-columns: 1fr; gap: 28px; }
+            .abt-pillars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .abt-team-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
 
-        .about-footer-links a:hover {
-            color: #ffffff;
-        }
-
-        @media (max-width: 1100px) {
-            .who-we-are-grid,
-            .about-contact-grid {
-                grid-template-columns: 1fr;
-            }
-            .values-grid,
-            .about-team-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-        }
-
-        @media (max-width: 768px) {
-            .about-nav-bar {
-                padding: 16px 0;
-            }
-            .about-nav-container {
-                padding: 0 16px;
-            }
-            .about-nav-container img {
-                height: 30px !important;
-            }
-            .about-back-link {
-                font-size: 0.82rem;
-                gap: 6px;
-            }
-            .btn-contact-top {
-                padding: 6px 14px;
-                font-size: 0.78rem;
-                border-radius: 6px;
-            }
-
-            .about-container {
-                padding: 0 16px;
-            }
-
-            .about-hero-section {
-                padding: 55px 0 35px 0;
-            }
-            .about-hero-title {
-                font-size: 1.85rem;
-                letter-spacing: -0.6px;
-                margin-bottom: 10px;
-                line-height: 1.2;
-            }
-            .about-hero-subtitle {
-                font-size: 0.86rem;
-                line-height: 1.5;
-                max-width: 330px;
-            }
-
-            .who-we-are-section {
-                padding: 40px 0 36px 0;
-            }
-            .who-we-are-grid {
-                grid-template-columns: 1fr;
-                gap: 20px;
-            }
-            .who-we-are-title {
-                font-size: 1.5rem;
-                margin-bottom: 12px;
-                line-height: 1.25;
-            }
-            .who-we-are-p {
-                font-size: 0.85rem;
-                line-height: 1.6;
-                margin-bottom: 14px;
-            }
-            .action-btns-row {
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 6px;
-                margin-top: 20px;
-                width: 100%;
-            }
-            .btn-work-red,
-            .btn-dark-glass {
-                padding: 10px 4px;
-                font-size: 0.75rem;
-                border-radius: 8px;
-                text-align: center;
-                white-space: nowrap;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                min-width: 0;
-            }
-            .who-we-are-img {
-                display: none;
-            }
-
-            .core-values-section {
-                padding: 40px 0 36px 0;
-            }
-            .section-header-title {
-                font-size: 1.5rem;
-                margin-bottom: 8px;
-            }
-            .section-header-desc {
-                font-size: 0.84rem;
-                line-height: 1.5;
-                max-width: 320px;
-                margin: 0 auto 28px auto;
-            }
-            .values-grid {
-                grid-template-columns: repeat(2, 1fr) !important;
-                gap: 12px;
-            }
-            .value-card-box {
-                padding: 18px 14px;
-                border-radius: 14px;
-            }
-            .value-icon-box {
-                width: 38px;
-                height: 38px;
-                font-size: 1rem;
-                border-radius: 10px;
-                margin-bottom: 14px;
-            }
-            .value-card-title {
-                font-size: 0.92rem;
-                margin-bottom: 6px;
-            }
-            .value-card-desc {
-                font-size: 0.74rem;
-                line-height: 1.45;
-            }
-
-            .team-preview-section {
-                padding: 40px 0 36px 0;
-            }
-            .about-team-grid {
-                grid-template-columns: repeat(2, 1fr) !important;
-                gap: 12px;
-                margin-top: 24px;
-            }
-            .about-team-card {
-                border-radius: 14px;
-            }
-            .about-card-thumb {
-                height: 175px;
-            }
-            .about-card-body {
-                padding: 12px 10px;
-            }
-            .about-card-name {
-                font-size: 0.86rem;
-            }
-            .about-dept-badge {
-                font-size: 0.6rem;
-                padding: 2px 6px;
-            }
-            .about-card-role {
-                font-size: 0.7rem;
-                margin-bottom: 6px;
-                line-height: 1.25;
-            }
-            .about-card-bio {
-                font-size: 0.7rem;
-                line-height: 1.35;
-                margin-bottom: 8px;
-                -webkit-line-clamp: 2;
-                line-clamp: 2;
-            }
-            .about-card-exp {
-                font-size: 0.65rem;
-            }
-
-            .about-contact-section {
-                padding: 36px 0 24px 0;
-            }
-            .about-contact-grid {
-                grid-template-columns: 1fr;
-                gap: 24px;
-            }
-            .about-contact-title {
-                font-size: 1.45rem;
-                margin-bottom: 8px;
-            }
-            .about-contact-desc {
-                font-size: 0.84rem;
-                line-height: 1.5;
-                margin-bottom: 20px;
-            }
-            .about-contact-info-list {
-                gap: 8px;
-                margin-bottom: 20px;
-            }
-            .about-info-item {
-                padding: 12px 14px;
-                border-radius: 12px;
-                gap: 12px;
-            }
-            .about-info-icon-box {
-                width: 36px;
-                height: 36px;
-                font-size: 0.95rem;
-                border-radius: 8px;
-            }
-            .about-info-lbl {
-                font-size: 0.65rem;
-                margin-bottom: 2px;
-            }
-            .about-info-val {
-                font-size: 0.84rem;
-            }
-
-            .about-form-card {
-                padding: 20px 16px;
-                border-radius: 16px;
-            }
-            .form-row-2col {
-                grid-template-columns: 1fr;
-                gap: 12px;
-                margin-bottom: 12px;
-            }
-            .about-form-field {
-                margin-bottom: 14px;
-            }
-            .about-form-field label {
-                font-size: 0.78rem;
-                margin-bottom: 5px;
-            }
-            .about-form-field input,
-            .about-form-field select,
-            .about-form-field textarea {
-                padding: 11px 12px;
-                font-size: 0.86rem;
-                border-radius: 9px;
-            }
-            .btn-submit-about {
-                padding: 13px 18px;
-                font-size: 0.92rem;
-                border-radius: 10px;
-                margin-top: 6px;
-            }
-
-            .about-footer-bar {
-                flex-direction: column;
-                gap: 12px;
-                text-align: center;
-                padding: 20px 0 30px 0;
-            }
-            .about-footer-links {
-                justify-content: center;
-                gap: 16px;
-                font-size: 0.8rem;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .about-hero-title {
-                font-size: 1.65rem;
-            }
-            .who-we-are-title {
-                font-size: 1.38rem;
-            }
-            .action-btns-row {
-                gap: 4px;
-            }
-            .btn-work-red,
-            .btn-dark-glass {
-                padding: 9px 2px;
-                font-size: 0.71rem;
-            }
-            .values-grid {
-                gap: 10px;
-            }
-            .value-card-box {
-                padding: 14px 11px;
-            }
-            .value-card-title {
-                font-size: 0.86rem;
-            }
-            .about-team-grid {
-                gap: 10px;
-            }
-            .about-card-thumb {
-                height: 160px;
-            }
-            .about-card-body {
-                padding: 10px 8px;
-            }
+        @media (max-width: 767px) {
+            .abt-section { padding: 36px 0; }
+            .abt-pillars-grid, .abt-team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+            .abt-pillar-card { padding: 16px 14px; }
+            .abt-pillar-title { font-size: 0.9rem; margin-bottom: 6px; }
+            .abt-pillar-desc { font-size: 0.78rem; }
+            .abt-team-body { padding: 9px 10px 11px; }
+            .abt-team-name { font-size: 0.82rem; }
+            .abt-team-role { font-size: 0.7rem; }
+            .abt-form-card { padding: 18px 16px; }
+            .abt-form-row { grid-template-columns: 1fr; gap: 0; }
+            .pf-footer { justify-content: center; text-align: center; }
+            .pf-footer-links { justify-content: center; gap: 14px; }
         }
     </style>
 </head>
 <body>
 
-    <!-- Header Navigation -->
-    <nav class="about-nav-bar">
-        <div class="about-nav-container">
-            <a href="/" class="about-back-link"><i class="fa-solid fa-arrow-left"></i> Back to Home</a>
-            <a href="/"><img src="/assets/img/icons/logo.png" alt="Falhen Logo" style="height: 38px;"></a>
-            <a href="/contact" class="btn-contact-top">Contact Us</a>
-        </div>
-    </nav>
+    <?php renderSharedPageHero($headerCfg); ?>
 
-    <!-- Hero Section -->
-    <section class="about-hero-section">
-        <div class="about-container">
-            <h1 class="about-hero-title">About Falhen Productions</h1>
-            <p class="about-hero-subtitle">A passionate team of storytellers, creators, and innovators dedicated to transforming ideas into captivating visual experiences.</p>
-        </div>
-    </section>
-
-    <!-- Section 2: Who We Are -->
-    <section class="who-we-are-section">
-        <div class="about-container">
-            <div class="who-we-are-grid">
+    <main class="pf-main">
+        <!-- 1. Studio Story -->
+        <section class="abt-section">
+            <div class="abt-story-grid">
                 <div>
-                    <h2 class="who-we-are-title">Creating Impact Through Visual Storytelling</h2>
-                    <p class="who-we-are-p">Founded with a vision to revolutionize digital media production, Falhen Productions has grown into a leading creative agency specializing in video production, content creation, and brand storytelling. Our team combines technical expertise with artistic vision to deliver exceptional results.</p>
-                    <p class="who-we-are-p">We believe that every brand has a unique story to tell, and our mission is to help you tell yours in the most compelling way possible. From concept development to final delivery, we work closely with our clients to ensure their vision comes to life.</p>
-                    <p class="who-we-are-p">Our commitment to excellence, innovation, and client satisfaction has earned us recognition in the industry and the trust of brands worldwide.</p>
+                    <h2 class="abt-h2"><?php echo htmlspecialchars($storyTitle); ?></h2>
+                    <p class="abt-lead-p"><?php echo htmlspecialchars($storyP1); ?></p>
+                    <p class="abt-lead-p"><?php echo htmlspecialchars($storyP2); ?></p>
+                    <?php if ($storyP3 !== ''): ?>
+                        <p class="abt-lead-p" style="margin-bottom: 0;"><?php echo htmlspecialchars($storyP3); ?></p>
+                    <?php endif; ?>
 
-                    <div class="action-btns-row">
-                        <a href="/contact" class="btn-work-red">Work With Us</a>
-                        <a href="/portfolio" class="btn-dark-glass">View Portfolio</a>
-                        <a href="/team" class="btn-dark-glass">View Team</a>
+                    <div class="abt-actions">
+                        <a href="/contact" class="abt-btn-primary">Start a Project <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                        <a href="/portfolio" class="abt-btn-secondary">View Portfolio</a>
+                        <a href="/team" class="abt-btn-secondary">Full Team</a>
                     </div>
                 </div>
+                <div class="abt-story-media">
+                    <img src="<?php echo htmlspecialchars($storyImage); ?>" alt="Falhen Productions Studio Crew" width="800" height="533" loading="lazy" decoding="async">
+                </div>
+            </div>
+        </section>
 
+        <!-- 2. Studio Principles -->
+        <section class="abt-section">
+            <div class="abt-section-head">
                 <div>
-                    <img src="/assets/img/team/team.jpeg" alt="Falhen Production Studio" class="who-we-are-img">
+                    <h2 class="abt-h2" style="margin-bottom: 6px;">How We Work</h2>
+                    <p class="abt-section-sub">The standards behind every shoot, broadcast, and editorial cut.</p>
                 </div>
             </div>
-        </div>
-    </section>
 
-    <!-- Section 3: Our Core Values -->
-    <section class="core-values-section">
-        <div class="about-container">
-            <h2 class="section-header-title">Our Core Values</h2>
-            <p class="section-header-desc">These principles guide every decision we make, every project we take on, and every relationship we build.</p>
-
-            <div class="values-grid">
-                <div class="value-card-box">
-                    <div class="value-icon-box"><i class="fa-regular fa-eye"></i></div>
-                    <h3 class="value-card-title">Vision-First</h3>
-                    <p class="value-card-desc">Every project starts with understanding your vision. We listen deeply before we create.</p>
-                </div>
-
-                <div class="value-card-box">
-                    <div class="value-icon-box"><i class="fa-solid fa-award"></i></div>
-                    <h3 class="value-card-title">Excellence</h3>
-                    <p class="value-card-desc">We hold ourselves to the highest standards in every frame, every edit, every delivery.</p>
-                </div>
-
-                <div class="value-card-box">
-                    <div class="value-icon-box"><i class="fa-solid fa-people-group"></i></div>
-                    <h3 class="value-card-title">Collaboration</h3>
-                    <p class="value-card-desc">Great work is never made alone. We partner with clients as true creative collaborators.</p>
-                </div>
-
-                <div class="value-card-box">
-                    <div class="value-icon-box"><i class="fa-regular fa-lightbulb"></i></div>
-                    <h3 class="value-card-title">Innovation</h3>
-                    <p class="value-card-desc">We stay ahead of the curve — embracing new tools, formats, and storytelling techniques.</p>
-                </div>
+            <div class="abt-pillars-grid">
+                <?php foreach ($pillars as $pil): ?>
+                    <article class="abt-pillar-card">
+                        <h3 class="abt-pillar-title"><?php echo htmlspecialchars($pil['title'] ?? ''); ?></h3>
+                        <p class="abt-pillar-desc"><?php echo htmlspecialchars($pil['desc'] ?? ''); ?></p>
+                    </article>
+                <?php endforeach; ?>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- Section 4: Meet Our Team -->
-    <section class="team-preview-section">
-        <div class="about-container">
-            <h2 class="section-header-title">Meet Our Team</h2>
-            <p class="section-header-desc">Our talented team brings diverse skills and expertise to every project.</p>
+        <!-- 3. Production Crew -->
+        <section class="abt-section">
+            <div class="abt-section-head">
+                <div>
+                    <h2 class="abt-h2" style="margin-bottom: 6px;">The Crew</h2>
+                    <p class="abt-section-sub">Directors, producers, cinematographers, and post-production specialists.</p>
+                </div>
+                <a href="/team" class="abt-btn-secondary" style="padding: 8px 16px; font-size: 0.82rem;">Meet Everyone <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            </div>
 
-            <div class="about-team-grid">
+            <div class="abt-team-grid">
                 <?php foreach ($teamMembers as $member): ?>
-                    <a href="/team-single.php?id=<?php echo $member['id']; ?>" class="about-team-card">
-                        <div class="about-card-thumb">
-                            <img src="<?php echo htmlspecialchars($member['img']); ?>" alt="<?php echo htmlspecialchars($member['name']); ?>">
-                            <?php if (!empty($member['skills'])): ?>
-                                <div class="team-tags-overlay">
-                                    <?php foreach ($member['skills'] as $s): ?>
-                                        <span class="team-skill-tag"><?php echo htmlspecialchars($s); ?></span>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php endif; ?>
+                    <a href="/team-single?id=<?php echo (int)$member['id']; ?>" class="abt-team-card">
+                        <div class="abt-team-media">
+                            <img src="<?php echo htmlspecialchars($member['img']); ?>" alt="<?php echo htmlspecialchars($member['name']); ?>" width="400" height="440" loading="lazy" decoding="async">
                         </div>
-                        <div class="about-card-body">
-                            <div>
-                                <div class="about-card-title-row">
-                                    <h3 class="about-card-name"><?php echo htmlspecialchars($member['name']); ?></h3>
-                                    <span class="about-dept-badge <?php echo ($member['dept'] == 'Creative') ? 'about-dept-creative' : 'about-dept-strategy'; ?>">
-                                        <?php echo htmlspecialchars($member['dept']); ?>
-                                    </span>
-                                </div>
-                                <div class="about-card-role"><?php echo htmlspecialchars($member['role']); ?></div>
-                                <div class="about-card-bio"><?php echo htmlspecialchars($member['bio']); ?></div>
-                            </div>
-                            <div class="about-card-exp"><?php echo htmlspecialchars($member['exp']); ?></div>
+                        <div class="abt-team-body">
+                            <h3 class="abt-team-name"><?php echo htmlspecialchars($member['name']); ?></h3>
+                            <span class="abt-team-role"><?php echo htmlspecialchars($member['role']); ?></span>
                         </div>
                     </a>
                 <?php endforeach; ?>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- Section 5: Get in Touch Form -->
-    <section class="about-contact-section">
-        <div class="about-container">
-            <div class="about-contact-grid">
-                <div style="text-align: left;">
-                    <h2 class="about-contact-title">Ready to Create Something Great?</h2>
-                    <p class="about-contact-desc">Let's talk about your project. Fill in the form and we'll get back to you within 24 hours.</p>
+        <!-- 4. Direct Inquiry -->
+        <section class="abt-section">
+            <div class="abt-inquiry-grid">
+                <div>
+                    <h2 class="abt-h2" style="margin-bottom: 8px;">Start a Conversation</h2>
+                    <p class="abt-section-sub">Share your timeline, location, or brief — our producers respond within 24 hours.</p>
 
-                    <div class="about-contact-info-list">
-                        <div class="about-info-item">
-                            <div class="about-info-icon-box"><i class="fa-solid fa-envelope"></i></div>
-                            <div>
-                                <div class="about-info-lbl">EMAIL</div>
-                                <div class="about-info-val">kim@falhen.com</div>
-                            </div>
+                    <div class="abt-coords-list">
+                        <div class="abt-coord-row">
+                            <div class="abt-coord-lbl">Studio Email</div>
+                            <div class="abt-coord-val"><a href="mailto:<?php echo htmlspecialchars($contactEmail); ?>"><?php echo htmlspecialchars($contactEmail); ?></a></div>
                         </div>
-
-                        <div class="about-info-item">
-                            <div class="about-info-icon-box"><i class="fa-solid fa-phone"></i></div>
-                            <div>
-                                <div class="about-info-lbl">PHONE</div>
-                                <div class="about-info-val">+1 (331) 465-1119</div>
-                            </div>
+                        <div class="abt-coord-row">
+                            <div class="abt-coord-lbl">Direct Line</div>
+                            <div class="abt-coord-val"><a href="tel:<?php echo htmlspecialchars(preg_replace('/[^0-9+]/', '', $contactPhone)); ?>"><?php echo htmlspecialchars($contactPhone); ?></a></div>
                         </div>
-
-                        <div class="about-info-item">
-                            <div class="about-info-icon-box"><i class="fa-solid fa-location-dot"></i></div>
-                            <div>
-                                <div class="about-info-lbl">LOCATION</div>
-                                <div class="about-info-val">611 Enterprise Dr. Suite 4 Oakbrook IL 60523</div>
-                            </div>
+                        <div class="abt-coord-row">
+                            <div class="abt-coord-lbl">Studio</div>
+                            <div class="abt-coord-val"><?php echo htmlspecialchars($contactAddress); ?></div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Form -->
-                <div class="about-form-card">
-                    <form action="/api/contact_submit.php" method="POST" onsubmit="handleAboutSubmit(event)">
-                        <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
+                <div class="abt-form-card">
+                    <div id="aboutFormAlert" style="display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 6px; font-size: 0.86rem;"></div>
+                    <form id="aboutInquiryForm" action="/api/submit_inquiry.php" method="POST">
+                        <input type="text" name="website_url" value="" tabindex="-1" autocomplete="off" style="position: absolute; left: -9999px;" aria-hidden="true">
 
-                        <div class="form-row-2col">
-                            <div class="about-form-field">
-                                <label for="aboutFullName">Your Name *</label>
-                                <input type="text" name="full_name" id="aboutFullName" autocomplete="name" required placeholder="John Smith">
+                        <div class="abt-form-row">
+                            <div class="abt-field">
+                                <label for="aboutFullName">Full Name *</label>
+                                <input type="text" name="full_name" id="aboutFullName" autocomplete="name" required placeholder="Jane Smith">
                             </div>
-                            <div class="about-form-field">
+                            <div class="abt-field">
                                 <label for="aboutEmail">Email Address *</label>
-                                <input type="email" name="email" id="aboutEmail" autocomplete="email" required placeholder="john@company.com">
+                                <input type="email" name="email" id="aboutEmail" autocomplete="email" required placeholder="jane@company.com">
                             </div>
                         </div>
 
-                        <div class="about-form-field">
-                            <label for="aboutServiceType">Service Interested In</label>
-                            <select name="service_type" id="aboutServiceType">
+                        <div class="abt-field">
+                            <label for="aboutServiceType">Service *</label>
+                            <select name="service_type" id="aboutServiceType" required>
                                 <option value="">Select a service...</option>
                                 <option value="Video Production">Video Production</option>
                                 <option value="Live Streaming">Live Streaming</option>
                                 <option value="Post Production">Post Production</option>
-                                <option value="Animation & Motion Graphics">Animation & Motion Graphics</option>
+                                <option value="Animation & Motion Graphics">Animation &amp; Motion Graphics</option>
                                 <option value="Content Strategy">Content Strategy</option>
                                 <option value="Photography">Photography</option>
-                                <option value="Wedding & Events">Wedding & Events</option>
+                                <option value="Wedding & Events">Wedding &amp; Events</option>
                             </select>
                         </div>
 
-                        <div class="about-form-field">
-                            <label for="aboutMsgTextarea">Message *</label>
-                            <textarea name="project_details" id="aboutMsgTextarea" rows="4" maxlength="500" required placeholder="Tell us about your project..."></textarea>
-                            <div style="font-size: 0.78rem; color: #71717a; margin-top: 6px; text-align: right;" id="aboutCharCounter">0/500</div>
+                        <div class="abt-field">
+                            <label for="aboutMsgTextarea">Project Details *</label>
+                            <textarea name="project_details" id="aboutMsgTextarea" rows="4" maxlength="1000" required placeholder="Tell us about your production, dates, and location..."></textarea>
+                            <div style="font-size: 0.74rem; color: var(--pf-ink-subtle); margin-top: 4px; text-align: right; font-variant-numeric: tabular-nums;" id="aboutCharCounter">0 / 1000</div>
                         </div>
 
-                        <button type="submit" class="btn-submit-about"><i class="fa-solid fa-paper-plane"></i> Send Message</button>
+                        <button type="submit" class="abt-submit-btn" id="aboutSubmitBtn">Send Inquiry</button>
                     </form>
                 </div>
             </div>
+        </section>
 
-            <!-- Footer Bar -->
-            <div class="about-footer-bar" style="margin-top: 24px;">
-                <div>© 2026 Falhen Productions. All rights reserved.</div>
-                <div class="about-footer-links">
-                    <a href="/">Home</a>
-                    <a href="/portfolio">Portfolio</a>
-                    <a href="/blog">Blog</a>
-                    <a href="/contact">Contact</a>
-                </div>
-            </div>
-        </div>
-    </section>
+        <footer class="pf-footer">
+            <div>&copy; <?php echo date('Y'); ?> Falhen Productions. All rights reserved.</div>
+            <nav class="pf-footer-links" aria-label="Footer navigation">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/services">Services</a>
+                <a href="/portfolio">Portfolio</a>
+                <a href="/blog">Blog</a>
+                <a href="/contact">Contact</a>
+            </nav>
+        </footer>
+    </main>
 
-    <!-- Script -->
-    <script>
-        const aboutTextarea = document.getElementById('aboutMsgTextarea');
-        const aboutCharCounter = document.getElementById('aboutCharCounter');
-
-        if (aboutTextarea && aboutCharCounter) {
-            aboutTextarea.addEventListener('input', () => {
-                aboutCharCounter.textContent = `${aboutTextarea.value.length}/500`;
-            });
-        }
-
-        function handleAboutSubmit(e) {
-            e.preventDefault();
-            alert('Thank you! Your message has been sent successfully. We will get back to you within 24 hours.');
-            e.target.reset();
-            if (aboutCharCounter) aboutCharCounter.textContent = '0/500';
-        }
-    </script>
-
-    <!-- Fixed Mobile Floating Bottom Dock Navigation Widget -->
-    <nav class="mobile-bottom-dock">
+    <nav class="mobile-bottom-dock" aria-label="Mobile navigation">
         <a href="/" class="dock-item">
-            <div class="dock-icon-box"><i class="fa-solid fa-house"></i></div>
+            <div class="dock-icon-box"><i class="fa-solid fa-house" aria-hidden="true"></i></div>
             <span class="dock-label">HOME</span>
         </a>
         <a href="/services" class="dock-item">
-            <div class="dock-icon-box"><i class="fa-solid fa-briefcase"></i></div>
+            <div class="dock-icon-box"><i class="fa-solid fa-briefcase" aria-hidden="true"></i></div>
             <span class="dock-label">SERVICES</span>
         </a>
         <a href="/portfolio" class="dock-item">
-            <div class="dock-icon-box"><i class="fa-solid fa-film"></i></div>
+            <div class="dock-icon-box"><i class="fa-solid fa-film" aria-hidden="true"></i></div>
             <span class="dock-label">WORK</span>
         </a>
         <a href="/contact" class="dock-item">
-            <div class="dock-icon-box"><i class="fa-solid fa-envelope"></i></div>
+            <div class="dock-icon-box"><i class="fa-solid fa-envelope" aria-hidden="true"></i></div>
             <span class="dock-label">CONTACT</span>
         </a>
-        <button type="button" class="dock-item dock-top-btn" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
-            <div class="dock-icon-box"><i class="fa-solid fa-arrow-up"></i></div>
+        <button type="button" class="dock-item dock-top-btn" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" aria-label="Back to top">
+            <div class="dock-icon-box"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></div>
             <span class="dock-label">TOP</span>
         </button>
     </nav>
+
+    <script>
+    (function() {
+        'use strict';
+        var ta = document.getElementById('aboutMsgTextarea');
+        var counter = document.getElementById('aboutCharCounter');
+        var form = document.getElementById('aboutInquiryForm');
+        var alertEl = document.getElementById('aboutFormAlert');
+        var btn = document.getElementById('aboutSubmitBtn');
+
+        if (ta && counter) {
+            ta.addEventListener('input', function() {
+                counter.textContent = ta.value.length + ' / 1000';
+            });
+        }
+
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+                var fd = new FormData(form);
+                fetch('/api/submit_inquiry.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (!alertEl) return;
+                        alertEl.style.display = 'block';
+                        if (data && data.success) {
+                            alertEl.style.background = 'rgba(16, 185, 129, 0.14)';
+                            alertEl.style.border = '1px solid rgba(16, 185, 129, 0.4)';
+                            alertEl.style.color = '#6ee7b7';
+                            alertEl.textContent = data.message || 'Thank you! Your inquiry has been received.';
+                            form.reset();
+                            if (counter) counter.textContent = '0 / 1000';
+                        } else {
+                            alertEl.style.background = 'rgba(239, 68, 68, 0.14)';
+                            alertEl.style.border = '1px solid rgba(239, 68, 68, 0.4)';
+                            alertEl.style.color = '#fca5a5';
+                            alertEl.textContent = (data && data.message) ? data.message : 'Please check your details and try again.';
+                        }
+                    })
+                    .catch(function() {
+                        if (!alertEl) return;
+                        alertEl.style.display = 'block';
+                        alertEl.style.background = 'rgba(239, 68, 68, 0.14)';
+                        alertEl.style.border = '1px solid rgba(239, 68, 68, 0.4)';
+                        alertEl.style.color = '#fca5a5';
+                        alertEl.textContent = 'Network error. Please email <?php echo htmlspecialchars($contactEmail, ENT_QUOTES); ?> directly.';
+                    })
+                    .finally(function() {
+                        if (btn) { btn.disabled = false; btn.textContent = 'Send Inquiry'; }
+                    });
+            });
+        }
+    })();
+    </script>
+
     <?php require_once __DIR__ . '/includes/cookie-banner.php'; ?>
     <script src="/assets/js/main.js"></script>
 </body>

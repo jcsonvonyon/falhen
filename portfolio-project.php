@@ -888,7 +888,7 @@ $relatedProjects = array_slice($relatedProjects, 0, 3);
     <!-- Top Sticky Header Navigation Bar -->
     <nav class="project-nav-bar">
         <div class="project-nav-container">
-            <a href="/portfolio.php?tab=project" class="btn-back-projects">
+            <a href="/portfolio/projects" class="btn-back-projects">
                 <i class="fa-solid fa-arrow-left"></i> All Projects
             </a>
             
@@ -900,7 +900,7 @@ $relatedProjects = array_slice($relatedProjects, 0, 3);
                 <button type="button" class="btn-nav-share" onclick="shareCurrentProject()">
                     <i class="fa-solid fa-share-nodes"></i> Share
                 </button>
-                <a href="/contact.php" class="btn-nav-cta">
+                <a href="/contact" class="btn-nav-cta">
                     <i class="fa-regular fa-paper-plane"></i> Start a Project
                 </a>
             </div>
@@ -919,7 +919,7 @@ $relatedProjects = array_slice($relatedProjects, 0, 3);
             <div class="project-breadcrumb">
                 <a href="/">Home</a>
                 <span class="bc-sep">/</span>
-                <a href="/portfolio.php?tab=project">Portfolio</a>
+                <a href="/portfolio/projects">Portfolio</a>
                 <span class="bc-sep">/</span>
                 <span class="bc-current"><?php echo htmlspecialchars($currentProject['title']); ?></span>
             </div>
@@ -1014,7 +1014,7 @@ $relatedProjects = array_slice($relatedProjects, 0, 3);
                     <p class="project-cta-subtitle">Let's craft a story your audience remembers.</p>
                 </div>
             </div>
-            <a href="/contact.php" class="btn-project-cta">
+            <a href="/contact" class="btn-project-cta">
                 <i class="fa-regular fa-calendar-check"></i> Book a Discovery Call
             </a>
         </div>
@@ -1024,7 +1024,7 @@ $relatedProjects = array_slice($relatedProjects, 0, 3);
             <section class="more-projects-section">
                 <div class="more-projects-header">
                     <h2 class="more-projects-title">More Projects</h2>
-                    <a href="/portfolio.php?tab=project" class="more-projects-link">
+                    <a href="/portfolio/projects" class="more-projects-link">
                         All Projects <i class="fa-solid fa-arrow-right"></i>
                     </a>
                 </div>
@@ -1045,7 +1045,7 @@ $relatedProjects = array_slice($relatedProjects, 0, 3);
 
                 <!-- Bottom "Back to All Projects" Button (Screenshot 3) -->
                 <div class="back-all-projects-wrap">
-                    <a href="/portfolio.php?tab=project" class="btn-back-all-projects">
+                    <a href="/portfolio/projects" class="btn-back-all-projects">
                         <i class="fa-solid fa-arrow-left"></i> Back to All Projects
                     </a>
                 </div>
@@ -1058,11 +1058,11 @@ $relatedProjects = array_slice($relatedProjects, 0, 3);
         <div>&copy; <?php echo date('Y'); ?> Falhen Productions. All rights reserved.</div>
         <div class="project-footer-links">
             <a href="/">Home</a>
-            <a href="/about.php">About</a>
-            <a href="/services.php">Services</a>
-            <a href="/portfolio.php">Portfolio</a>
+            <a href="/about">About</a>
+            <a href="/services">Services</a>
+            <a href="/portfolio">Portfolio</a>
             <a href="/careers.php">Careers</a>
-            <a href="/contact.php">Contact</a>
+            <a href="/contact">Contact</a>
         </div>
     </footer>
 
@@ -1077,15 +1077,15 @@ $relatedProjects = array_slice($relatedProjects, 0, 3);
             <div class="dock-icon-box"><i class="fa-solid fa-house"></i></div>
             <span class="dock-label">HOME</span>
         </a>
-        <a href="/services.php" class="dock-item">
+        <a href="/services" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-briefcase"></i></div>
             <span class="dock-label">SERVICES</span>
         </a>
-        <a href="/portfolio.php" class="dock-item active">
+        <a href="/portfolio" class="dock-item active">
             <div class="dock-icon-box"><i class="fa-solid fa-film"></i></div>
             <span class="dock-label">WORK</span>
         </a>
-        <a href="/contact.php" class="dock-item">
+        <a href="/contact" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-envelope"></i></div>
             <span class="dock-label">CONTACT</span>
         </a>

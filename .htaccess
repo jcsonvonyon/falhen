@@ -36,6 +36,27 @@ ErrorDocument 404 /404.php
     RewriteCond %{REQUEST_URI} !^/vendor/ [NC]
     RewriteRule ^ %1 [R=301,L]
 
+    # 2b. 301 Redirect legacy query-string URLs to clean hierarchical paths (GET only)
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+portfolio(?:\.php)?\?(?:[^&\s]*&)*(?:tab|type)=(photo|photos)(?:&|\s) [NC]
+    RewriteRule ^ /portfolio/photo? [R=301,L]
+
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+portfolio(?:\.php)?\?(?:[^&\s]*&)*(?:tab|type)=(video|videos)(?:&|\s) [NC]
+    RewriteRule ^ /portfolio/video? [R=301,L]
+
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+portfolio(?:\.php)?\?(?:[^&\s]*&)*(?:tab|type)=(project|projects|all)(?:&|\s) [NC]
+    RewriteRule ^ /portfolio/projects? [R=301,L]
+
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+portfolio-(photo|video|project)(?:\.php)?\?id=([0-9]+)(?:\s|&) [NC]
+    RewriteRule ^ /portfolio/%1/%2? [R=301,L]
+
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+blog-single(?:\.php)?\?id=([0-9]+)(?:\s|&) [NC]
+    RewriteRule ^ /blog/%1? [R=301,L]
+
     # 3. Host-based routing for client.falhen.com subdomain & custom route aliases
     RewriteCond %{HTTP_HOST} ^client\.falhen\.com(?::\d+)?$ [NC]
     RewriteRule ^(?:album|gallery)/([^/]+)/?$ client-portal.php?slug=$1 [QSA,L]
@@ -58,10 +79,24 @@ ErrorDocument 404 /404.php
     RewriteRule ^admin/logout/?$ admin/login.php?action=logout [QSA,L]
     RewriteRule ^admin/?$ admin/index.php [QSA,L]
 
-    # Clean Admin Module Routing (e.g. /admin/hero -> admin/index.php?section=hero)
+    # Clean Admin Module Routing (e.g. /admin/portfolio/photo, /admin/blog/edit/2, /admin/about)
+    RewriteRule ^admin/portfolio/(photo|photos|video|videos|project|projects)/add/?$ admin/index.php?section=portfolio&type=$1&sub_action=add [QSA,L]
+    RewriteRule ^admin/portfolio/add/?$ admin/index.php?section=portfolio&sub_action=add [QSA,L]
+    RewriteRule ^admin/portfolio/edit/([0-9]+)/?$ admin/index.php?section=portfolio&edit_id=$1 [QSA,L]
+    RewriteRule ^admin/portfolio/(photo|photos|video|videos|project|projects)/?$ admin/index.php?section=portfolio&type=$1 [QSA,L]
+    RewriteRule ^admin/blog/add/?$ admin/index.php?section=blog&sub_action=add [QSA,L]
+    RewriteRule ^admin/blog/edit/([0-9]+)/?$ admin/index.php?section=blog&edit_id=$1 [QSA,L]
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^admin/([a-zA-Z0-9_-]+)/?$ admin/index.php?section=$1 [QSA,L]
+
+    # Clean Frontend Portfolio, Blog & Services Hierarchical Routes
+    RewriteRule ^portfolio/(photo|photos|video|videos|project|projects)/?$ portfolio.php?tab=$1 [QSA,L]
+    RewriteRule ^portfolio/photo/([0-9]+)(?:-[^/]*)?/?$ portfolio-photo.php?id=$1 [QSA,L]
+    RewriteRule ^portfolio/video/([0-9]+)(?:-[^/]*)?/?$ portfolio-video.php?id=$1 [QSA,L]
+    RewriteRule ^portfolio/projects?/([0-9]+)(?:-[^/]*)?/?$ portfolio-project.php?id=$1 [QSA,L]
+    RewriteRule ^blog/category/([a-zA-Z0-9_-]+)/?$ blog.php?cat=$1 [QSA,L]
+    RewriteRule ^blog/([0-9]+)(?:-[^/]*)?/?$ blog-single.php?id=$1 [QSA,L]
     RewriteRule ^services/([^/]+)/?$ service-single.php?slug=$1 [QSA,L]
 
     # 4. Serve existing physical files and directories directly (images, css, js, etc.)

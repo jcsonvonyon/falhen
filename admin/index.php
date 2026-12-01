@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/page_header.php';
 require_once __DIR__ . '/../includes/smtp_mailer.php';
 require_once __DIR__ . '/../includes/mxroute_auth.php';
 
@@ -514,6 +515,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'save_services_header'              => 'services',
         'save_featured_work_header'         => 'portfolio',
         'save_portfolio_page_header'        => 'portfolio',
+        'save_page_header'                  => in_array(strtolower(trim((string)($_POST['page_slug'] ?? 'portfolio'))), ['portfolio', 'blog', 'about', 'contact'], true) ? strtolower(trim((string)($_POST['page_slug'] ?? 'portfolio'))) : 'portfolio',
+        'save_about_page'                   => 'about',
+        'save_contact_page'                 => 'contact',
         'save_testimonials_header'          => 'testimonials',
         'save_bts_header'                   => 'bts',
         'save_discovery_call'               => 'discovery',
@@ -592,7 +596,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $persistSectionMap = [
                 'hero_poster_image'     => 'hero',
                 'hero_direct_video_url' => 'hero',
-                'portfolio_header_bg'   => 'portfolio'
+                'portfolio_header_bg'   => 'portfolio',
+                'blog_header_bg'        => 'blog',
+                'about_header_bg'       => 'about',
+                'contact_header_bg'     => 'contact',
+                'about_story_image'     => 'about'
             ];
             if (isset($persistSectionMap[$persistKey])) {
                 $curUser  = $_SESSION['admin_username'] ?? '';
@@ -2034,6 +2042,145 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['saved_message'] = 'Portfolio page header updated & published live!';
         header('Location: /admin/portfolio?header_saved=1');
         exit;
+    } else if ($action === 'save_page_header') {
+        $allowedSlugs = ['portfolio', 'blog', 'about', 'contact'];
+        $slug = strtolower(trim((string)($_POST['page_slug'] ?? 'portfolio')));
+        if (!in_array($slug, $allowedSlugs, true)) {
+            $slug = 'portfolio';
+        }
+
+        $defaultCopyMap = [
+            'portfolio' => [
+                'title'    => 'The Portfolio',
+                'subtitle' => 'Twelve years of commercial films, live productions, and photography.'
+            ],
+            'blog' => [
+                'title'    => 'The Falhen Blog',
+                'subtitle' => 'Behind the lens and beyond the frame — production workflows, gear breakdowns, and visual direction.'
+            ],
+            'about' => [
+                'title'    => 'About Falhen Productions',
+                'subtitle' => 'Directors, cinematographers, and producers crafting commercial cinema, live broadcasts, and photography across twelve years.'
+            ],
+            'contact' => [
+                'title'    => 'Start a Project',
+                'subtitle' => 'Oakbrook studio and mobile cinema units across North America and worldwide.'
+            ]
+        ];
+        $defTitle = $defaultCopyMap[$slug]['title'];
+        $defSub   = $defaultCopyMap[$slug]['subtitle'];
+
+        $curSettings = getSiteSettings();
+        $headerBg    = trim((string)($curSettings[$slug . '_header_bg'] ?? ''));
+
+        if (!empty($_POST['reset_header_bg'])) {
+            $headerBg = '';
+        } else {
+            if (!empty($_FILES['header_bg_file']['tmp_name'])) {
+                $res = uploadToCloudinary($_FILES['header_bg_file']['tmp_name'], 'falhen/page-headers');
+                if (!empty($res['success']) && !empty($res['url'])) {
+                    $headerBg = $res['url'];
+                }
+            } elseif (isset($_POST['header_bg'])) {
+                $candidateUrl = trim(strip_tags((string)$_POST['header_bg']));
+                if ($candidateUrl === '' || preg_match('#^(https?://|/[a-zA-Z0-9_\-\./]+)#i', $candidateUrl)) {
+                    $headerBg = $candidateUrl;
+                }
+            }
+        }
+
+        $headerPos = strtolower(trim((string)($_POST['header_position'] ?? 'center')));
+        if (!in_array($headerPos, ['top', 'center', 'bottom'], true)) {
+            $headerPos = 'center';
+        }
+
+        $headerScrim = strtolower(trim((string)($_POST['header_scrim'] ?? 'medium')));
+        if (!in_array($headerScrim, ['light', 'medium', 'deep'], true)) {
+            $headerScrim = 'medium';
+        }
+
+        $headerHeight = strtolower(trim((string)($_POST['header_height'] ?? 'large')));
+        if (!in_array($headerHeight, ['compact', 'large', 'cinematic'], true)) {
+            $headerHeight = 'large';
+        }
+
+        $headerBlur = strtolower(trim((string)($_POST['header_ambient_blur'] ?? 'ambient')));
+        if (!in_array($headerBlur, ['off', 'subtle', 'ambient', 'moody'], true)) {
+            $headerBlur = 'ambient';
+        }
+
+        $headerTitle = function_exists('cleanTextInput')
+            ? cleanTextInput($_POST['header_title'] ?? $defTitle, 90)
+            : trim(strip_tags((string)($_POST['header_title'] ?? $defTitle)));
+        $headerSubtitle = function_exists('cleanTextInput')
+            ? cleanTextInput($_POST['header_subtitle'] ?? $defSub, 200)
+            : trim(strip_tags((string)($_POST['header_subtitle'] ?? $defSub)));
+
+        saveSiteSettings([
+            $slug . '_header_bg'           => $headerBg,
+            $slug . '_header_position'     => $headerPos,
+            $slug . '_header_scrim'        => $headerScrim,
+            $slug . '_header_height'       => $headerHeight,
+            $slug . '_header_ambient_blur' => $headerBlur,
+            $slug . '_header_title'        => $headerTitle !== '' ? $headerTitle : $defTitle,
+            $slug . '_header_subtitle'     => $headerSubtitle !== '' ? $headerSubtitle : $defSub
+        ]);
+        $_SESSION['saved_message'] = ucfirst($slug) . ' page header updated & published live!';
+        header('Location: /admin/' . $slug . '?header_saved=1');
+        exit;
+    } else if ($action === 'save_about_page') {
+        $storyTitle = trim(strip_tags((string)($_POST['about_story_title'] ?? 'Creating Impact Through Visual Storytelling')));
+        $storyP1    = trim(strip_tags((string)($_POST['about_story_p1'] ?? '')));
+        $storyP2    = trim(strip_tags((string)($_POST['about_story_p2'] ?? '')));
+        $storyP3    = trim(strip_tags((string)($_POST['about_story_p3'] ?? '')));
+        $storyImg   = trim(strip_tags((string)($_POST['about_story_image'] ?? '')));
+
+        if (!empty($_FILES['about_story_file']['tmp_name'])) {
+            $res = uploadToCloudinary($_FILES['about_story_file']['tmp_name'], 'falhen/about');
+            if (!empty($res['success']) && !empty($res['url'])) {
+                $storyImg = $res['url'];
+            }
+        } elseif ($storyImg !== '' && !preg_match('#^(https?://|/[a-zA-Z0-9_\-\./]+)#i', $storyImg)) {
+            $storyImg = '';
+        }
+
+        $pTitles = $_POST['pillar_title'] ?? [];
+        $pDescs  = $_POST['pillar_desc'] ?? [];
+        $pillars = [];
+        for ($i = 0; $i < 4; $i++) {
+            $pt = trim(strip_tags((string)($pTitles[$i] ?? '')));
+            $pd = trim(strip_tags((string)($pDescs[$i] ?? '')));
+            if ($pt !== '' || $pd !== '') {
+                $pillars[] = ['title' => $pt, 'desc' => $pd];
+            }
+        }
+
+        $toSave = [
+            'about_story_title' => $storyTitle !== '' ? $storyTitle : 'Creating Impact Through Visual Storytelling',
+            'about_story_p1'    => $storyP1,
+            'about_story_p2'    => $storyP2,
+            'about_story_p3'    => $storyP3,
+            'about_story_image' => $storyImg
+        ];
+        if (!empty($pillars)) {
+            $toSave['about_pillars'] = $pillars;
+        }
+        saveSiteSettings($toSave);
+        header('Location: /admin/about?saved=1');
+        exit;
+    } else if ($action === 'save_contact_page') {
+        $rawEmail = strtolower(trim(strip_tags((string)($_POST['contact_email'] ?? 'mail@falhen.com'))));
+        $email    = filter_var($rawEmail, FILTER_VALIDATE_EMAIL) ? $rawEmail : 'mail@falhen.com';
+        $phone    = trim(strip_tags((string)($_POST['contact_phone'] ?? '+1 (331) 465-1119')));
+        $address  = trim(strip_tags((string)($_POST['contact_address'] ?? '611 Enterprise Dr. Suite 4, Oakbrook IL 60523')));
+
+        saveSiteSettings([
+            'contact_email'   => $email,
+            'contact_phone'   => $phone !== '' ? $phone : '+1 (331) 465-1119',
+            'contact_address' => $address !== '' ? $address : '611 Enterprise Dr. Suite 4, Oakbrook IL 60523'
+        ]);
+        header('Location: /admin/contact?saved=1');
+        exit;
     } else if ($action === 'save_testimonials_header') {
         $testSettings = [
             'testimonials_badge_label'    => trim(strip_tags($_POST['testimonials_badge_label'] ?? 'TESTIMONIALS')),
@@ -2689,11 +2836,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
-        $redirectType = trim(strip_tags($_POST['type_filter'] ?? $_GET['type'] ?? ''));
+        $redirectType = strtolower(trim(strip_tags($_POST['type_filter'] ?? $_GET['type'] ?? '')));
+        $typeNormMap  = ['photos' => 'photo', 'videos' => 'video', 'projects' => 'project'];
+        $redirectType = $typeNormMap[$redirectType] ?? $redirectType;
         if (empty($redirectType) || $redirectType === 'all') {
             $redirectType = $mediaType ?? 'all';
         }
-        header('Location: index.php?section=portfolio&type=' . urlencode($redirectType) . '&saved=1');
+        $redirectPath = in_array($redirectType, ['photo', 'video', 'project'], true)
+            ? '/admin/portfolio/' . $redirectType . '?saved=1'
+            : '/admin/portfolio?saved=1';
+        header('Location: ' . $redirectPath);
         exit;
     } else if ($action === 'delete_portfolio_item') {
         $pId = (int)($_POST['id'] ?? 0);
@@ -2702,8 +2854,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             return (int)($it['id'] ?? 0) !== $pId;
         }));
         saveSiteSettings(['portfolio_items' => $newItems]);
-        $redirectType = trim(strip_tags($_POST['type_filter'] ?? $_GET['type'] ?? 'all'));
-        header('Location: index.php?section=portfolio&type=' . urlencode($redirectType) . '&deleted=1');
+        $redirectType = strtolower(trim(strip_tags($_POST['type_filter'] ?? $_GET['type'] ?? 'all')));
+        $typeNormMap  = ['photos' => 'photo', 'videos' => 'video', 'projects' => 'project'];
+        $redirectType = $typeNormMap[$redirectType] ?? $redirectType;
+        $redirectPath = in_array($redirectType, ['photo', 'video', 'project'], true)
+            ? '/admin/portfolio/' . $redirectType . '?deleted=1'
+            : '/admin/portfolio?deleted=1';
+        header('Location: ' . $redirectPath);
         exit;
     } else if ($action === 'save_client_gallery') {
         $pId = (int)($_POST['id'] ?? 0);
@@ -3159,7 +3316,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $targetId = $found ? $bId : $newId;
         saveSiteSettings(['blog_items' => $items]);
-        header('Location: index.php?section=blog&edit_id=' . $targetId . '&saved=1');
+        header('Location: /admin/blog/edit/' . (int)$targetId . '?saved=1');
         exit;
     } else if ($action === 'delete_blog_post') {
         $bId = (int)($_POST['id'] ?? 0);
@@ -3168,7 +3325,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             return (int)($it['id'] ?? 0) !== $bId;
         }));
         saveSiteSettings(['blog_items' => $newItems]);
-        header('Location: index.php?section=blog&deleted=1');
+        header('Location: /admin/blog?deleted=1');
         exit;
     } else if ($action === 'add_blog_category') {
         $newCat = trim(strip_tags($_POST['category'] ?? ''));
@@ -6342,7 +6499,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         <!-- Navigation Categories -->
         <?php 
         $isHomepageActive = in_array($activeSection, ['hero', 'brands', 'services', 'featured', 'stats', 'testimonials', 'bts', 'discovery'], true);
-        $isContentActive = in_array($activeSection, ['portfolio', 'inquiries', 'client_galleries', 'team', 'blog', 'careers'], true);
+        $isContentActive = in_array($activeSection, ['portfolio', 'blog', 'about', 'contact', 'inquiries', 'client_galleries', 'team', 'careers'], true);
         $isOperationsActive = in_array($activeSection, ['hr_portal', 'payroll', 'celebrations', 'vendors', 'activity_log', 'email_templates'], true) || ($activeSection === 'careers' && ($_GET['tab'] ?? '') === 'applications');
         $isEmployeePortalActive = in_array($activeSection, ['dashboard', 'directory', 'announcements', 'attendance', 'leaves', 'payslips'], true);
         $isAccountActive = in_array($activeSection, ['staff_accounts', 'my_profile', 'profile', 'onboarding', 'dev_logs'], true);
@@ -6439,6 +6596,18 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     <a href="/admin/blog">
                         <i class="fa-solid fa-newspaper nav-icon"></i>
                         <span>Blog Articles</span>
+                    </a>
+                </li>
+                <li class="nav-item <?php echo ($activeSection === 'about') ? 'active' : ''; ?>">
+                    <a href="/admin/about">
+                        <i class="fa-solid fa-building nav-icon"></i>
+                        <span>About Page</span>
+                    </a>
+                </li>
+                <li class="nav-item <?php echo ($activeSection === 'contact') ? 'active' : ''; ?>">
+                    <a href="/admin/contact">
+                        <i class="fa-solid fa-paper-plane nav-icon"></i>
+                        <span>Contact Page</span>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'careers') ? 'active' : ''; ?>">
@@ -6689,6 +6858,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     'featured'         => 'Featured Work',
                     'services'         => 'Services',
                     'portfolio'        => 'Portfolio',
+                    'blog'             => 'Blog & Insights',
+                    'about'            => 'About Page',
+                    'contact'          => 'Contact Page',
                     'client_galleries' => 'Client Galleries',
                     'video_gallery'    => 'Video Gallery',
                     'inquiries'        => 'Inquiries & Quotes',
@@ -9326,44 +9498,51 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     }
                 }
             ?>
-                <!-- Header Bar -->
-                <div class="section-header-bar" style="align-items: center; margin-bottom: 24px;">
-                    <div>
-                        <h1 class="section-header-title" style="font-size: 1.75rem; font-weight: 700; color: #0f172a; margin-bottom: 4px;">Blog & Insights</h1>
-                        <p class="section-header-desc" style="font-size: 0.88rem; color: #64748b; margin: 0; display: flex; align-items: center; gap: 8px;">
-                            <strong style="color: #0f172a;"><?php echo count($blogPostsList); ?> published articles</strong>
-                            <span>•</span>
-                            <span>Manage articles, authors, cover images, and featured spotlight</span>
-                        </p>
+                <?php if (isset($_GET['deleted'])): ?>
+                    <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 11px 16px; border-radius: 10px; margin-bottom: 16px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-trash-can" style="color: #ef4444;"></i> Article deleted successfully.
                     </div>
-                    <?php if ($subAction !== 'add' && $editingBlogId === null): ?>
-                        <a href="index.php?section=blog&sub_action=add" class="btn-save-primary" style="text-decoration: none; padding: 10px 22px; background-color: #dc2626;">
-                            <i class="fa-solid fa-plus"></i> Add New Article
-                        </a>
-                    <?php endif; ?>
-                </div>
+                <?php endif; ?>
+
+                <?php
+                renderAdminPageHeaderSection([
+                    'slug'        => 'blog',
+                    'page_title'  => 'Blog & Insights',
+                    'stats_text'  => count($blogPostsList) . ' published articles &middot; Drag or click arrows to reorder',
+                    'live_path'   => '/blog',
+                    'add_url'     => ($subAction !== 'add' && $editingBlogId === null) ? '/admin/blog/add' : '',
+                    'add_label'   => 'Add Article',
+                    'hide_drawer' => ($subAction === 'add' || $editingBlogId !== null),
+                    'defaults'    => [
+                        'bg'       => '/assets/img/about.jpg',
+                        'title'    => 'The Falhen Blog',
+                        'subtitle' => 'Behind the lens and beyond the frame — production workflows, gear breakdowns, and visual direction.'
+                    ],
+                    'quick_picks' => array_values($blogPostsList)
+                ]);
+                ?>
 
                 <?php if ($editingBlog !== null || $subAction === 'add'): ?>
                     <!-- FORM VIEW: EDIT OR ADD BLOG POST -->
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; margin-bottom: 32px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
-                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9;">
-                            <h2 style="font-size: 1.2rem; font-weight: 700; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 8px;">
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px; margin-bottom: 24px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9;">
+                            <h2 style="font-size: 1.08rem; font-weight: 700; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 8px;">
                                 <i class="fa-solid fa-pen-to-square" style="color: #dc2626;"></i>
-                                <?php echo ($editingBlog !== null) ? 'Editing Article: ' . htmlspecialchars($editingBlog['title']) : 'Create New Article'; ?>
+                                <?php echo ($editingBlog !== null) ? 'Edit: ' . htmlspecialchars($editingBlog['title']) : 'New Article'; ?>
                             </h2>
-                            <a href="index.php?section=blog" style="color: #64748b; font-size: 0.85rem; text-decoration: none; font-weight: 600;">
-                                <i class="fa-solid fa-xmark"></i> Close Form
+                            <a href="/admin/blog" style="color: #64748b; font-size: 0.82rem; text-decoration: none; font-weight: 600;">
+                                <i class="fa-solid fa-xmark"></i> Close
                             </a>
                         </div>
 
                         <?php if (isset($_GET['saved'])): ?>
-                            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 12px 18px; border-radius: 10px; font-weight: 700; font-size: 0.9rem; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-                                <i class="fa-solid fa-circle-check" style="color: #22c55e; font-size: 1.1rem;"></i>
-                                Article saved successfully & published live! You can continue editing or close the form.
+                            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 11px 16px; border-radius: 10px; font-weight: 600; font-size: 0.86rem; margin-bottom: 18px; display: flex; align-items: center; gap: 8px;">
+                                <i class="fa-solid fa-circle-check" style="color: #22c55e;"></i>
+                                Article saved &amp; published live!
                             </div>
                         <?php endif; ?>
 
-                        <form action="index.php?section=blog" method="POST" enctype="multipart/form-data" onsubmit="syncNativeEditorContent()">
+                        <form action="/admin/blog" method="POST" enctype="multipart/form-data" onsubmit="syncNativeEditorContent()">
                             <input type="hidden" name="action" value="save_blog_post">
                             <?php if ($editingBlogId !== null): ?>
                                 <input type="hidden" name="id" value="<?php echo $editingBlogId; ?>">
@@ -9565,11 +9744,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             </div>
 
                             <!-- Form Action Buttons -->
-                            <div style="display: flex; gap: 12px;">
-                                <button type="submit" class="btn-save-primary" style="padding: 10px 24px; background-color: #dc2626; border-radius: 8px; font-weight: 700;">
-                                    Save Article
+                            <div style="display: flex; gap: 10px;">
+                                <button type="submit" class="btn-save-primary" style="padding: 9px 22px; background-color: #dc2626; border-radius: 8px; font-weight: 700;">
+                                    <i class="fa-solid fa-floppy-disk"></i> Save Article
                                 </button>
-                                <a href="index.php?section=blog" class="btn-live-site" style="text-decoration: none; padding: 10px 20px; border: 1px solid #cbd5e1; border-radius: 8px; color: #475569; font-weight: 600;">
+                                <a href="/admin/blog" class="btn-live-site" style="text-decoration: none; padding: 9px 18px; border: 1px solid #cbd5e1; border-radius: 8px; color: #475569; font-weight: 600;">
                                     Cancel
                                 </a>
                             </div>
@@ -9577,87 +9756,336 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </div>
                 <?php endif; ?>
 
-                <!-- BLOG POSTS GRID VIEW -->
-                <div id="blogPostsGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px;">
-                    <?php foreach ($blogPostsList as $bIndex => $bItem): ?>
-                        <div class="blog-card-admin-item" draggable="true" data-id="<?php echo $bItem['id']; ?>" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.02); position: relative;">
+                <!-- COMPACT BLOG CATALOG TOOLBAR + 4-COLUMN GRID -->
+                <style>
+                    .blog-adm-toolbar {
+                        display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+                        padding: 10px 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 16px;
+                    }
+                    .blog-adm-grid {
+                        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+                    }
+                    @media (max-width: 1280px) { .blog-adm-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+                    @media (max-width: 900px)  { .blog-adm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+                    @media (max-width: 560px)  { .blog-adm-grid { grid-template-columns: 1fr; } }
+                    .blog-card-admin-item {
+                        background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;
+                        display: flex; flex-direction: column; justify-content: space-between; transition: border-color 0.15s ease;
+                    }
+                    .blog-card-admin-item:hover { border-color: #94a3b8; }
+                </style>
+
+                <div class="blog-adm-toolbar">
+                    <div style="font-size: 0.8rem; color: #64748b; font-weight: 600;">
+                        All Articles <span style="color: #94a3b8; margin-left: 4px;"><?php echo count($blogPostsList); ?></span>
+                    </div>
+                    <div style="position: relative; width: 260px; max-width: 100%;">
+                        <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 0.76rem; pointer-events: none;"></i>
+                        <input type="search" placeholder="Search title, category, author..." autocomplete="off" oninput="filterAdminBlogCards(this.value)" style="width: 100%; height: 34px; padding: 0 12px 0 32px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.8rem; color: #0f172a; background: #f8fafc; outline: none;">
+                    </div>
+                </div>
+
+                <div id="blogPostsGrid" class="blog-adm-grid">
+                    <?php foreach ($blogPostsList as $bIndex => $bItem):
+                        $bThumb = falhenFormatMediaUrl(!empty($bItem['image']) ? $bItem['image'] : '/assets/img/services/service_video.png', 560);
+                        $bSearch = strtolower(trim(($bItem['title'] ?? '') . ' ' . ($bItem['category'] ?? '') . ' ' . ($bItem['author'] ?? '')));
+                    ?>
+                        <div class="blog-card-admin-item" draggable="true" data-id="<?php echo (int)$bItem['id']; ?>" data-search="<?php echo htmlspecialchars($bSearch); ?>">
                             <div>
-                                <!-- Drag Handle & Controls -->
-                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; background: #f8fafc; padding: 6px 12px; border-radius: 8px; border: 1px solid #f1f5f9;">
-                                    <div style="display: flex; align-items: center; gap: 8px;">
-                                        <i class="fa-solid fa-grip-vertical blog-drag-handle" style="cursor: grab; color: #94a3b8; font-size: 1.1rem;" title="Drag to reorder position"></i>
-                                        <span class="blog-card-index-num" style="background: #e2e8f0; color: #334155; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-family: monospace;">
+                                <!-- Compact Order Strip -->
+                                <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: #f8fafc; border-bottom: 1px solid #f1f5f9;">
+                                    <div style="display: flex; align-items: center; gap: 6px;">
+                                        <i class="fa-solid fa-grip-vertical blog-drag-handle" style="cursor: grab; color: #94a3b8; font-size: 0.85rem;" title="Drag to reorder"></i>
+                                        <span class="blog-card-index-num" style="color: #64748b; font-size: 0.72rem; font-weight: 700; font-variant-numeric: tabular-nums;">
                                             <?php echo sprintf("%02d", $bIndex + 1); ?>
                                         </span>
-                                        <?php if (!empty($bItem['featured'])): ?>
-                                            <span style="background: #fef3c7; color: #d97706; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 3px;">
-                                                <i class="fa-solid fa-star"></i> Featured Spotlight
-                                            </span>
-                                        <?php endif; ?>
                                     </div>
-                                    <div style="display: flex; align-items: center; gap: 4px;">
-                                        <button type="button" onclick="moveBlogCard(this, 'up')" title="Move Left / Earlier" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; width: 26px; height: 26px; cursor: pointer; color: #475569; display: flex; align-items: center; justify-content: center; font-size: 0.72rem;">
+                                    <div style="display: flex; align-items: center; gap: 3px;">
+                                        <button type="button" onclick="moveBlogCard(this, 'up')" title="Move Earlier" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 5px; width: 22px; height: 22px; cursor: pointer; color: #475569; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem;">
                                             <i class="fa-solid fa-arrow-left"></i>
                                         </button>
-                                        <button type="button" onclick="moveBlogCard(this, 'down')" title="Move Right / Later" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; width: 26px; height: 26px; cursor: pointer; color: #475569; display: flex; align-items: center; justify-content: center; font-size: 0.72rem;">
+                                        <button type="button" onclick="moveBlogCard(this, 'down')" title="Move Later" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 5px; width: 22px; height: 22px; cursor: pointer; color: #475569; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem;">
                                             <i class="fa-solid fa-arrow-right"></i>
                                         </button>
                                     </div>
                                 </div>
 
-                                <!-- Cover Image & Category Pill -->
-                                <div style="position: relative; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; margin-bottom: 14px; background: #0f172a;">
-                                    <img 
-                                        src="<?php echo htmlspecialchars(getCloudinaryUrl(!empty($bItem['image']) ? $bItem['image'] : '/assets/img/services/service_video.png')); ?>" 
-                                        alt="<?php echo htmlspecialchars($bItem['title']); ?>" 
-                                        style="width: 100%; height: 100%; object-fit: cover;"
+                                <!-- 16:9 Cover + Quiet Category Pill + Featured Star Dot -->
+                                <div style="position: relative; aspect-ratio: 16 / 9; background: #0f172a; overflow: hidden;">
+                                    <img
+                                        src="<?php echo htmlspecialchars($bThumb); ?>"
+                                        alt="<?php echo htmlspecialchars($bItem['title'] ?? ''); ?>"
+                                        loading="lazy"
+                                        decoding="async"
+                                        style="width: 100%; height: 100%; object-fit: cover; display: block;"
                                         onerror="this.src='/assets/img/services/service_video.png';"
                                     >
-                                    <span style="position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,0.85); backdrop-filter: blur(4px); color: #ffffff; font-size: 0.72rem; font-weight: 700; padding: 4px 10px; border-radius: 20px;">
-                                        <?php echo htmlspecialchars($bItem['category'] ?? 'Social Media'); ?>
+                                    <span style="position: absolute; top: 8px; left: 8px; background: rgba(15,23,42,0.82); color: #f8fafc; font-size: 0.68rem; font-weight: 600; padding: 2px 7px; border-radius: 5px;">
+                                        <?php echo htmlspecialchars($bItem['category'] ?? 'Article'); ?>
                                     </span>
+                                    <?php if (!empty($bItem['featured'])): ?>
+                                        <span title="Featured Spotlight" style="position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; background: rgba(15,23,42,0.82); color: #facc15; display: inline-flex; align-items: center; justify-content: center; font-size: 0.66rem;">
+                                            <i class="fa-solid fa-star"></i>
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
 
-                                <!-- Article Title -->
-                                <h3 style="font-size: 1.05rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; line-height: 1.35;">
-                                    <?php echo htmlspecialchars($bItem['title']); ?>
-                                </h3>
-
-                                <!-- Meta info -->
-                                <div style="font-size: 0.78rem; color: #64748b; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;">
-                                    <span><i class="fa-regular fa-calendar"></i> <?php echo htmlspecialchars($bItem['date'] ?? ''); ?></span>
-                                    <span>•</span>
-                                    <span><i class="fa-regular fa-clock"></i> <?php echo htmlspecialchars($bItem['read_time'] ?? ''); ?></span>
+                                <!-- Compact Body -->
+                                <div style="padding: 10px 12px 6px;">
+                                    <h3 title="<?php echo htmlspecialchars($bItem['title'] ?? ''); ?>" style="font-size: 0.86rem; font-weight: 700; color: #0f172a; margin: 0; line-height: 1.32; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                                        <?php echo htmlspecialchars($bItem['title'] ?? ''); ?>
+                                    </h3>
+                                    <div style="font-size: 0.74rem; color: #64748b; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                        <?php echo htmlspecialchars(($bItem['date'] ?? '') . ' · ' . ($bItem['author'] ?? 'Falhen Team')); ?>
+                                    </div>
                                 </div>
-
-                                <!-- Excerpt -->
-                                <p style="font-size: 0.82rem; color: #475569; margin-bottom: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
-                                    <?php echo htmlspecialchars($bItem['excerpt'] ?? ''); ?>
-                                </p>
                             </div>
 
-                            <!-- Bottom Author & Action Buttons Bar -->
-                            <div>
-                                <div style="font-size: 0.78rem; font-weight: 700; color: #dc2626; margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-user-pen"></i> <?php echo htmlspecialchars($bItem['author'] ?? 'Falhen Team'); ?>
-                                </div>
-
-                                <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #f1f5f9; padding-top: 14px;">
-                                    <a href="index.php?section=blog&edit_id=<?php echo $bItem['id']; ?>" style="color: #0f172a; font-size: 0.82rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; background: #f1f5f9; padding: 6px 14px; border-radius: 8px;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">
-                                        <i class="fa-solid fa-pen-to-square" style="font-size: 0.75rem; color: #dc2626;"></i> Edit Article
+                            <!-- Clean Card Footer -->
+                            <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 10px; border-top: 1px solid #f1f5f9; margin-top: 4px;">
+                                <div style="display: inline-flex; align-items: center; gap: 6px;">
+                                    <a href="/admin/blog/edit/<?php echo (int)$bItem['id']; ?>" style="font-size: 0.76rem; font-weight: 600; color: #0f172a; text-decoration: none; padding: 4px 10px; border-radius: 6px; background: #f1f5f9; display: inline-flex; align-items: center; gap: 5px;">
+                                        <i class="fa-solid fa-pen" style="font-size: 0.68rem;"></i> Edit
                                     </a>
-
-                                    <form action="index.php?section=blog" method="POST" onsubmit="return confirm('Are you sure you want to remove this blog article?');" style="margin: 0;">
-                                        <input type="hidden" name="action" value="delete_blog_post">
-                                        <input type="hidden" name="id" value="<?php echo $bItem['id']; ?>">
-                                        <button type="submit" style="background: none; border: none; color: #94a3b8; font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px;" onmouseover="this.style.color='#dc2626'" onmouseout="this.style.color='#94a3b8'">
-                                            <i class="fa-solid fa-trash-can" style="font-size: 0.75rem;"></i> Remove
-                                        </button>
-                                    </form>
+                                    <a href="<?php echo htmlspecialchars(getBlogArticlePath($bItem)); ?>" target="_blank" rel="noopener noreferrer" title="Open live article" style="color: #64748b; font-size: 0.74rem; padding: 4px 6px; text-decoration: none;">
+                                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                    </a>
                                 </div>
+
+                                <form action="/admin/blog" method="POST" onsubmit="return confirm('Delete this article permanently?');" style="margin: 0;">
+                                    <input type="hidden" name="action" value="delete_blog_post">
+                                    <input type="hidden" name="id" value="<?php echo (int)$bItem['id']; ?>">
+                                    <button type="submit" aria-label="Delete article" title="Delete" style="background: transparent; border: none; color: #94a3b8; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 0.78rem;" onmouseover="this.style.color='#dc2626';this.style.background='#fef2f2';" onmouseout="this.style.color='#94a3b8';this.style.background='transparent';">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     <?php endforeach; ?>
+                </div>
+                <script>
+                function filterAdminBlogCards(q) {
+                    var query = (q || '').toLowerCase().trim();
+                    document.querySelectorAll('#blogPostsGrid .blog-card-admin-item').forEach(function(c) {
+                        var match = !query || (c.getAttribute('data-search') || '').indexOf(query) !== -1;
+                        c.style.display = match ? 'flex' : 'none';
+                    });
+                }
+                </script>
+
+            <!-- SECTION: ABOUT PAGE MANAGEMENT -->
+            <?php elseif ($activeSection === 'about'):
+                $aboutStoryTitle = trim((string)($settings['about_story_title'] ?? '')) ?: 'Creating Impact Through Visual Storytelling';
+                $aboutP1 = trim((string)($settings['about_story_p1'] ?? '')) ?: 'Founded to elevate modern commercial and live event production, Falhen Productions operates out of Oakbrook, Illinois with mobile cinema crews across North America and West Africa.';
+                $aboutP2 = trim((string)($settings['about_story_p2'] ?? '')) ?: 'Every brand, stage, and celebration carries a distinct story. From pre-production concepting and multi-camera direction to HDR color grading and broadcast sound, we build work designed to hold attention.';
+                $aboutP3 = trim((string)($settings['about_story_p3'] ?? '')) ?: 'Over twelve years, global enterprises, cultural institutions, and families have trusted our team to capture defining moments with technical precision and editorial restraint.';
+                $aboutStoryImgRaw = trim((string)($settings['about_story_image'] ?? ''));
+                $aboutStoryImgPrev = falhenFormatMediaUrl($aboutStoryImgRaw !== '' ? $aboutStoryImgRaw : '/assets/img/team/team.jpeg', 640);
+                $defaultAboutPillars = [
+                    ['title' => 'Vision-First Direction', 'desc' => 'Every production starts with story architecture — listening closely before a single lens goes up.'],
+                    ['title' => 'Cinema-Grade Craft', 'desc' => '4K/8K cinema optics, multi-cam broadcast switching, precision lighting, and calibrated color pipelines.'],
+                    ['title' => 'True Collaboration', 'desc' => 'We work beside agencies, founders, and event producers as an extension of their creative team.'],
+                    ['title' => 'Dependable Delivery', 'desc' => 'Structured call sheets, clear milestone reviews, and on-schedule turnaround without surprises.']
+                ];
+                $aboutPillars = (!empty($settings['about_pillars']) && is_array($settings['about_pillars'])) ? $settings['about_pillars'] : $defaultAboutPillars;
+                $portfolioPicksForAbout = getPortfolioRepo();
+            ?>
+                <?php if (isset($_GET['saved'])): ?>
+                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 11px 16px; border-radius: 10px; margin-bottom: 16px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-circle-check" style="color: #22c55e;"></i> About page story &amp; principles saved live!
+                    </div>
+                <?php endif; ?>
+
+                <?php
+                renderAdminPageHeaderSection([
+                    'slug'        => 'about',
+                    'page_title'  => 'About Page',
+                    'stats_text'  => 'Manage hero banner, full-page ambient blur, studio narrative, and principles',
+                    'live_path'   => '/about',
+                    'defaults'    => [
+                        'bg'       => '/assets/img/about.jpg',
+                        'title'    => 'About Falhen Productions',
+                        'subtitle' => 'Directors, cinematographers, and producers crafting commercial cinema, live broadcasts, and photography across twelve years.'
+                    ],
+                    'quick_picks' => $portfolioPicksForAbout
+                ]);
+                ?>
+
+                <form action="/admin/about" method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="action" value="save_about_page">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start;">
+                        <!-- Left Card: Studio Story & Photo -->
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
+                            <h3 style="font-size: 0.96rem; font-weight: 700; color: #0f172a; margin: 0 0 14px;">Studio Story &amp; Editorial Photo</h3>
+
+                            <div style="margin-bottom: 12px;">
+                                <label class="pf-hdr-field-label">Section Headline</label>
+                                <input type="text" name="about_story_title" class="form-text-input" style="font-size: 0.84rem;" value="<?php echo htmlspecialchars($aboutStoryTitle); ?>" required>
+                            </div>
+
+                            <div style="margin-bottom: 10px;">
+                                <label class="pf-hdr-field-label">Paragraph 1</label>
+                                <textarea name="about_story_p1" class="form-text-input" rows="3" style="font-size: 0.82rem;"><?php echo htmlspecialchars($aboutP1); ?></textarea>
+                            </div>
+
+                            <div style="margin-bottom: 10px;">
+                                <label class="pf-hdr-field-label">Paragraph 2</label>
+                                <textarea name="about_story_p2" class="form-text-input" rows="3" style="font-size: 0.82rem;"><?php echo htmlspecialchars($aboutP2); ?></textarea>
+                            </div>
+
+                            <div style="margin-bottom: 14px;">
+                                <label class="pf-hdr-field-label">Paragraph 3</label>
+                                <textarea name="about_story_p3" class="form-text-input" rows="3" style="font-size: 0.82rem;"><?php echo htmlspecialchars($aboutP3); ?></textarea>
+                            </div>
+
+                            <div>
+                                <label class="pf-hdr-field-label">Editorial Side Photo</label>
+                                <div style="display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px;">
+                                    <img id="aboutStoryImgPreview" src="<?php echo htmlspecialchars($aboutStoryImgPrev); ?>" alt="" style="width: 78px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; flex-shrink: 0;" onerror="this.src='/assets/img/team/team.jpeg';">
+                                    <div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">
+                                        <div style="display: flex; align-items: center; gap: 8px;">
+                                            <button type="button" id="aboutStoryUploadBtn" onclick="document.getElementById('aboutStoryFileInput').click()" style="background: #0f172a; color: #ffffff; border: none; border-radius: 6px; height: 30px; padding: 0 10px; font-size: 0.76rem; font-weight: 600; cursor: pointer;">
+                                                <i class="fa-solid fa-cloud-arrow-up"></i> Upload Photo
+                                            </button>
+                                            <span id="aboutStoryUploadBadge" style="display: none; font-size: 0.72rem; font-weight: 600; padding: 2px 7px; border-radius: 5px;"></span>
+                                        </div>
+                                        <input type="file" id="aboutStoryFileInput" name="about_story_file" accept="image/*" style="display: none;" onchange="uploadAboutStoryPhoto(this)">
+                                        <input type="text" id="aboutStoryUrlInput" name="about_story_image" class="form-text-input" style="height: 32px; font-size: 0.78rem; padding: 0 8px;" value="<?php echo htmlspecialchars($aboutStoryImgRaw); ?>" placeholder="/assets/img/team/team.jpeg or Cloudinary URL" oninput="document.getElementById('aboutStoryImgPreview').src = this.value || '/assets/img/team/team.jpeg';">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Card: 4 Studio Principles + Team Shortcut -->
+                        <div style="display: flex; flex-direction: column; gap: 16px;">
+                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
+                                <h3 style="font-size: 0.96rem; font-weight: 700; color: #0f172a; margin: 0 0 14px;">How We Work &mdash; 4 Studio Principles</h3>
+                                <?php for ($pi = 0; $pi < 4; $pi++):
+                                    $pRow = $aboutPillars[$pi] ?? $defaultAboutPillars[$pi];
+                                ?>
+                                    <div style="padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: <?php echo $pi < 3 ? '10px' : '0'; ?>;">
+                                        <div style="display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: center; margin-bottom: 6px;">
+                                            <span style="font-size: 0.74rem; font-weight: 800; color: #dc2626; font-variant-numeric: tabular-nums;">0<?php echo $pi + 1; ?></span>
+                                            <input type="text" name="pillar_title[]" class="form-text-input" style="height: 32px; font-size: 0.8rem; padding: 0 9px; background: #ffffff;" value="<?php echo htmlspecialchars($pRow['title'] ?? ''); ?>" placeholder="Principle Title">
+                                        </div>
+                                        <textarea name="pillar_desc[]" class="form-text-input" rows="2" style="font-size: 0.78rem; padding: 6px 9px; background: #ffffff;"><?php echo htmlspecialchars($pRow['desc'] ?? ''); ?></textarea>
+                                    </div>
+                                <?php endfor; ?>
+                            </div>
+
+                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                                <div>
+                                    <div style="font-size: 0.84rem; font-weight: 700; color: #0f172a;">Leadership &amp; Crew Roster</div>
+                                    <div style="font-size: 0.76rem; color: #64748b;">Team bios and portraits on /about sync directly from Team Roster.</div>
+                                </div>
+                                <a href="/admin/team" class="pf-adm-btn-ghost" style="height: 32px;">
+                                    <i class="fa-solid fa-users" style="font-size: 0.72rem;"></i> Open Team Roster
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+                        <button type="submit" class="btn-save-primary" style="height: 38px; padding: 0 22px; border-radius: 8px; font-size: 0.84rem;">
+                            <i class="fa-solid fa-floppy-disk"></i> Save About Page
+                        </button>
+                    </div>
+                </form>
+                <script>
+                async function uploadAboutStoryPhoto(input) {
+                    if (!input || !input.files || !input.files[0]) return;
+                    var btn = document.getElementById('aboutStoryUploadBtn');
+                    var badge = document.getElementById('aboutStoryUploadBadge');
+                    if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
+                    if (badge) { badge.style.display = 'inline-flex'; badge.style.background = '#eff6ff'; badge.style.color = '#1d4ed8'; badge.textContent = 'Uploading...'; }
+                    try {
+                        var fd = new FormData();
+                        fd.append('action', 'upload_cloudinary_ajax');
+                        fd.append('folder', 'falhen/about');
+                        fd.append('persist_setting', 'about_story_image');
+                        fd.append('file', input.files[0]);
+                        var r = await fetch('/admin/index.php?ajax=upload_cloudinary', { method: 'POST', body: fd });
+                        var d = await r.json();
+                        if (d && d.success && d.url) {
+                            document.getElementById('aboutStoryUrlInput').value = d.url;
+                            document.getElementById('aboutStoryImgPreview').src = d.url;
+                            if (badge) { badge.style.background = '#f0fdf4'; badge.style.color = '#166534'; badge.textContent = 'Uploaded & live'; }
+                        } else if (badge) {
+                            badge.style.background = '#fef2f2'; badge.style.color = '#991b1b'; badge.textContent = 'Upload failed';
+                        }
+                    } catch (e) {
+                        if (badge) { badge.style.background = '#fef2f2'; badge.style.color = '#991b1b'; badge.textContent = 'Network error'; }
+                    } finally {
+                        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Upload Photo'; }
+                        input.value = '';
+                    }
+                }
+                </script>
+
+            <!-- SECTION: CONTACT PAGE MANAGEMENT -->
+            <?php elseif ($activeSection === 'contact'):
+                $cntEmail   = trim((string)($settings['contact_email'] ?? 'mail@falhen.com')) ?: 'mail@falhen.com';
+                $cntPhone   = trim((string)($settings['contact_phone'] ?? '+1 (331) 465-1119')) ?: '+1 (331) 465-1119';
+                $cntAddress = trim((string)($settings['contact_address'] ?? '611 Enterprise Dr. Suite 4, Oakbrook IL 60523')) ?: '611 Enterprise Dr. Suite 4, Oakbrook IL 60523';
+                $portfolioPicksForContact = getPortfolioRepo();
+            ?>
+                <?php if (isset($_GET['saved'])): ?>
+                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 11px 16px; border-radius: 10px; margin-bottom: 16px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-circle-check" style="color: #22c55e;"></i> Direct studio coordinates updated live across /contact and /about!
+                    </div>
+                <?php endif; ?>
+
+                <?php
+                renderAdminPageHeaderSection([
+                    'slug'        => 'contact',
+                    'page_title'  => 'Contact Page',
+                    'stats_text'  => 'Manage hero banner, full-page ambient blur, and direct studio coordinates',
+                    'live_path'   => '/contact',
+                    'defaults'    => [
+                        'bg'       => '/assets/img/contact.jpeg',
+                        'title'    => 'Start a Project',
+                        'subtitle' => 'Oakbrook studio and mobile cinema units across North America and worldwide.'
+                    ],
+                    'quick_picks' => $portfolioPicksForContact
+                ]);
+                ?>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; align-items: start;">
+                    <form action="/admin/contact" method="POST" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin: 0;">
+                        <input type="hidden" name="action" value="save_contact_page">
+                        <h3 style="font-size: 0.96rem; font-weight: 700; color: #0f172a; margin: 0 0 14px;">Direct Studio Coordinates</h3>
+
+                        <div style="margin-bottom: 12px;">
+                            <label class="pf-hdr-field-label">Bookings &amp; Production Email</label>
+                            <input type="email" name="contact_email" class="form-text-input" style="font-size: 0.84rem;" value="<?php echo htmlspecialchars($cntEmail); ?>" required>
+                        </div>
+
+                        <div style="margin-bottom: 12px;">
+                            <label class="pf-hdr-field-label">Direct Phone</label>
+                            <input type="text" name="contact_phone" class="form-text-input" style="font-size: 0.84rem;" value="<?php echo htmlspecialchars($cntPhone); ?>" required>
+                        </div>
+
+                        <div style="margin-bottom: 16px;">
+                            <label class="pf-hdr-field-label">Studio Address</label>
+                            <input type="text" name="contact_address" class="form-text-input" style="font-size: 0.84rem;" value="<?php echo htmlspecialchars($cntAddress); ?>" required>
+                        </div>
+
+                        <div style="display: flex; justify-content: flex-end;">
+                            <button type="submit" class="btn-save-primary" style="height: 36px; padding: 0 18px; border-radius: 8px; font-size: 0.82rem;">
+                                <i class="fa-solid fa-floppy-disk"></i> Save Coordinates
+                            </button>
+                        </div>
+                    </form>
+
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
+                        <h3 style="font-size: 0.96rem; font-weight: 700; color: #0f172a; margin: 0 0 6px;">Client Inquiries &amp; Quotes</h3>
+                        <p style="font-size: 0.8rem; color: #64748b; line-height: 1.5; margin: 0 0 14px;">
+                            Submissions from both <code>/contact</code> and <code>/about</code> route to <code>/api/submit_inquiry.php</code>, store in MySQL, send instant email notifications, and appear in Inquiries &amp; Quotes.
+                        </p>
+                        <a href="/admin/inquiries" class="pf-adm-btn-ghost">
+                            <i class="fa-solid fa-inbox" style="font-size: 0.76rem;"></i> Open Inquiries &amp; Quotes
+                        </a>
+                    </div>
                 </div>
 
             <!-- SECTION: PORTFOLIO MANAGEMENT -->
@@ -9665,7 +10093,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 $portfolioItems = getPortfolioRepo();
                 $editingPortfolioId = isset($_GET['edit_id']) ? (int)$_GET['edit_id'] : null;
                 $subAction = $_GET['sub_action'] ?? '';
-                $typeFilter = $_GET['type'] ?? 'all';
+                $rawTypeFilter = strtolower(trim((string)($_GET['type'] ?? 'all')));
+                $pfTypeAliases = ['photos' => 'photo', 'videos' => 'video', 'projects' => 'project'];
+                $typeFilter = $pfTypeAliases[$rawTypeFilter] ?? $rawTypeFilter;
+                if (!in_array($typeFilter, ['all', 'photo', 'video', 'project'], true)) {
+                    $typeFilter = 'all';
+                }
+                $pfBaseRoute = ($typeFilter !== 'all') ? ('/admin/portfolio/' . $typeFilter) : '/admin/portfolio';
                 $catFilter = $_GET['cat'] ?? 'all';
                 $searchQuery = trim($_GET['q'] ?? '');
                 
@@ -9914,7 +10348,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <span>View Live</span>
                         </a>
                         <?php if ($subAction !== 'add' && $editingPortfolioId === null): ?>
-                            <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&sub_action=add" class="btn-save-primary" style="text-decoration: none; height: 36px; padding: 0 14px; font-size: 0.82rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
+                            <a href="<?php echo htmlspecialchars($pfBaseRoute . '/add'); ?>" class="btn-save-primary" style="text-decoration: none; height: 36px; padding: 0 14px; font-size: 0.82rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
                                 <i class="fa-solid fa-plus"></i> Add Item
                             </a>
                         <?php endif; ?>
@@ -10099,7 +10533,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         fd.append('folder', 'falhen/portfolio-headers');
                         fd.append('persist_setting', 'portfolio_header_bg');
                         fd.append('file', input.files[0]);
-                        var resp = await fetch('index.php?ajax=upload_cloudinary', { method: 'POST', body: fd });
+                        var resp = await fetch('/admin/index.php?ajax=upload_cloudinary', { method: 'POST', body: fd });
                         var data = await resp.json();
                         if (data && data.success && data.url) {
                             applyPortfolioHeaderBgUrl(data.url);
@@ -10170,7 +10604,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         </script>
                         <?php endif; ?>
 
-                        <form action="index.php?section=portfolio" method="POST" enctype="multipart/form-data">
+                        <form action="/admin/portfolio" method="POST" enctype="multipart/form-data">
                             <input type="hidden" name="action" value="save_portfolio_item">
                             <input type="hidden" name="type_filter" value="<?php echo htmlspecialchars($typeFilter); ?>">
                             <?php if ($editingPortfolioId !== null): ?>
@@ -10579,7 +11013,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <button type="submit" class="btn-save-primary" style="padding: 10px 26px;">
                                     <i class="fa-solid fa-floppy-disk"></i> Save
                                 </button>
-                                <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>" class="btn-secondary-clean">
+                                <a href="<?php echo htmlspecialchars($pfBaseRoute); ?>" class="btn-secondary-clean">
                                     Cancel
                                 </a>
                             </div>
@@ -10815,23 +11249,23 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 </style>
 
                 <div class="pf-cat-toolbar">
+                    <?php $pfSearchSuffix = $searchQuery !== '' ? ('?q=' . urlencode($searchQuery)) : ''; ?>
                     <div class="pf-cat-tabs" role="tablist" aria-label="Filter portfolio type">
-                        <a href="/admin/portfolio?type=all<?php echo $searchQuery !== '' ? '&q=' . urlencode($searchQuery) : ''; ?>" class="pf-cat-tab <?php echo $typeFilter === 'all' ? 'active' : ''; ?>">
+                        <a href="/admin/portfolio<?php echo $pfSearchSuffix; ?>" class="pf-cat-tab <?php echo $typeFilter === 'all' ? 'active' : ''; ?>">
                             All <span><?php echo $pfTotalCount; ?></span>
                         </a>
-                        <a href="/admin/portfolio?type=photo<?php echo $searchQuery !== '' ? '&q=' . urlencode($searchQuery) : ''; ?>" class="pf-cat-tab <?php echo $typeFilter === 'photo' ? 'active' : ''; ?>">
+                        <a href="/admin/portfolio/photo<?php echo $pfSearchSuffix; ?>" class="pf-cat-tab <?php echo $typeFilter === 'photo' ? 'active' : ''; ?>">
                             Photos <span><?php echo $pfPhotoCount; ?></span>
                         </a>
-                        <a href="/admin/portfolio?type=video<?php echo $searchQuery !== '' ? '&q=' . urlencode($searchQuery) : ''; ?>" class="pf-cat-tab <?php echo $typeFilter === 'video' ? 'active' : ''; ?>">
+                        <a href="/admin/portfolio/video<?php echo $pfSearchSuffix; ?>" class="pf-cat-tab <?php echo $typeFilter === 'video' ? 'active' : ''; ?>">
                             Videos <span><?php echo $pfVideoCount; ?></span>
                         </a>
-                        <a href="/admin/portfolio?type=project<?php echo $searchQuery !== '' ? '&q=' . urlencode($searchQuery) : ''; ?>" class="pf-cat-tab <?php echo $typeFilter === 'project' ? 'active' : ''; ?>">
+                        <a href="/admin/portfolio/project<?php echo $pfSearchSuffix; ?>" class="pf-cat-tab <?php echo $typeFilter === 'project' ? 'active' : ''; ?>">
                             Projects <span><?php echo $pfProjectCount; ?></span>
                         </a>
                     </div>
 
-                    <form action="/admin/portfolio" method="GET" class="pf-cat-search" style="margin: 0;">
-                        <input type="hidden" name="type" value="<?php echo htmlspecialchars($typeFilter); ?>">
+                    <form action="<?php echo htmlspecialchars($pfBaseRoute); ?>" method="GET" class="pf-cat-search" style="margin: 0;">
                         <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 0.76rem; pointer-events: none;"></i>
                         <input type="search" id="pfAdminLiveSearch" name="q" value="<?php echo htmlspecialchars($searchQuery); ?>" placeholder="Search title, client, category..." autocomplete="off" oninput="filterAdminPortfolioCards(this.value)">
                     </form>
@@ -10885,7 +11319,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <div class="pf-adm-card-meta"><?php echo htmlspecialchars($pMetaTxt); ?></div>
                                     </div>
                                     <div class="pf-adm-card-foot">
-                                        <a href="index.php?section=portfolio&type=<?php echo urlencode($typeFilter); ?>&edit_id=<?php echo (int)$pItem['id']; ?>" class="pf-adm-edit-link">
+                                        <a href="/admin/portfolio/edit/<?php echo (int)$pItem['id']; ?>" class="pf-adm-edit-link">
                                             <i class="fa-solid fa-pen" style="font-size: 0.68rem;"></i> Edit
                                         </a>
                                         <button type="button" class="pf-adm-del-btn" aria-label="Delete <?php echo htmlspecialchars($pItem['title'] ?? 'item'); ?>" title="Delete" onclick="openDeletePortfolioModal(<?php echo (int)$pItem['id']; ?>, '<?php echo htmlspecialchars(addslashes($pItem['title'] ?? ''), ENT_QUOTES); ?>')">
@@ -10952,7 +11386,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <button type="button" onclick="closeDeletePortfolioModal()" style="flex: 1; padding: 11px 18px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; font-weight: 600; font-size: 0.88rem; cursor: pointer; transition: all 0.15s ease;" onmouseover="this.style.background='#f1f5f9'; this.style.color='#0f172a';" onmouseout="this.style.background='#ffffff'; this.style.color='#475569';">
                                 Cancel
                             </button>
-                            <form action="index.php?section=portfolio" method="POST" style="margin: 0; flex: 1;">
+                            <form action="/admin/portfolio" method="POST" style="margin: 0; flex: 1;">
                                 <input type="hidden" name="action" value="delete_portfolio_item">
                                 <input type="hidden" name="type_filter" value="<?php echo htmlspecialchars($typeFilter); ?>">
                                 <input type="hidden" name="id" id="deleteModalPortfolioId" value="">

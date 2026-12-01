@@ -5116,20 +5116,54 @@ function resolveAdminSection()
     }
     $sec = strtolower(trim((string) $sec));
 
-    // Normalize route aliases
+    // Normalize route aliases (keep featured, portfolio, and team distinct)
     $aliasMap = [
         'homepage' => 'hero',
-        'featured-work' => 'portfolio',
-        'featured' => 'portfolio',
+        'featured-work' => 'featured',
+        'featured' => 'featured',
         'discovery' => 'discovery',
         'lets-talk' => 'discovery',
         'staff' => 'staff_accounts',
         'clients' => 'client_galleries',
         'profile' => 'my_profile',
-        'team' => 'directory',
         'home' => 'dashboard'
     ];
     return $aliasMap[$sec] ?? $sec;
+}
+
+/**
+ * Convert text into a clean URL slug
+ */
+function falhenSlugify($text)
+{
+    $slug = strtolower(trim((string)$text));
+    $slug = preg_replace('/[^a-z0-9]+/', '-', $slug);
+    $slug = trim((string)$slug, '-');
+    return $slug !== '' ? substr($slug, 0, 72) : 'item';
+}
+
+/**
+ * Build clean hierarchical frontend path for a portfolio item (/portfolio/{type}/{id}-{slug})
+ */
+function getPortfolioItemPath($item)
+{
+    $id = (int)($item['id'] ?? 0);
+    $type = strtolower(trim((string)($item['media_type'] ?? 'photo')));
+    if (!in_array($type, ['photo', 'video', 'project'], true)) {
+        $type = 'photo';
+    }
+    $slug = falhenSlugify($item['title'] ?? $type);
+    return '/portfolio/' . $type . '/' . $id . '-' . $slug;
+}
+
+/**
+ * Build clean hierarchical frontend path for a blog article (/blog/{id}-{slug})
+ */
+function getBlogArticlePath($post)
+{
+    $id = (int)($post['id'] ?? 0);
+    $slug = falhenSlugify($post['title'] ?? 'article');
+    return '/blog/' . $id . '-' . $slug;
 }
 
 function isSuperAdminUser($role = null, $email = null, $username = null)
@@ -5254,6 +5288,13 @@ function hasSectionAccess($section, $role = null, $email = null, $username = nul
 
     if ($section === 'blog') {
         return in_array('blog', $permissions, true) || in_array('announcements', $permissions, true);
+    }
+
+    if ($section === 'about' || $section === 'contact') {
+        return in_array($section, $permissions, true)
+            || in_array('hero', $permissions, true)
+            || in_array('services', $permissions, true)
+            || in_array('portfolio', $permissions, true);
     }
 
     return false;

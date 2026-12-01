@@ -12,6 +12,19 @@ Options -Indexes
     RewriteEngine On
     RewriteBase /admin/
 
+    # 301 Redirect legacy query-string Admin Portfolio & Blog filter/edit URLs to clean paths (GET only)
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+admin/(?:portfolio|index\.php\?section=portfolio)&?type=all(?:\s|$) [NC]
+    RewriteRule ^ /admin/portfolio? [R=301,L]
+
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+admin/portfolio\?type=(photo|video|project)(?:\s|$) [NC]
+    RewriteRule ^ /admin/portfolio/%1? [R=301,L]
+
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+admin/index\.php\?section=portfolio&type=(photo|video|project)(?:\s|$) [NC]
+    RewriteRule ^ /admin/portfolio/%1? [R=301,L]
+
     # Direct authentication routing
     RewriteRule ^login/?$ login.php [QSA,L]
     RewriteRule ^logout/?$ login.php?action=logout [QSA,L]
@@ -20,6 +33,14 @@ Options -Indexes
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
+
+    # Hierarchical Portfolio & Blog Admin routes
+    RewriteRule ^portfolio/(photo|photos|video|videos|project|projects)/add/?$ index.php?section=portfolio&type=$1&sub_action=add [QSA,L]
+    RewriteRule ^portfolio/add/?$ index.php?section=portfolio&sub_action=add [QSA,L]
+    RewriteRule ^portfolio/edit/([0-9]+)/?$ index.php?section=portfolio&edit_id=$1 [QSA,L]
+    RewriteRule ^portfolio/(photo|photos|video|videos|project|projects)/?$ index.php?section=portfolio&type=$1 [QSA,L]
+    RewriteRule ^blog/add/?$ index.php?section=blog&sub_action=add [QSA,L]
+    RewriteRule ^blog/edit/([0-9]+)/?$ index.php?section=blog&edit_id=$1 [QSA,L]
 
     # Clean module routing: /admin/<module> -> index.php?section=<module>
     RewriteRule ^([a-zA-Z0-9_-]+)/?$ index.php?section=$1 [QSA,L]

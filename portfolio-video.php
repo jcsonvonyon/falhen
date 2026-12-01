@@ -718,7 +718,7 @@ $relatedVideos = array_slice($relatedVideos, 0, 3);
     <!-- Top Sub-Nav Bar -->
     <header class="video-nav-bar">
         <div class="video-nav-container">
-            <a href="/portfolio.php?tab=video" class="btn-back-videos">
+            <a href="/portfolio/video" class="btn-back-videos">
                 <i class="fa-solid fa-arrow-left"></i> All Videos
             </a>
             <a href="/" class="nav-center-logo">
@@ -728,7 +728,7 @@ $relatedVideos = array_slice($relatedVideos, 0, 3);
                 <button type="button" class="btn-nav-share" onclick="shareCurrentPage()">
                     <i class="fa-solid fa-share-nodes"></i> Share
                 </button>
-                <a href="/contact.php" class="btn-nav-cta">
+                <a href="/contact" class="btn-nav-cta">
                     <i class="fa-regular fa-paper-plane"></i> Start a Project
                 </a>
             </div>
@@ -742,7 +742,7 @@ $relatedVideos = array_slice($relatedVideos, 0, 3);
         <nav class="video-breadcrumb">
             <a href="/">Home</a>
             <span class="bc-sep">&gt;</span>
-            <a href="/portfolio.php?tab=video">Videos</a>
+            <a href="/portfolio/video">Videos</a>
             <span class="bc-sep">&gt;</span>
             <span class="bc-current"><?php echo htmlspecialchars($currentVideo['title']); ?></span>
         </nav>
@@ -808,7 +808,7 @@ $relatedVideos = array_slice($relatedVideos, 0, 3);
 
             <!-- Action Buttons -->
             <div class="video-actions-row">
-                <a href="/contact.php" class="btn-video-book">
+                <a href="/contact" class="btn-video-book">
                     <i class="fa-regular fa-calendar-check"></i> Book a Discovery Call
                 </a>
                 <button type="button" class="btn-video-share-action" onclick="shareCurrentPage()">
@@ -824,7 +824,7 @@ $relatedVideos = array_slice($relatedVideos, 0, 3);
                 <section class="more-videos-section">
                     <div class="more-videos-header">
                         <h2 class="more-videos-title">More Videos</h2>
-                        <a href="/portfolio.php?tab=video" class="more-videos-link">
+                        <a href="/portfolio/video" class="more-videos-link">
                             All Videos <i class="fa-solid fa-arrow-right"></i>
                         </a>
                     </div>
@@ -867,15 +867,15 @@ $relatedVideos = array_slice($relatedVideos, 0, 3);
             <div class="dock-icon-box"><i class="fa-solid fa-house"></i></div>
             <span class="dock-label">HOME</span>
         </a>
-        <a href="/services.php" class="dock-item">
+        <a href="/services" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-briefcase"></i></div>
             <span class="dock-label">SERVICES</span>
         </a>
-        <a href="/portfolio.php" class="dock-item active">
+        <a href="/portfolio" class="dock-item active">
             <div class="dock-icon-box"><i class="fa-solid fa-film"></i></div>
             <span class="dock-label">WORK</span>
         </a>
-        <a href="/contact.php" class="dock-item">
+        <a href="/contact" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-envelope"></i></div>
             <span class="dock-label">CONTACT</span>
         </a>

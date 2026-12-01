@@ -183,9 +183,17 @@ if ($headerTitle === '') $headerTitle = 'The Portfolio';
 $headerSubtitle = trim((string)($settings['portfolio_header_subtitle'] ?? ''));
 if ($headerSubtitle === '') $headerSubtitle = 'Twelve years of commercial films, live productions, and photography.';
 
-// Initial active tab from query param (preserves links from portfolio-photo/video/project.php)
+// Initial active tab from clean path (/portfolio/photo, /portfolio/video, /portfolio/projects) or legacy query param
 $reqTab = strtolower(trim((string)($_GET['tab'] ?? ($_GET['type'] ?? 'photo'))));
-if ($reqTab === 'all') $reqTab = 'project';
+$tabNormalizeMap = [
+    'photos'   => 'photo',
+    'videos'   => 'video',
+    'projects' => 'project',
+    'all'      => 'project'
+];
+if (isset($tabNormalizeMap[$reqTab])) {
+    $reqTab = $tabNormalizeMap[$reqTab];
+}
 if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
 ?>
 <!DOCTYPE html>
@@ -1316,7 +1324,7 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                     $isFeat   = !empty($item['featured']);
                 ?>
                     <a class="pf-card pf-photo-card"
-                       href="/portfolio-photo.php?id=<?php echo (int)$item['id']; ?>"
+                       href="<?php echo htmlspecialchars(getPortfolioItemPath($item)); ?>"
                        data-cat="<?php echo htmlspecialchars(strtolower($normCat)); ?>"
                        data-featured="<?php echo $isFeat ? '1' : '0'; ?>">
                         <div class="pf-photo-media">
@@ -1363,7 +1371,7 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                     $vMeta   = $vClient !== '' && strcasecmp($vClient, (string)($vItem['title'] ?? '')) !== 0 ? $vClient : $vCat;
                 ?>
                     <a class="pf-card pf-video-card"
-                       href="/portfolio-video.php?id=<?php echo (int)$vItem['id']; ?>"
+                       href="<?php echo htmlspecialchars(getPortfolioItemPath($vItem)); ?>"
                        data-cat="<?php echo htmlspecialchars(strtolower($vCat)); ?>">
                         <div class="pf-video-media">
                             <img src="<?php echo htmlspecialchars($vMedia['src']); ?>"
@@ -1427,7 +1435,7 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
                     $pImg    = formatPortfolioThumbUrl($pItem['image'] ?? '', 900);
                 ?>
                     <a class="pf-card pf-project-card"
-                       href="/portfolio-project.php?id=<?php echo (int)$pItem['id']; ?>"
+                       href="<?php echo htmlspecialchars(getPortfolioItemPath($pItem)); ?>"
                        data-cat="<?php echo htmlspecialchars(strtolower($pCat)); ?>"
                        data-search="<?php echo htmlspecialchars(strtolower(($pItem['title'] ?? '') . ' ' . $pCat . ' ' . $pClient)); ?>">
                         <div class="pf-project-media">
@@ -1645,10 +1653,8 @@ if (!in_array($reqTab, ['photo', 'video', 'project'], true)) $reqTab = 'photo';
 
             if (updateUrl) {
                 try {
-                    var url = new URL(window.location.href);
-                    url.searchParams.set('tab', type);
-                    url.searchParams.delete('type');
-                    window.history.replaceState({}, '', url.toString());
+                    var cleanSegment = (type === 'project') ? 'projects' : type;
+                    window.history.replaceState({}, '', '/portfolio/' + cleanSegment);
                 } catch (e) {}
             }
         }

@@ -1582,7 +1582,7 @@ $totalPhotoCount = count($clientPhotos);
     <!-- Top Sticky Navigation Bar -->
     <header class="gallery-nav-bar">
         <div class="gallery-nav-inner">
-            <a href="/portfolio.php?tab=photo" class="gallery-nav-back">
+            <a href="/portfolio/photo" class="gallery-nav-back">
                 <i class="fa-solid fa-arrow-left"></i> Back to Gallery
             </a>
             
@@ -1594,7 +1594,7 @@ $totalPhotoCount = count($clientPhotos);
                 <button type="button" class="btn-nav-share" onclick="shareGalleryPage()">
                     <i class="fa-solid fa-share-nodes"></i> <span>Share</span>
                 </button>
-                <a href="/contact.php" class="btn-nav-book">
+                <a href="/contact" class="btn-nav-book">
                     <i class="fa-regular fa-calendar-check"></i> Book a Shoot
                 </a>
             </div>
@@ -1620,11 +1620,11 @@ $totalPhotoCount = count($clientPhotos);
                 
                 <!-- Breadcrumbs -->
                 <div class="gallery-breadcrumbs">
-                    <a href="/portfolio.php?tab=photo"><i class="fa-solid fa-arrow-left"></i> Back to Portfolio</a>
+                    <a href="/portfolio/photo"><i class="fa-solid fa-arrow-left"></i> Back to Portfolio</a>
                     <span class="crumb-sep">|</span>
                     <a href="/">Home</a>
                     <i class="fa-solid fa-chevron-right" style="font-size: 0.7rem; opacity: 0.6;"></i>
-                    <a href="/portfolio.php">Portfolio</a>
+                    <a href="/portfolio">Portfolio</a>
                     <i class="fa-solid fa-chevron-right" style="font-size: 0.7rem; opacity: 0.6;"></i>
                     <span class="crumb-current"><?php echo htmlspecialchars($currentAlbum['title']); ?></span>
                 </div>
@@ -1722,7 +1722,7 @@ $totalPhotoCount = count($clientPhotos);
                     <button type="button" class="btn-cta-share" onclick="shareGalleryPage()">
                         <i class="fa-solid fa-share-nodes"></i> <span>Share</span>
                     </button>
-                    <a href="/contact.php" class="btn-cta-book">
+                    <a href="/contact" class="btn-cta-book">
                         <i class="fa-regular fa-calendar-check"></i> Book a Shoot
                     </a>
                 </div>
@@ -1750,10 +1750,10 @@ $totalPhotoCount = count($clientPhotos);
 
             <!-- 3. Bottom Navigation Bar -->
             <div class="gallery-bottom-nav">
-                <a href="/portfolio.php?tab=photo" class="btn-bottom-back">
+                <a href="/portfolio/photo" class="btn-bottom-back">
                     <i class="fa-solid fa-arrow-left"></i> Back to Portfolio
                 </a>
-                <a href="/contact.php" class="btn-bottom-book">
+                <a href="/contact" class="btn-bottom-book">
                     <i class="fa-regular fa-calendar-check"></i> Book a Shoot
                 </a>
             </div>
@@ -1891,15 +1891,15 @@ $totalPhotoCount = count($clientPhotos);
             <div class="dock-icon-box"><i class="fa-solid fa-house"></i></div>
             <span class="dock-label">HOME</span>
         </a>
-        <a href="/services.php" class="dock-item">
+        <a href="/services" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-briefcase"></i></div>
             <span class="dock-label">SERVICES</span>
         </a>
-        <a href="/portfolio.php" class="dock-item active">
+        <a href="/portfolio" class="dock-item active">
             <div class="dock-icon-box"><i class="fa-solid fa-film"></i></div>
             <span class="dock-label">WORK</span>
         </a>
-        <a href="/contact.php" class="dock-item">
+        <a href="/contact" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-envelope"></i></div>
             <span class="dock-label">CONTACT</span>
         </a>

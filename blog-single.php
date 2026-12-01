@@ -601,7 +601,7 @@ $relatedArticles = array_filter($blogRepo, function($a) use ($article) {
     <!-- Top Sub-Nav Bar -->
     <header class="article-nav-bar">
         <div class="article-nav-container">
-            <a href="/blog.php" class="article-back-link">
+            <a href="/blog" class="article-back-link">
                 <i class="fa-solid fa-arrow-left"></i> All Articles
             </a>
             <a href="/" class="article-logo-center">
@@ -684,7 +684,7 @@ $relatedArticles = array_filter($blogRepo, function($a) use ($article) {
         <div class="discovery-cta-card">
             <h3>Ready to create something great?</h3>
             <p>Book a free discovery call with the Falhen Productions team.</p>
-            <a href="/index.php#lets-talk" class="btn-discovery-red">Book a Discovery Call</a>
+            <a href="/#lets-talk" class="btn-discovery-red">Book a Discovery Call</a>
         </div>
 
     </main>
@@ -694,12 +694,12 @@ $relatedArticles = array_filter($blogRepo, function($a) use ($article) {
         <section class="related-articles-section">
             <div class="related-header-row">
                 <h3>Related Articles</h3>
-                <a href="/blog.php" class="view-all-link">All articles &rarr;</a>
+                <a href="/blog" class="view-all-link">All articles &rarr;</a>
             </div>
 
             <div class="related-grid-3">
                 <?php foreach (array_slice($relatedArticles, 0, 3) as $rel): ?>
-                    <a href="/blog-single.php?id=<?php echo $rel['id']; ?>" class="blog-card-item" style="text-decoration:none;">
+                    <a href="<?php echo htmlspecialchars(getBlogArticlePath($rel)); ?>" class="blog-card-item" style="text-decoration:none;">
                         <div class="blog-card-thumb" style="height:180px;">
                             <img src="<?php echo htmlspecialchars($rel['image']); ?>" alt="<?php echo htmlspecialchars($rel['title']); ?>">
                         </div>
@@ -720,17 +720,17 @@ $relatedArticles = array_filter($blogRepo, function($a) use ($article) {
 
     <!-- Bottom Nav & Footer Bar -->
     <div class="article-bottom-bar">
-        <a href="/blog.php" class="blog-pill-btn" style="text-decoration:none;">
+        <a href="/blog" class="blog-pill-btn" style="text-decoration:none;">
             <i class="fa-solid fa-arrow-left"></i> All Articles
         </a>
 
-        <div>&copy; 2026 Falhen Productions. All rights reserved.</div>
+        <div>&copy; <?php echo date('Y'); ?> Falhen Productions. All rights reserved.</div>
 
         <div class="blog-footer-links">
             <a href="/">Home</a>
-            <a href="/blog.php">Blog</a>
-            <a href="/portfolio.php">Portfolio</a>
-            <a href="/about.php">About</a>
+            <a href="/blog">Blog</a>
+            <a href="/portfolio">Portfolio</a>
+            <a href="/about">About</a>
         </div>
     </div>
 
@@ -738,13 +738,15 @@ $relatedArticles = array_filter($blogRepo, function($a) use ($article) {
     <script>
         function shareArticle(type) {
             if (type === 'copy') {
-                navigator.clipboard.writeText(window.location.href);
-                alert('Article link copied to clipboard!');
+                if (navigator.clipboard) {
+                    navigator.clipboard.writeText(window.location.href);
+                }
             } else if (type === 'twitter') {
-                window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(document.title)}&url=${encodeURIComponent(window.location.href)}`, '_blank');
+                window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(document.title) + '&url=' + encodeURIComponent(window.location.href), '_blank', 'noopener,noreferrer');
             } else if (type === 'linkedin') {
-                window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href)}`, '_blank');
+                window.open('https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(window.location.href), '_blank', 'noopener,noreferrer');
             }
+        }
     </script>
 
     <!-- Fixed Mobile Floating Bottom Dock Navigation Widget -->
@@ -753,15 +755,15 @@ $relatedArticles = array_filter($blogRepo, function($a) use ($article) {
             <div class="dock-icon-box"><i class="fa-solid fa-house"></i></div>
             <span class="dock-label">HOME</span>
         </a>
-        <a href="/services.php" class="dock-item">
+        <a href="/services" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-briefcase"></i></div>
             <span class="dock-label">SERVICES</span>
         </a>
-        <a href="/portfolio.php" class="dock-item">
+        <a href="/portfolio" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-film"></i></div>
             <span class="dock-label">WORK</span>
         </a>
-        <a href="/contact.php" class="dock-item">
+        <a href="/contact" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-envelope"></i></div>
             <span class="dock-label">CONTACT</span>
         </a>
