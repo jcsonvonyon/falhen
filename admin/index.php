@@ -11772,20 +11772,23 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         </div>
                                     </div>
 
-                                    <!-- 2. Google Drive API & Cloudinary Sync Console -->
+                                    <!-- 2. Google Drive / PC Folder & Cloudinary Sync Console -->
                                     <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                                        <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                                        <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                                             <span style="display: inline-flex; align-items: center; gap: 8px;">
-                                                <i class="fa-brands fa-google-drive" style="color: #4285F4;"></i>
-                                                Google Drive &amp; Cloudinary CDN Sync
+                                                <i class="fa-solid fa-cloud-arrow-up" style="color: #dc2626;"></i>
+                                                PC Folder / Google Drive &amp; Cloudinary Sync
                                             </span>
                                             <span id="cg_drive_verified_badge" style="display: none; font-size: 0.71rem; font-weight: 700; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 999px;">
                                                 <i class="fa-solid fa-shield-check"></i> Folder Verified
                                             </span>
                                         </div>
 
+                                        <!-- Option A: Google Drive Folder Link -->
                                         <div style="margin-bottom: 12px;">
-                                            <label class="form-label-title" style="font-size: 0.78rem;">Google Drive Folder / Share Link</label>
+                                            <label class="form-label-title" style="font-size: 0.78rem; display: flex; align-items: center; gap: 5px;">
+                                                <i class="fa-brands fa-google-drive" style="color: #4285F4;"></i> Google Drive Folder / Share Link
+                                            </label>
                                             <div style="display: flex; gap: 8px;">
                                                 <input type="text" name="gdrive_url" id="cg_gdrive_url_input" class="form-text-input" value="<?php echo htmlspecialchars($editingGallery['gdrive_url'] ?? ''); ?>" placeholder="https://drive.google.com/drive/folders/..." style="font-size: 0.82rem;">
                                                 <button type="button" onclick="previewGoogleDriveFolder()" id="btn_fetch_gdrive" style="background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 0 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
@@ -11793,6 +11796,46 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 </button>
                                             </div>
                                             <input type="hidden" id="cg_verified_folder_id" value="<?php echo htmlspecialchars(function_exists('extractGoogleDriveFolderId') ? extractGoogleDriveFolderId($editingGallery['gdrive_url'] ?? '') : ''); ?>">
+                                        </div>
+
+                                        <!-- Option B: Direct PC Folder / Multi-File Upload Zone -->
+                                        <div id="cg_pc_dropzone"
+                                             ondragover="handlePcDropDragOver(event)"
+                                             ondragleave="handlePcDropDragLeave(event)"
+                                             ondrop="handlePcFolderDrop(event)"
+                                             style="border: 1.5px dashed #cbd5e1; background: #f8fafc; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; transition: border-color 180ms ease, background-color 180ms ease;">
+                                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                                                <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                                                    <div style="width: 34px; height: 34px; border-radius: 8px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                                        <i class="fa-solid fa-folder-open"></i>
+                                                    </div>
+                                                    <div style="min-width: 0;">
+                                                        <div style="font-size: 0.8rem; font-weight: 700; color: #0f172a;">Upload Folder from PC</div>
+                                                        <div style="font-size: 0.72rem; color: #64748b;">Drag &amp; drop a folder here or browse — syncs directly to Cloudinary at studio quality</div>
+                                                    </div>
+                                                </div>
+                                                <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                                                    <button type="button" onclick="document.getElementById('cg_pc_folder_input').click()" style="background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; border-radius: 7px; padding: 6px 11px; font-size: 0.76rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+                                                        <i class="fa-solid fa-folder-plus" style="color: #dc2626;"></i> Choose Folder
+                                                    </button>
+                                                    <button type="button" onclick="document.getElementById('cg_pc_files_input').click()" style="background: #ffffff; border: 1px solid #e2e8f0; color: #475569; border-radius: 7px; padding: 6px 10px; font-size: 0.76rem; font-weight: 600; cursor: pointer;">
+                                                        Files
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <input type="file" id="cg_pc_folder_input" webkitdirectory directory multiple accept="image/*" style="display: none;" onchange="handlePcFolderSelection(this.files, true)">
+                                            <input type="file" id="cg_pc_files_input" multiple accept="image/*" style="display: none;" onchange="handlePcFolderSelection(this.files, false)">
+
+                                            <!-- Staged PC Folder Banner -->
+                                            <div id="cg_pc_queue_banner" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                                                <div style="font-size: 0.77rem; font-weight: 700; color: #166534; display: flex; align-items: center; gap: 6px;">
+                                                    <i class="fa-solid fa-circle-check"></i>
+                                                    <span id="cg_pc_queue_label">0 PC photos ready</span>
+                                                </div>
+                                                <button type="button" onclick="clearPendingPcFolderQueue()" style="background: none; border: none; color: #dc2626; font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 0;">
+                                                    Clear PC Queue
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <!-- Sync Action & Progress Bar -->
@@ -11808,19 +11851,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                         <!-- Clearly Differentiated Sync Modes -->
                                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-                                            <button type="button" onclick="startCloudinarySync()" id="btn_start_sync" style="background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;" title="Real-time verified batch sync while keeping this tab open. Best for immediate preview and under 100 photos.">
+                                            <button type="button" onclick="startCloudinarySync()" id="btn_start_sync" style="background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;" title="Real-time verified sync to Cloudinary for your selected PC folder or Google Drive photos while keeping this tab open.">
                                                 <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-bolt"></i> Live Sync Now</span>
-                                                <span style="font-size: 0.68rem; font-weight: 500; opacity: 0.9;">Stay on page · live preview</span>
+                                                <span style="font-size: 0.68rem; font-weight: 500; opacity: 0.9;">PC Folder or Drive · live preview</span>
                                             </button>
-                                            <button type="button" onclick="startBackgroundCloudinarySync()" id="btn_bg_sync" style="background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;" title="Dispatches an isolated server CLI job that auto-saves to database even if you close this tab. Best for 100-500+ photos.">
+                                            <button type="button" onclick="startBackgroundCloudinarySync()" id="btn_bg_sync" style="background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;" title="Dispatches an isolated server CLI job for Google Drive folders that auto-saves to database even if you close this tab.">
                                                 <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-server"></i> Queue Server Sync</span>
-                                                <span style="font-size: 0.68rem; font-weight: 500; opacity: 0.85;">Close-tab safe · 100+ photos</span>
+                                                <span style="font-size: 0.68rem; font-weight: 500; opacity: 0.85;">Drive only · close-tab safe</span>
                                             </button>
                                         </div>
 
                                         <label style="display: flex; align-items: center; gap: 7px; font-size: 0.76rem; color: #475569; margin-bottom: 14px; cursor: pointer; user-select: none;">
                                             <input type="checkbox" id="cg_force_resync_checkbox" style="accent-color: #dc2626; width: 14px; height: 14px;">
-                                            <span>Force fresh re-upload from Drive (bypass cached Cloudinary map for this folder)</span>
+                                            <span>Force fresh re-upload (bypass cached Cloudinary map for this folder)</span>
                                         </label>
 
                                         <!-- Gallery Assets Audit & Batch Selection Header -->
@@ -12241,9 +12284,446 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         }
                     }
 
+                    // ================= PC FOLDER UPLOAD -> DIRECT CLOUDINARY SYNC =================
+                    let pendingPcFiles = [];
+                    let pendingPcFolderName = '';
+                    let pendingPcFolderKey = '';
+
+                    function simpleStableHashJS(str) {
+                        let h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length;
+                        for (let i = 0; i < str.length; i++) {
+                            const ch = str.charCodeAt(i);
+                            h1 = Math.imul(h1 ^ ch, 2654435761);
+                            h2 = Math.imul(h2 ^ ch, 1597334677);
+                        }
+                        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+                        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+                        return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+                    }
+
+                    function isValidImageFileJS(file) {
+                        if (!file || !file.name) return false;
+                        if (file.name.startsWith('.') || file.name.startsWith('._')) return false;
+                        if (file.type && /^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.type)) return true;
+                        return /\.(jpe?g|png|webp|gif)$/i.test(file.name);
+                    }
+
+                    function buildPcFolderKey(folderLabel, slugVal) {
+                        const base = (folderLabel || slugVal || 'pc-gallery')
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, '-')
+                            .replace(/^-|-$/g, '')
+                            .substring(0, 22) || 'folder';
+                        const hash = simpleStableHashJS((folderLabel || '') + '|' + (slugVal || '')).substring(0, 10);
+                        return `pc-${base}-${hash}`;
+                    }
+
+                    function updatePcQueueBanner() {
+                        const banner = document.getElementById('cg_pc_queue_banner');
+                        const lbl = document.getElementById('cg_pc_queue_label');
+                        const btnSync = document.getElementById('btn_start_sync');
+                        if (!banner || !lbl) return;
+
+                        if (pendingPcFiles.length === 0) {
+                            banner.style.display = 'none';
+                            if (btnSync) {
+                                btnSync.innerHTML = '<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-bolt"></i> Live Sync Now</span><span style="font-size:0.68rem; font-weight:500; opacity:0.9;">PC Folder or Drive · live preview</span>';
+                            }
+                            return;
+                        }
+
+                        const totalBytes = pendingPcFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+                        const mb = (totalBytes / (1024 * 1024)).toFixed(1);
+                        const folderDisp = pendingPcFolderName ? `"${pendingPcFolderName}" · ` : '';
+                        lbl.textContent = `${folderDisp}${pendingPcFiles.length} photo(s) queued (${mb} MB) — Ready to Sync`;
+                        banner.style.display = 'flex';
+                        updateVerifiedFolderBadge(pendingPcFolderKey, pendingPcFiles.length);
+
+                        if (btnSync) {
+                            btnSync.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-bolt"></i> Sync ${pendingPcFiles.length} PC Photos</span><span style="font-size:0.68rem; font-weight:500; opacity:0.9;">Direct to Cloudinary · full quality</span>`;
+                        }
+                    }
+
+                    function clearPendingPcFolderQueue() {
+                        pendingPcFiles = [];
+                        pendingPcFolderName = '';
+                        pendingPcFolderKey = '';
+                        const f1 = document.getElementById('cg_pc_folder_input');
+                        const f2 = document.getElementById('cg_pc_files_input');
+                        if (f1) f1.value = '';
+                        if (f2) f2.value = '';
+                        updatePcQueueBanner();
+                    }
+
+                    function handlePcFolderSelection(fileList, isFolderPick) {
+                        if (!fileList || fileList.length === 0) return;
+                        const imgs = Array.from(fileList).filter(isValidImageFileJS);
+                        if (imgs.length === 0) {
+                            alert('No supported image files (JPEG, PNG, WebP, GIF) were found in your selection.');
+                            return;
+                        }
+
+                        // Natural sort by filename (IMG_001.jpg, IMG_002.jpg, ...)
+                        imgs.sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+                        let detectedFolder = '';
+                        if (imgs[0].webkitRelativePath && imgs[0].webkitRelativePath.includes('/')) {
+                            detectedFolder = imgs[0].webkitRelativePath.split('/')[0];
+                        }
+
+                        if (isFolderPick && pendingPcFiles.length > 0 && detectedFolder && detectedFolder !== pendingPcFolderName) {
+                            const replace = confirm(`Replace currently queued PC folder (${pendingPcFiles.length} photos) with "${detectedFolder}" (${imgs.length} photos)?`);
+                            if (!replace) return;
+                            pendingPcFiles = imgs;
+                        } else if (isFolderPick) {
+                            pendingPcFiles = imgs;
+                        } else {
+                            // Append individual files without duplicates
+                            const seenKeys = new Set(pendingPcFiles.map(f => `${f.name}|${f.size}|${f.lastModified}`));
+                            imgs.forEach(f => {
+                                const k = `${f.name}|${f.size}|${f.lastModified}`;
+                                if (!seenKeys.has(k)) {
+                                    pendingPcFiles.push(f);
+                                    seenKeys.add(k);
+                                }
+                            });
+                        }
+
+                        const slugVal = (document.getElementById('cg_slug_input')?.value || '').trim();
+                        pendingPcFolderName = detectedFolder || pendingPcFolderName || (slugVal || 'Local PC Upload');
+                        pendingPcFolderKey = buildPcFolderKey(pendingPcFolderName, slugVal);
+
+                        // Helpful convenience: if slug is still generic "gallery" and we detected a real folder name, update slug cleanly
+                        const slugInp = document.getElementById('cg_slug_input');
+                        if (detectedFolder && slugInp && (!slugInp.value.trim() || slugInp.value.trim() === 'gallery')) {
+                            slugInp.value = detectedFolder.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').substring(0, 60);
+                            updateSeoPreview();
+                        }
+
+                        updatePcQueueBanner();
+                    }
+
+                    function handlePcDropDragOver(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const dz = document.getElementById('cg_pc_dropzone');
+                        if (dz) {
+                            dz.style.borderColor = '#dc2626';
+                            dz.style.backgroundColor = '#fef2f2';
+                        }
+                    }
+
+                    function handlePcDropDragLeave(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const dz = document.getElementById('cg_pc_dropzone');
+                        if (dz) {
+                            dz.style.borderColor = '#cbd5e1';
+                            dz.style.backgroundColor = '#f8fafc';
+                        }
+                    }
+
+                    async function traverseFileEntryJS(entry, prefixPath, outFiles) {
+                        if (!entry) return;
+                        if (entry.isFile) {
+                            await new Promise(resolve => {
+                                entry.file(file => {
+                                    if (isValidImageFileJS(file)) {
+                                        Object.defineProperty(file, '_relPath', { value: prefixPath + file.name, configurable: true });
+                                        outFiles.push(file);
+                                    }
+                                    resolve();
+                                }, () => resolve());
+                            });
+                        } else if (entry.isDirectory) {
+                            const reader = entry.createReader();
+                            const readBatch = () => new Promise(resolve => reader.readEntries(resolve, () => resolve([])));
+                            let entries = await readBatch();
+                            while (entries && entries.length > 0) {
+                                for (const child of entries) {
+                                    await traverseFileEntryJS(child, prefixPath + entry.name + '/', outFiles);
+                                }
+                                entries = await readBatch();
+                            }
+                        }
+                    }
+
+                    async function handlePcFolderDrop(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handlePcDropDragLeave(e);
+
+                        const dt = e.dataTransfer;
+                        if (!dt) return;
+
+                        const droppedFiles = [];
+                        let rootFolderName = '';
+
+                        if (dt.items && dt.items.length > 0 && typeof dt.items[0].webkitGetAsEntry === 'function') {
+                            const entries = [];
+                            for (let i = 0; i < dt.items.length; i++) {
+                                const entry = dt.items[i].webkitGetAsEntry();
+                                if (entry) {
+                                    if (entry.isDirectory && !rootFolderName) rootFolderName = entry.name;
+                                    entries.push(entry);
+                                }
+                            }
+                            for (const entry of entries) {
+                                await traverseFileEntryJS(entry, '', droppedFiles);
+                            }
+                        } else if (dt.files && dt.files.length > 0) {
+                            Array.from(dt.files).filter(isValidImageFileJS).forEach(f => droppedFiles.push(f));
+                        }
+
+                        if (droppedFiles.length === 0) {
+                            alert('No supported image files (JPEG, PNG, WebP, GIF) found in the dropped folder.');
+                            return;
+                        }
+
+                        droppedFiles.sort((a, b) => (a._relPath || a.name).localeCompare(b._relPath || b.name, undefined, { numeric: true, sensitivity: 'base' }));
+                        pendingPcFiles = droppedFiles;
+                        const slugVal = (document.getElementById('cg_slug_input')?.value || '').trim();
+                        pendingPcFolderName = rootFolderName || slugVal || 'Dropped PC Folder';
+                        pendingPcFolderKey = buildPcFolderKey(pendingPcFolderName, slugVal);
+                        updatePcQueueBanner();
+                    }
+
+                    // Preserve exact original file bytes for <= 9.8MB; only gently encode at full 6K (0.94 JPEG) if > 9.8MB to respect Cloudinary's 10MB single-file ceiling
+                    async function preparePcImageForCloudinary(file) {
+                        const MAX_DIRECT_BYTES = 9.8 * 1024 * 1024;
+                        if (file.size <= MAX_DIRECT_BYTES) {
+                            return file;
+                        }
+                        try {
+                            const bitmap = await createImageBitmap(file);
+                            const maxDim = 6000;
+                            let w = bitmap.width;
+                            let h = bitmap.height;
+                            if (w > maxDim || h > maxDim) {
+                                const ratio = Math.min(maxDim / w, maxDim / h);
+                                w = Math.round(w * ratio);
+                                h = Math.round(h * ratio);
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            ctx.imageSmoothingEnabled = true;
+                            ctx.imageSmoothingQuality = 'high';
+                            ctx.drawImage(bitmap, 0, 0, w, h);
+                            if (bitmap.close) bitmap.close();
+
+                            for (const q of [0.94, 0.90, 0.86]) {
+                                const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', q));
+                                if (blob && blob.size <= MAX_DIRECT_BYTES) {
+                                    return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg', lastModified: file.lastModified });
+                                }
+                            }
+                        } catch (err) {
+                            console.warn('High-res safe encode skipped, using original:', err);
+                        }
+                        return file;
+                    }
+
+                    async function syncPendingPcFolderToCloudinary() {
+                        const slug = document.getElementById('cg_slug_input').value.trim() || 'gallery';
+                        const forceRefresh = !!(document.getElementById('cg_force_resync_checkbox') && document.getElementById('cg_force_resync_checkbox').checked);
+                        const btn = document.getElementById('btn_start_sync');
+                        const btnBg = document.getElementById('btn_bg_sync');
+                        const progressCard = document.getElementById('sync_progress_card');
+                        const progressBar = document.getElementById('sync_progress_bar');
+                        const percentLabel = document.getElementById('sync_percent_label');
+                        const statusLabel = document.getElementById('sync_status_label');
+
+                        const filesToSync = [...pendingPcFiles];
+                        const total = filesToSync.length;
+                        const pcFolderKey = pendingPcFolderKey || buildPcFolderKey(pendingPcFolderName, slug);
+
+                        btn.disabled = true;
+                        if (btnBg) btnBg.disabled = true;
+                        progressCard.style.display = 'block';
+                        progressBar.style.width = '0%';
+                        percentLabel.textContent = '0%';
+                        statusLabel.textContent = `Preparing ${total} PC photos for direct Cloudinary sync...`;
+
+                        const fileDescriptors = filesToSync.map((file, idx) => {
+                            const rel = file._relPath || file.webkitRelativePath || file.name;
+                            const fp = simpleStableHashJS(`${pcFolderKey}|${rel}|${file.size}|${file.lastModified}`);
+                            return { idx, file, name: file.name, fingerprint: fp, client_id: String(idx) };
+                        });
+
+                        let completedCount = 0;
+                        let freshCount = 0;
+                        let cachedCount = 0;
+                        let failedCount = 0;
+                        const syncedUrlsOrdered = new Array(total);
+
+                        // Process in signing batches of 20, uploading 3 files concurrently directly to Cloudinary
+                        const signBatchSize = 20;
+                        for (let bStart = 0; bStart < fileDescriptors.length; bStart += signBatchSize) {
+                            const batch = fileDescriptors.slice(bStart, bStart + signBatchSize);
+                            const signFd = new FormData();
+                            signFd.append('action', 'sign_pc_upload_batch');
+                            signFd.append('slug', slug);
+                            signFd.append('pc_folder_key', pcFolderKey);
+                            if (forceRefresh) signFd.append('force_refresh', '1');
+                            signFd.append('files', JSON.stringify(batch.map(d => ({
+                                client_id: d.client_id,
+                                name: d.name,
+                                size: d.file.size,
+                                last_modified: d.file.lastModified,
+                                fingerprint: d.fingerprint
+                            }))));
+
+                            let signedMap = {};
+                            try {
+                                const sResp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: signFd });
+                                const sData = await sResp.json();
+                                if (sData.success && Array.isArray(sData.items)) {
+                                    sData.items.forEach(item => { signedMap[item.client_id] = item; });
+                                }
+                            } catch (e) {
+                                console.error('Sign batch error:', e);
+                            }
+
+                            const newlyUploadedForRegistry = [];
+                            let cursor = 0;
+                            const concurrency = 3;
+
+                            async function pcWorker() {
+                                while (cursor < batch.length) {
+                                    const desc = batch[cursor++];
+                                    const signed = signedMap[desc.client_id];
+
+                                    try {
+                                        if (signed && signed.already_synced && signed.synced_url) {
+                                            syncedUrlsOrdered[desc.idx] = signed.synced_url;
+                                            cachedCount++;
+                                        } else if (signed && signed.upload_url && signed.params) {
+                                            const payloadFile = await preparePcImageForCloudinary(desc.file);
+                                            const upFd = new FormData();
+                                            Object.keys(signed.params).forEach(k => upFd.append(k, signed.params[k]));
+                                            upFd.append('file', payloadFile, payloadFile.name);
+
+                                            // Direct upload to Cloudinary (external origin — no X-CSRF-Token header injected)
+                                            const upResp = await fetch(signed.upload_url, { method: 'POST', body: upFd });
+                                            const upData = await upResp.json();
+
+                                            if (upResp.ok && upData.secure_url) {
+                                                syncedUrlsOrdered[desc.idx] = upData.secure_url;
+                                                newlyUploadedForRegistry.push({
+                                                    fingerprint: desc.fingerprint,
+                                                    name: desc.name,
+                                                    url: upData.secure_url,
+                                                    public_id: upData.public_id || ''
+                                                });
+                                                freshCount++;
+                                            } else {
+                                                // Fallback to cPanel direct_upload if direct Cloudinary upload returned an error
+                                                const fbFd = new FormData();
+                                                fbFd.append('action', 'direct_upload');
+                                                fbFd.append('slug', slug);
+                                                fbFd.append('pc_folder_key', pcFolderKey);
+                                                fbFd.append('fingerprint', desc.fingerprint);
+                                                if (forceRefresh) fbFd.append('force_refresh', '1');
+                                                fbFd.append('index', desc.idx + 1);
+                                                fbFd.append('file', payloadFile, payloadFile.name);
+                                                const fbResp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: fbFd });
+                                                const fbData = await fbResp.json();
+                                                if (fbData.success && fbData.url) {
+                                                    syncedUrlsOrdered[desc.idx] = fbData.url;
+                                                    freshCount++;
+                                                } else {
+                                                    failedCount++;
+                                                }
+                                            }
+                                        } else {
+                                            failedCount++;
+                                        }
+                                    } catch (err) {
+                                        console.error('PC photo upload failed:', desc.name, err);
+                                        failedCount++;
+                                    }
+
+                                    completedCount++;
+                                    const pct = Math.min(100, Math.round((completedCount / total) * 100));
+                                    progressBar.style.width = pct + '%';
+                                    percentLabel.textContent = pct + '%';
+                                    statusLabel.textContent = `Uploading PC folder: ${completedCount} of ${total} (${pct}%) — ${freshCount} uploaded, ${cachedCount} already synced...`;
+                                }
+                            }
+
+                            const workers = [];
+                            for (let w = 0; w < Math.min(concurrency, batch.length); w++) {
+                                workers.push(pcWorker());
+                            }
+                            await Promise.all(workers);
+
+                            // Atomically register newly uploaded batch in server cloudinary_sync_map.json
+                            if (newlyUploadedForRegistry.length > 0) {
+                                try {
+                                    const regFd = new FormData();
+                                    regFd.append('action', 'register_pc_upload_batch');
+                                    regFd.append('slug', slug);
+                                    regFd.append('pc_folder_key', pcFolderKey);
+                                    regFd.append('uploaded', JSON.stringify(newlyUploadedForRegistry));
+                                    await fetch('/api/admin-client-gallery.php', { method: 'POST', body: regFd });
+                                } catch (e) {
+                                    console.warn('Registry sync warning:', e);
+                                }
+                            }
+
+                            // Stream live preview updates to the gallery grid after every batch!
+                            const partialUrls = syncedUrlsOrdered.filter(Boolean);
+                            if (partialUrls.length > 0) {
+                                const merged = [...currentPhotosList];
+                                const seenNow = new Set(merged);
+                                partialUrls.forEach(u => {
+                                    if (!seenNow.has(u)) {
+                                        merged.push(u);
+                                        seenNow.add(u);
+                                    }
+                                });
+                                currentPhotosList = merged;
+                                document.getElementById('gallery_photos_json').value = JSON.stringify(currentPhotosList);
+                                document.getElementById('photo_count_label').textContent = currentPhotosList.length;
+                                const coverInp = document.getElementById('cg_existing_image');
+                                if (!coverInp.value && currentPhotosList[0]) {
+                                    coverInp.value = currentPhotosList[0];
+                                }
+                                renderPhotosGrid(currentPhotosList);
+                            }
+                        }
+
+                        // Clear PC queue once synced (keeping verified folder badge active)
+                        pendingPcFiles = [];
+                        const f1 = document.getElementById('cg_pc_folder_input');
+                        const f2 = document.getElementById('cg_pc_files_input');
+                        if (f1) f1.value = '';
+                        if (f2) f2.value = '';
+                        const banner = document.getElementById('cg_pc_queue_banner');
+                        if (banner) banner.style.display = 'none';
+
+                        updateVerifiedFolderBadge(pcFolderKey, currentPhotosList.length);
+                        let summary = `✓ PC Folder Sync Complete: ${freshCount} fresh uploads, ${cachedCount} cached preserved`;
+                        if (failedCount > 0) summary += `, ${failedCount} failed`;
+                        summary += `. Total gallery assets: ${currentPhotosList.length}.`;
+                        statusLabel.textContent = summary;
+
+                        btn.disabled = false;
+                        if (btnBg) btnBg.disabled = false;
+                        btn.innerHTML = '<span style="display:inline-flex; align-items:center; gap:6px;"><i class="fa-solid fa-circle-check"></i> PC Sync Complete</span><span style="font-size:0.68rem; font-weight:500; opacity:0.9;">Click Save &amp; Publish below</span>';
+                    }
+
                     async function startCloudinarySync() {
+                        // Seamless Unified Entry Point: If a PC folder is queued, run direct-to-Cloudinary PC Folder Sync!
+                        if (pendingPcFiles && pendingPcFiles.length > 0) {
+                            await syncPendingPcFolderToCloudinary();
+                            return;
+                        }
+
                         if (!currentPhotosList || currentPhotosList.length === 0) {
-                            alert('Please fetch and verify photos from Google Drive first.');
+                            alert('Please choose a PC folder or fetch photos from Google Drive first.');
                             return;
                         }
 
@@ -12368,6 +12848,18 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     }
 
                     async function startBackgroundCloudinarySync() {
+                        if (pendingPcFiles && pendingPcFiles.length > 0) {
+                            const runLive = confirm(
+                                `You have ${pendingPcFiles.length} local PC photo(s) queued.\n\n` +
+                                `Local PC files must stream directly from your computer using "Live Sync Now" (Server Background Queue only runs on remote Google Drive links).\n\n` +
+                                `Click OK to start Direct PC → Cloudinary Live Sync right now!`
+                            );
+                            if (runLive) {
+                                await syncPendingPcFolderToCloudinary();
+                            }
+                            return;
+                        }
+
                         if (!currentPhotosList || currentPhotosList.length === 0) {
                             alert('Please fetch and verify photos from Google Drive first.');
                             return;

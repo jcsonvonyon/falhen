@@ -28,7 +28,7 @@ if (!function_exists('isAdminLoggedIn') || !isAdminLoggedIn()) {
 $action = trim($_POST['action'] ?? $_GET['action'] ?? '');
 
 // Enforce POST + CSRF token on all mutating actions (before releasing session)
-$mutatingActions = ['sync_chunk', 'add_category', 'delete_category', 'direct_upload', 'sync_cloudinary_folder', 'start_background_sync', 'purge_gallery_assets'];
+$mutatingActions = ['sync_chunk', 'add_category', 'delete_category', 'direct_upload', 'sign_pc_upload_batch', 'register_pc_upload_batch', 'sync_cloudinary_folder', 'start_background_sync', 'purge_gallery_assets'];
 if (in_array($action, $mutatingActions, true)) {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
         http_response_code(405);
@@ -393,10 +393,13 @@ switch ($action) {
         ]);
         exit;
 
-    // 4. Direct multi-file upload directly to Cloudinary with SEO slug naming
+    // 4. Direct multi-file upload (fallback via cPanel) strictly isolated per PC folder key
     case 'direct_upload':
         $slug = trim($_POST['slug'] ?? 'general');
         $index = (int)($_POST['index'] ?? 1);
+        $pcFolderKey = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($_POST['pc_folder_key'] ?? '')));
+        $fingerprint = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($_POST['fingerprint'] ?? '')));
+        $forceRefresh = !empty($_POST['force_refresh']);
 
         if (empty($_FILES['file']['tmp_name']) || !is_uploaded_file($_FILES['file']['tmp_name'])) {
             echo json_encode(['success' => false, 'message' => 'No valid upload file payload received.']);
@@ -416,20 +419,218 @@ switch ($action) {
             exit;
         }
 
-        $syncRes = syncSinglePhotoToCloudinary($_FILES['file']['tmp_name'], $slug, $index);
-        if (!empty($syncRes['success'])) {
+        if ($pcFolderKey === '' || !preg_match('/^pc-[a-zA-Z0-9_-]{4,48}$/', $pcFolderKey)) {
+            $cleanSlug = preg_replace('/[^a-z0-9_-]/i', '-', strtolower($slug)) ?: 'upload';
+            $pcFolderKey = 'pc-' . substr($cleanSlug, 0, 20) . '-' . substr(md5($slug . '_' . date('Ymd')), 0, 8);
+        }
+        if ($fingerprint === '') {
+            $fingerprint = substr(md5_file($_FILES['file']['tmp_name']) ?: md5(uniqid('', true)), 0, 20);
+        }
+
+        $folder = 'falhen/client-galleries/' . $pcFolderKey;
+        $publicId = 'file-' . substr($fingerprint, 0, 28);
+
+        // Check isolated folder map before uploading unless forceRefresh
+        if (!$forceRefresh && function_exists('readCloudinarySyncMap')) {
+            $syncMap = readCloudinarySyncMap();
+            $hit = $syncMap['by_folder'][$pcFolderKey][$fingerprint] ?? null;
+            if (is_array($hit) && !empty($hit['cloudinary_url'])) {
+                echo json_encode([
+                    'success'   => true,
+                    'url'       => $hit['cloudinary_url'],
+                    'public_id' => $hit['public_id'] ?? ($folder . '/' . $publicId),
+                    'cached'    => true,
+                    'duplicate' => true,
+                    'index'     => $index
+                ]);
+                exit;
+            }
+        }
+
+        $uploadRes = uploadToCloudinary($_FILES['file']['tmp_name'], $folder, $publicId);
+        if (!empty($uploadRes['success']) && !empty($uploadRes['url'])) {
+            $record = [
+                'source_url'      => 'pc://' . $pcFolderKey . '/' . ($_FILES['file']['name'] ?? ('photo_' . $index)),
+                'gdrive_id'       => '',
+                'drive_folder_id' => $pcFolderKey,
+                'cloudinary_url'  => $uploadRes['url'],
+                'public_id'       => $uploadRes['public_id'] ?? ($folder . '/' . $publicId),
+                'slug'            => $slug,
+                'synced_at'       => date('c')
+            ];
+            if (function_exists('updateCloudinarySyncMapAtomic')) {
+                updateCloudinarySyncMapAtomic(function (&$map) use ($pcFolderKey, $fingerprint, $record) {
+                    if (!isset($map['by_folder']) || !is_array($map['by_folder'])) $map['by_folder'] = [];
+                    if (!isset($map['by_folder'][$pcFolderKey]) || !is_array($map['by_folder'][$pcFolderKey])) $map['by_folder'][$pcFolderKey] = [];
+                    $map['by_folder'][$pcFolderKey][$fingerprint] = $record;
+                });
+            }
             echo json_encode([
                 'success'   => true,
-                'url'       => $syncRes['url'],
-                'public_id' => $syncRes['public_id'] ?? '',
+                'url'       => $uploadRes['url'],
+                'public_id' => $uploadRes['public_id'] ?? ($folder . '/' . $publicId),
+                'cached'    => false,
+                'duplicate' => false,
                 'index'     => $index
             ]);
         } else {
             echo json_encode([
                 'success' => false,
-                'message' => $syncRes['message'] ?? 'Direct Cloudinary upload failed.'
+                'message' => $uploadRes['message'] ?? 'Direct Cloudinary upload failed.'
             ]);
         }
+        exit;
+
+    // 4b. Generate signed direct-to-Cloudinary upload parameters for a batch of PC folder files
+    // Bypasses cPanel PHP upload limits & Cloudflare timeouts, with hard-coded zero-duplication & folder isolation!
+    case 'sign_pc_upload_batch':
+        $cloudName = defined('CLOUDINARY_CLOUD_NAME') ? CLOUDINARY_CLOUD_NAME : '';
+        $apiKey = defined('CLOUDINARY_API_KEY') ? CLOUDINARY_API_KEY : '';
+        $apiSecret = defined('CLOUDINARY_API_SECRET') ? CLOUDINARY_API_SECRET : '';
+        if ($cloudName === '' || $apiKey === '' || $apiSecret === '') {
+            echo json_encode(['success' => false, 'message' => 'Cloudinary credentials are not configured on the server.']);
+            exit;
+        }
+
+        $slug = preg_replace('/[^a-z0-9_-]/i', '-', strtolower(trim((string)($_POST['slug'] ?? 'upload')))) ?: 'upload';
+        $pcFolderKey = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($_POST['pc_folder_key'] ?? '')));
+        if ($pcFolderKey === '' || !preg_match('/^pc-[a-zA-Z0-9_-]{4,48}$/', $pcFolderKey)) {
+            $pcFolderKey = 'pc-' . substr($slug, 0, 20) . '-' . substr(md5($slug . '_' . date('Ymd')), 0, 8);
+        }
+        $forceRefresh = !empty($_POST['force_refresh']);
+
+        $rawFiles = $_POST['files'] ?? '[]';
+        $filesList = is_string($rawFiles) ? @json_decode($rawFiles, true) : $rawFiles;
+        if (!is_array($filesList) || empty($filesList)) {
+            echo json_encode(['success' => false, 'message' => 'No local files supplied for upload signing.']);
+            exit;
+        }
+        $filesList = array_slice($filesList, 0, 30);
+
+        $folder = 'falhen/client-galleries/' . $pcFolderKey;
+        $syncMap = function_exists('readCloudinarySyncMap') ? readCloudinarySyncMap() : [];
+        $folderBucket = (isset($syncMap['by_folder'][$pcFolderKey]) && is_array($syncMap['by_folder'][$pcFolderKey]))
+            ? $syncMap['by_folder'][$pcFolderKey]
+            : [];
+
+        $timestamp = time();
+        $uploadEndpoint = "https://api.cloudinary.com/v1_1/{$cloudName}/image/upload";
+        $signedItems = [];
+
+        foreach ($filesList as $fItem) {
+            $clientId = (string)($fItem['client_id'] ?? '');
+            $fingerprint = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($fItem['fingerprint'] ?? ''));
+            if ($fingerprint === '') {
+                $fingerprint = substr(md5(($fItem['name'] ?? '') . '|' . ($fItem['size'] ?? '') . '|' . ($fItem['last_modified'] ?? '')), 0, 20);
+            }
+            $publicId = 'file-' . substr($fingerprint, 0, 28);
+
+            // Deduplication check: if this exact PC file was already uploaded into this isolated PC folder, skip re-upload!
+            if (!$forceRefresh && !empty($folderBucket[$fingerprint]['cloudinary_url'])) {
+                $hit = $folderBucket[$fingerprint];
+                if (!function_exists('isPollutedLegacyCloudinaryUrl') || !isPollutedLegacyCloudinaryUrl((string)$hit['cloudinary_url'])) {
+                    $signedItems[] = [
+                        'client_id'      => $clientId,
+                        'fingerprint'    => $fingerprint,
+                        'already_synced' => true,
+                        'synced_url'     => $hit['cloudinary_url'],
+                        'public_id'      => $hit['public_id'] ?? ($folder . '/' . $publicId)
+                    ];
+                    continue;
+                }
+            }
+
+            // Hard-coded zero-duplication signed Cloudinary parameters
+            $paramsToSign = [
+                'folder'          => $folder,
+                'image_metadata'  => 'true',
+                'invalidate'      => 'true',
+                'overwrite'       => 'true',
+                'public_id'       => $publicId,
+                'timestamp'       => $timestamp,
+                'unique_filename' => 'false'
+            ];
+            ksort($paramsToSign);
+            $signStr = '';
+            foreach ($paramsToSign as $k => $v) {
+                $signStr .= "{$k}={$v}&";
+            }
+            $signature = sha1(rtrim($signStr, '&') . $apiSecret);
+
+            $signedItems[] = [
+                'client_id'      => $clientId,
+                'fingerprint'    => $fingerprint,
+                'already_synced' => false,
+                'upload_url'     => $uploadEndpoint,
+                'params'         => [
+                    'api_key'         => $apiKey,
+                    'timestamp'       => $timestamp,
+                    'folder'          => $folder,
+                    'public_id'       => $publicId,
+                    'overwrite'       => 'true',
+                    'unique_filename' => 'false',
+                    'invalidate'      => 'true',
+                    'image_metadata'  => 'true',
+                    'signature'       => $signature
+                ]
+            ];
+        }
+
+        echo json_encode([
+            'success'       => true,
+            'pc_folder_key' => $pcFolderKey,
+            'folder'        => $folder,
+            'items'         => $signedItems
+        ]);
+        exit;
+
+    // 4c. Register direct-to-Cloudinary PC folder uploads into atomic sync map (for dedup & DB purge tracking)
+    case 'register_pc_upload_batch':
+        $cloudName = defined('CLOUDINARY_CLOUD_NAME') ? CLOUDINARY_CLOUD_NAME : '';
+        $slug = preg_replace('/[^a-z0-9_-]/i', '-', strtolower(trim((string)($_POST['slug'] ?? 'upload')))) ?: 'upload';
+        $pcFolderKey = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($_POST['pc_folder_key'] ?? '')));
+        $rawUploaded = $_POST['uploaded'] ?? '[]';
+        $uploadedList = is_string($rawUploaded) ? @json_decode($rawUploaded, true) : $rawUploaded;
+
+        if ($pcFolderKey === '' || !is_array($uploadedList) || empty($uploadedList)) {
+            echo json_encode(['success' => false, 'message' => 'Missing PC folder key or uploaded items list.']);
+            exit;
+        }
+
+        $registered = 0;
+        if (function_exists('updateCloudinarySyncMapAtomic')) {
+            updateCloudinarySyncMapAtomic(function (&$map) use ($pcFolderKey, $slug, $cloudName, $uploadedList, &$registered) {
+                if (!isset($map['by_folder']) || !is_array($map['by_folder'])) $map['by_folder'] = [];
+                if (!isset($map['by_folder'][$pcFolderKey]) || !is_array($map['by_folder'][$pcFolderKey])) $map['by_folder'][$pcFolderKey] = [];
+
+                foreach ($uploadedList as $uItem) {
+                    $url = trim((string)($uItem['url'] ?? ''));
+                    $fpKey = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($uItem['fingerprint'] ?? ''));
+                    $pubId = trim((string)($uItem['public_id'] ?? ''));
+                    $fName = trim((string)($uItem['name'] ?? 'photo'));
+                    if ($url === '' || $fpKey === '') continue;
+                    // Verify authentic Cloudinary URL belonging to this account
+                    if ($cloudName !== '' && stripos($url, "https://res.cloudinary.com/{$cloudName}/") !== 0) {
+                        continue;
+                    }
+                    $map['by_folder'][$pcFolderKey][$fpKey] = [
+                        'source_url'      => 'pc://' . $pcFolderKey . '/' . $fName,
+                        'gdrive_id'       => '',
+                        'drive_folder_id' => $pcFolderKey,
+                        'cloudinary_url'  => $url,
+                        'public_id'       => $pubId,
+                        'slug'            => $slug,
+                        'synced_at'       => date('c')
+                    ];
+                    $registered++;
+                }
+            });
+        }
+
+        echo json_encode([
+            'success'    => true,
+            'registered' => $registered
+        ]);
         exit;
 
     // 5. Automatic Cloudinary Gallery Sync back into client gallery record
