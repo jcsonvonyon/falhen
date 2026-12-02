@@ -1216,6 +1216,14 @@ $csrfToken = generateCSRFToken();
                         </div>
                     </div>
 
+                    <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 18px; margin-top: 18px; text-align: left; display: flex; align-items: flex-start; gap: 12px; max-width: 520px; margin-left: auto; margin-right: auto;">
+                        <i class="fa-solid fa-envelope-circle-check" style="color: #2563eb; font-size: 1.25rem; margin-top: 2px; flex-shrink: 0;"></i>
+                        <div style="font-size: 0.88rem; color: #1e3a8a; line-height: 1.5;">
+                            <strong style="display: block; margin-bottom: 2px;">Check Your Email to Proceed with Login</strong>
+                            We have sent a confirmation email with your Reference Code and portal sign-in details to <strong id="doneEmail">your email address</strong>. Please check your inbox (and Spam/Junk folder) before proceeding to login.
+                        </div>
+                    </div>
+
                     <div style="display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 26px;">
                         <a id="btnDownloadAgreement" href="#" target="_blank" rel="noopener noreferrer" class="btn-continue" style="background: var(--dark); text-decoration: none; margin: 0;">
                             <i class="fa-solid fa-file-pdf"></i> Download Signed Agreement
@@ -1224,7 +1232,7 @@ $csrfToken = generateCSRFToken();
                             <i class="fa-solid fa-house"></i> Return to Home
                         </a>
                         <a href="/admin/login.php?view=vendor" class="btn-back-step" style="text-decoration: none;">
-                            <i class="fa-solid fa-arrow-right-to-bracket"></i> Portal Login
+                            <i class="fa-solid fa-arrow-right-to-bracket"></i> Proceed to Portal Login
                         </a>
                     </div>
                 </div>
@@ -1791,6 +1799,9 @@ $csrfToken = generateCSRFToken();
 
                     const nameEl = document.getElementById('doneFullName');
                     if (nameEl) nameEl.innerText = info.full_name || '';
+
+                    const emailEl = document.getElementById('doneEmail');
+                    if (emailEl && info.email) emailEl.innerText = info.email;
 
                     const dlBtn = document.getElementById('btnDownloadAgreement');
                     if (dlBtn) dlBtn.href = info.download_url || '#';

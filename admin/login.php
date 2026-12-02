@@ -307,8 +307,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $authRes = authenticateVendor($vendorEmail, $vendorCred);
                 if ($authRes['success']) {
-                    header('Location: /vendor/index.php');
-                    exit;
+                    $loggedVendor = $authRes['vendor'] ?? [];
+                    if (empty($loggedVendor['password_hash'])) {
+                        // First-time vendor login with Reference Code: require password setup before entering portal
+                        $vRef = $loggedVendor['reference_code'] ?? '';
+                        $vEmail = $loggedVendor['email'] ?? $vendorEmail;
+                        clearVendorSession();
+                        $_SESSION['pending_vendor_password_setup'] = [
+                            'ref'   => $vRef,
+                            'email' => $vEmail,
+                            'name'  => $loggedVendor['full_name'] ?? 'Vendor',
+                        ];
+                        $view = 'set_password';
+                        $verifiedEmail = $vEmail;
+                        $success = 'Reference code verified! Please set your personal password below to complete your first sign-in.';
+                    } else {
+                        header('Location: /vendor/index.php');
+                        exit;
+                    }
                 } else {
                     $error = $authRes['message'];
                 }
@@ -996,6 +1012,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pendingActivationUser = $activationUser;
         }
     } else if ($postAction === 'set_account_password') {
+        $pendingVendorSetup = $_SESSION['pending_vendor_password_setup'] ?? null;
+        if (is_array($pendingVendorSetup) && !empty($pendingVendorSetup['ref'])) {
+            $newPassword = $_POST['new_password'] ?? '';
+            $confirmPassword = $_POST['confirm_password'] ?? '';
+            $vEmail = (string) ($pendingVendorSetup['email'] ?? '');
+            $vRef = (string) ($pendingVendorSetup['ref'] ?? '');
+
+            if (strlen($newPassword) < 6) {
+                $error = 'Password must be at least 6 characters in length.';
+                $view = 'set_password';
+                $verifiedEmail = $vEmail;
+            } else if ($newPassword !== $confirmPassword) {
+                $error = 'Passwords do not match. Please re-enter.';
+                $view = 'set_password';
+                $verifiedEmail = $vEmail;
+            } else if (setVendorPassword($vRef, $newPassword)) {
+                unset($_SESSION['pending_vendor_password_setup']);
+                $authAfterSet = authenticateVendor($vEmail, $newPassword);
+                if (!empty($authAfterSet['success'])) {
+                    header('Location: /vendor/index.php');
+                    exit;
+                }
+                $success = 'Password successfully created! You may now sign in with your email and new password.';
+                $view = 'vendor';
+            } else {
+                $error = 'Unable to save vendor password. Please try again.';
+                $view = 'set_password';
+                $verifiedEmail = $vEmail;
+            }
+        } else {
         // Strictly trust ONLY server-side verified activation session — NEVER trust POST user/email fields
         $setUser = trim((string) ($_SESSION['verified_activation_user'] ?? ''));
         $submittedSetUser = trim((string) sanitizeInput($_POST['set_user'] ?? ''));
@@ -1048,6 +1094,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $success = 'Password successfully created! You may now sign in with your credentials.';
             $view = 'staff';
             $_POST['email'] = $setUser;
+        }
         }
     } else if ($postAction === 'resend_activation_code') {
         $activationUser = sanitizeInput($_POST['activation_user'] ?? $_POST['email'] ?? '');
@@ -2093,7 +2140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 <!-- VIEW 7: CREATE / SET ACCOUNT PASSWORD FORM -->
                 <div id="set_passwordView" class="view-section <?php echo ($view === 'set_password') ? 'active' : ''; ?>">
-                    <a href="#" onclick="switchView('staff'); return false;" class="back-link-left">
+                    <a href="#" onclick="switchView('<?php echo !empty($_SESSION['pending_vendor_password_setup']) ? 'vendor' : 'staff'; ?>'); return false;" class="back-link-left">
                         <i class="fa-solid fa-arrow-left"></i> Back to Sign In
                     </a>
 
