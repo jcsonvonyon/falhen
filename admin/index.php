@@ -3710,8 +3710,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $userCheckRole = $staffObj['role'] ?? ($userRole ?? 'Staff');
         $userCheckEmail = $staffObj['email'] ?? ($userEmail ?? '');
 
-        // Verify permission: user must have vendor access or be super admin
-        if (!hasSectionAccess('vendors', $userCheckRole, $userCheckEmail, $targetUser) && !isSuperAdminUser()) {
+        // Verify permission: ONLY the Immutable Owner can manage Official Digital Signature & Counter-Signing
+        if (!isOwnerUser($userCheckEmail, $targetUser) && !isOwnerUser($userEmail ?? '', $username ?? '')) {
             header('Location: index.php?section=my_profile&denied=1');
             exit;
         }
@@ -3742,22 +3742,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             saveStaffAccountByUsername($userCheckEmail, $sigPayload);
         }
 
-        $isTargetAdmin = (strtolower($targetUser) === 'admin' || strtolower($targetUser) === 'henry.falonipe' || strtolower($userCheckEmail) === 'admin@falhen.com');
-        if ($isTargetAdmin) {
-            saveAdminUserProfile($sigPayload);
-        }
+        $ownerProf = function_exists('getAdminUserProfile') ? getAdminUserProfile() : [];
+        $ownerFallbackName = !empty($ownerProf['full_name']) ? $ownerProf['full_name'] : 'Henry Falonipe';
+        $ownerFallbackTitle = !empty($ownerProf['designation']) ? $ownerProf['designation'] : 'Creative Director & Founder';
 
-        // Save as active authorized counter-signer if designated primary, or if no signature is set yet
-        $currentAuth = getAuthorizedCounterSigner();
-        if ($isPrimary || empty($currentAuth['signature_data'])) {
-            saveAuthorizedCounterSigner([
-                'full_name'      => $signerName ?: ($staffObj['full_name'] ?? 'Oluwatosin Ligali'),
-                'designation'    => $signerTitle ?: 'Executive Producer',
-                'signature_data' => $signatureData,
-                'signature_type' => $signatureType,
-                'username'       => $targetUser
-            ]);
-        }
+        saveAdminUserProfile($sigPayload);
+
+        // Save as active authorized counter-signer for the Immutable Owner
+        saveAuthorizedCounterSigner([
+            'full_name'      => $signerName ?: $ownerFallbackName,
+            'designation'    => $signerTitle ?: $ownerFallbackTitle,
+            'signature_data' => $signatureData,
+            'signature_type' => $signatureType,
+            'username'       => $targetUser
+        ]);
 
         header('Location: index.php?section=my_profile&sig_saved=1');
         exit;
@@ -16713,26 +16711,29 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         </form>
                     </div>
 
-                    <!-- CARD 1.5: OFFICIAL DIGITAL SIGNATURE & COUNTER-SIGNING (FOR USERS WITH VENDOR ACCESS) -->
+                    <!-- CARD 1.5: OFFICIAL DIGITAL SIGNATURE & COUNTER-SIGNING (IMMUTABLE OWNER ONLY) -->
                     <?php 
-                    $canSignAgreements = hasSectionAccess('vendors', $profileData['role'] ?? $userRole, $profileData['email'] ?? $userEmail, $profileData['username'] ?? $username) || isSuperAdminUser();
+                    $canSignAgreements = isOwnerUser($userEmail, $username);
                     if ($canSignAgreements):
+                        $ownerProfile = getAdminUserProfile();
                         $activeCompanySigner = getAuthorizedCounterSigner();
-                        $targetUsernameClean = strtolower(trim($profileData['username'] ?? $username));
-                        $activeSignerUserClean = strtolower(trim($activeCompanySigner['username'] ?? ''));
-                        $activeSignerNameClean = strtolower(trim($activeCompanySigner['full_name'] ?? ''));
-                        $profileNameClean = strtolower(trim($profileData['full_name'] ?? ''));
+                        $activeSignerIsOwner = isOwnerUser('', $activeCompanySigner['username'] ?? '');
 
-                        $isThisUserActiveSigner = (
-                            !empty($profileData['is_authorized_counter_signer']) || 
-                            (!empty($activeSignerUserClean) && $activeSignerUserClean === $targetUsernameClean) ||
-                            (!empty($activeSignerNameClean) && $activeSignerNameClean === $profileNameClean)
-                        );
-
-                        $userSigData = !empty($profileData['signature_data']) ? $profileData['signature_data'] : ($isThisUserActiveSigner ? ($activeCompanySigner['signature_data'] ?? '') : '');
-                        $userSigType = !empty($profileData['signature_type']) ? $profileData['signature_type'] : ($isThisUserActiveSigner ? ($activeCompanySigner['signature_type'] ?? 'draw') : 'draw');
-                        $userSigTitle = !empty($profileData['counter_signer_title']) ? $profileData['counter_signer_title'] : ($isThisUserActiveSigner ? ($activeCompanySigner['designation'] ?? ($profileData['designation'] ?? 'Executive Producer')) : ($profileData['designation'] ?? 'Executive Producer'));
-                        $signerDisplayName = $profileData['full_name'] ?? ($activeCompanySigner['full_name'] ?? 'Oluwatosin Ligali');
+                        $isThisUserActiveSigner = true;
+                        $userSigData = !empty($ownerProfile['signature_data'])
+                            ? $ownerProfile['signature_data']
+                            : ($activeSignerIsOwner ? ($activeCompanySigner['signature_data'] ?? '') : '');
+                        $userSigType = !empty($ownerProfile['signature_type'])
+                            ? $ownerProfile['signature_type']
+                            : ($activeSignerIsOwner ? ($activeCompanySigner['signature_type'] ?? 'draw') : 'draw');
+                        $userSigTitle = !empty($ownerProfile['counter_signer_title'])
+                            ? $ownerProfile['counter_signer_title']
+                            : ($activeSignerIsOwner && !empty($activeCompanySigner['designation'])
+                                ? $activeCompanySigner['designation']
+                                : ($ownerProfile['designation'] ?? 'Creative Director & Founder'));
+                        $signerDisplayName = !empty($ownerProfile['full_name'])
+                            ? $ownerProfile['full_name']
+                            : 'Henry Falonipe';
                     ?>
                     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
                     <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
@@ -24993,6 +24994,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 $vEmail = $vnd['email'] ?? '';
                                 $availData = getVendorAvailability($vRef);
                                 $availDates = $availData['available_dates'] ?? [];
+                                $availType = $availData['availability_type'] ?? 'Fully';
                                 $availNotes = $availData['notes'] ?? '';
 
                                 // Gigs assigned to this vendor
@@ -25015,8 +25017,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     </div>
 
                                     <div style="margin-bottom: 14px;">
-                                        <div style="font-size: 0.72rem; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.5px;">
-                                            Marked Available Dates (<?php echo count($availDates); ?>)
+                                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+                                            <div style="font-size: 0.72rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px;">
+                                                Marked Available Dates (<?php echo count($availDates); ?>)
+                                            </div>
+                                            <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 9999px;">
+                                                <?php echo htmlspecialchars($availType); ?>
+                                            </span>
                                         </div>
                                         <?php if (!empty($availDates)): ?>
                                             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
@@ -30248,6 +30255,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     inp.value = token;
                     f.appendChild(inp);
                 }
+            });
+        }
+    });
+    </script>
+</body>
+</html>
+         }
             });
         }
     });

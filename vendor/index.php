@@ -107,12 +107,88 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        // 3b. Log Completed Gig (with Rate Card, Date, and Call Sheet)
+        else if ($action === 'log_completed_gig') {
+            $gigTitle = trim(strip_tags($_POST['title'] ?? ''));
+            $gigClient = trim(strip_tags($_POST['client'] ?? 'Falhen Productions'));
+            $shootDate = trim(strip_tags($_POST['shoot_date'] ?? date('Y-m-d')));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $shootDate)) {
+                $shootDate = date('Y-m-d');
+            }
+            $rateCard = trim(strip_tags($_POST['rate_card'] ?? ''));
+            $gigRole = trim(strip_tags($_POST['role'] ?? ($vendor['role_label'] ?? 'Production Crew')));
+            $notes = trim(strip_tags($_POST['notes'] ?? ''));
+
+            if ($gigTitle === '') {
+                $errorMsg = 'Please enter a production title.';
+            } else if ($rateCard === '') {
+                $errorMsg = 'Please enter the agreed rate card / compensation.';
+            } else {
+                $newGigId = 'GIG-' . date('Y') . '-' . str_pad((string) mt_rand(100, 9999), 4, '0', STR_PAD_LEFT);
+                $uploadedSheetUrl = '';
+                $uploadedSheetName = '';
+
+                if (!empty($_FILES['call_sheet_file']['name']) && $_FILES['call_sheet_file']['error'] === UPLOAD_ERR_OK) {
+                    $file = $_FILES['call_sheet_file'];
+                    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+                    $allowed = ['pdf', 'docx', 'doc', 'jpg', 'jpeg', 'png'];
+                    if (!in_array($ext, $allowed, true)) {
+                        $errorMsg = 'Invalid call sheet file type. Allowed formats: PDF, DOCX, JPG, PNG.';
+                    } else if ($file['size'] > 15 * 1024 * 1024) {
+                        $errorMsg = 'Call sheet file size exceeds maximum limit of 15MB.';
+                    } else {
+                        $targetDir = __DIR__ . '/../uploads/callsheets/';
+                        if (!is_dir($targetDir)) {
+                            @mkdir($targetDir, 0777, true);
+                        }
+                        $safeName = 'CallSheet_' . $newGigId . '_' . time() . '.' . $ext;
+                        if (move_uploaded_file($file['tmp_name'], $targetDir . $safeName)) {
+                            $uploadedSheetUrl = '/uploads/callsheets/' . $safeName;
+                            $uploadedSheetName = $file['name'];
+                        }
+                    }
+                }
+
+                if ($errorMsg === '') {
+                    $gigData = [
+                        'id'                       => $newGigId,
+                        'title'                    => $gigTitle,
+                        'client'                   => $gigClient !== '' ? $gigClient : 'Falhen Productions',
+                        'shoot_date'               => $shootDate,
+                        'end_date'                 => $shootDate,
+                        'call_time'                => '08:00 AM',
+                        'wrap_time'                => '06:00 PM',
+                        'location'                 => 'Production Set',
+                        'role'                     => $gigRole,
+                        'day_rate'                 => $rateCard,
+                        'rate_card'                => $rateCard,
+                        'status'                   => 'done',
+                        'assigned_to_ref'          => $vendorRef,
+                        'assigned_to_email'        => $vendorEmail,
+                        'assigned_to_name'         => $vendor['full_name'] ?? '',
+                        'deliverables_status'      => 'Wrapped & Logged',
+                        'call_sheet_url'           => '/download_call_sheet.php?gig_id=' . urlencode($newGigId),
+                        'call_sheet_name'          => 'CallSheet_' . $newGigId . '.pdf',
+                        'uploaded_call_sheet'      => $uploadedSheetUrl,
+                        'uploaded_call_sheet_name' => $uploadedSheetName,
+                        'uploaded_call_sheet_at'   => $uploadedSheetUrl !== '' ? date('Y-m-d H:i:s') : '',
+                        'notes'                    => $notes,
+                    ];
+                    saveVendorGig($gigData);
+                    $successMsg = 'Completed gig "' . htmlspecialchars($gigTitle) . '" logged with Rate Card, Date, and Call Sheet!';
+                }
+            }
+        }
+
         // 4. Save Calendar Availability
         else if ($action === 'save_availability') {
             $availableDatesStr = trim($_POST['available_dates'] ?? '');
-            $availDates = array_filter(array_map('trim', explode(',', $availableDatesStr)));
+            $availDates = array_values(array_filter(array_map('trim', explode(',', $availableDatesStr)), function ($d) {
+                return preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1;
+            }));
+            $availabilityType = trim((string)($_POST['availability_type'] ?? 'Fully'));
             $notes = trim(strip_tags($_POST['availability_notes'] ?? ''));
-            saveVendorAvailability($vendorRef, $availDates, [], $notes);
+            saveVendorAvailability($vendorRef, $availDates, [], $notes, $availabilityType);
             $successMsg = 'Your calendar availability dates have been saved successfully.';
         }
 
@@ -2247,18 +2323,24 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                     <div>
                         <h1 class="section-header-title">Completed Productions (Gigs Done)</h1>
                         <p class="section-header-desc">
-                            Archive of all wrapped productions, media deliverables status, archived call sheets, and direct deposit disbursement records.
+                            Archive of all wrapped productions with rate card, shoot date, call sheets, and direct deposit disbursement records.
                         </p>
                     </div>
+                    <button type="button" class="btn-save-primary" onclick="openLogDoneGigModal()">
+                        <i class="fa-solid fa-plus"></i> Log Completed Gig
+                    </button>
                 </div>
 
                 <?php if (empty($doneGigs)): ?>
                     <div class="dashboard-card" style="text-align: center; padding: 48px 24px;">
                         <i class="fa-solid fa-circle-check" style="font-size: 3rem; color: #cbd5e1; margin-bottom: 16px; display: block;"></i>
                         <h2 style="font-size: 1.25rem; font-weight: 700; color: #0f172a; margin-bottom: 8px;">No Completed Gigs in Archive</h2>
-                        <p style="font-size: 0.92rem; color: #64748b; max-width: 480px; margin: 0 auto;">
+                        <p style="font-size: 0.92rem; color: #64748b; max-width: 480px; margin: 0 auto 20px;">
                             Completed productions will be catalogued here once shoot wraps are recorded and deliverables are signed off.
                         </p>
+                        <button type="button" class="btn-save-primary" onclick="openLogDoneGigModal()">
+                            <i class="fa-solid fa-plus"></i> Log Completed Gig
+                        </button>
                     </div>
                 <?php else: ?>
                     <div class="dashboard-card" style="padding: 0; overflow: hidden;">
@@ -2267,14 +2349,19 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                                 <tr>
                                     <th>Production Title &amp; Client</th>
                                     <th>Shoot Date</th>
-                                    <th>Role &amp; Compensation</th>
+                                    <th>Rate Card &amp; Role</th>
                                     <th>Deliverables &amp; Media</th>
                                     <th>Call Sheet</th>
                                     <th>Status</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($doneGigs as $gig): ?>
+                                <?php foreach ($doneGigs as $gig):
+                                    $displayRate = trim((string)($gig['rate_card'] ?? ($gig['day_rate'] ?? '')));
+                                    if ($displayRate === '') {
+                                        $displayRate = 'Per SOW';
+                                    }
+                                ?>
                                     <tr>
                                         <td data-label="Production">
                                             <div style="font-weight: 700; color: #0f172a;"><?php echo htmlspecialchars($gig['title']); ?></div>
@@ -2286,9 +2373,9 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                                             <div style="font-weight: 700; color: #0f172a;"><?php echo date('M d, Y', strtotime($gig['shoot_date'])); ?></div>
                                             <div style="font-size: 0.74rem; color: #64748b;">Wrapped at <?php echo htmlspecialchars($gig['wrap_time'] ?? '06:00 PM'); ?></div>
                                         </td>
-                                        <td data-label="Role &amp; Rate">
-                                            <div style="font-weight: 700; color: #0f172a;"><?php echo htmlspecialchars($gig['role']); ?></div>
-                                            <div style="font-size: 0.76rem; color: #15803d; font-weight: 700;"><?php echo htmlspecialchars($gig['day_rate'] ?? 'Per SOW'); ?></div>
+                                        <td data-label="Rate Card">
+                                            <div style="font-size: 0.86rem; color: #15803d; font-weight: 700;"><?php echo htmlspecialchars($displayRate); ?></div>
+                                            <div style="font-size: 0.74rem; color: #64748b; margin-top: 2px;"><?php echo htmlspecialchars($gig['role']); ?></div>
                                         </td>
                                         <td data-label="Deliverables">
                                             <div style="font-size: 0.84rem; font-weight: 700; color: #0f172a;">
@@ -2301,16 +2388,20 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                                             <?php endif; ?>
                                         </td>
                                         <td data-label="Call Sheet">
-                                            <a href="/download_call_sheet.php?gig_id=<?php echo urlencode($gig['id']); ?>" target="_blank" class="btn-header-action" style="font-size: 0.78rem; padding: 6px 10px;">
-                                                <i class="fa-solid fa-file-pdf" style="color: var(--accent-red);"></i> Call Sheet
-                                            </a>
-                                            <?php if (!empty($gig['uploaded_call_sheet'])): ?>
-                                                <div style="margin-top: 4px;">
+                                            <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-start;">
+                                                <a href="/download_call_sheet.php?gig_id=<?php echo urlencode($gig['id']); ?>" target="_blank" class="btn-header-action" style="font-size: 0.78rem; padding: 6px 10px;">
+                                                    <i class="fa-solid fa-file-pdf" style="color: var(--accent-red);"></i> Call Sheet
+                                                </a>
+                                                <?php if (!empty($gig['uploaded_call_sheet'])): ?>
                                                     <a href="<?php echo htmlspecialchars($gig['uploaded_call_sheet']); ?>" target="_blank" style="font-size: 0.72rem; color: #15803d; font-weight: 700; text-decoration: none;">
                                                         <i class="fa-solid fa-paperclip"></i> Signed Sheet
                                                     </a>
-                                                </div>
-                                            <?php endif; ?>
+                                                <?php else: ?>
+                                                    <button type="button" onclick="openUploadModal('<?php echo htmlspecialchars($gig['id']); ?>', '<?php echo htmlspecialchars(addslashes($gig['title'])); ?>')" style="background: none; border: none; padding: 0; font-size: 0.72rem; color: #2563eb; font-weight: 700; cursor: pointer;">
+                                                        <i class="fa-solid fa-file-arrow-up"></i> Attach Call Sheet
+                                                    </button>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                         <td data-label="Status">
                                             <span style="font-size: 0.72rem; font-weight: 700; background: #dcfce7; color: #15803d; padding: 3px 9px; border-radius: 20px; display: inline-flex; align-items: center; gap: 4px;">
@@ -2822,10 +2913,48 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                 <input type="hidden" name="action" value="save_availability">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>">
 
+                <div class="form-field" style="position: relative;">
+                    <label class="form-label-title">Available Dates</label>
+                    <input type="hidden" name="available_dates" id="availDatesHiddenInput" value="<?php echo htmlspecialchars(implode(',', $savedAvailDates)); ?>">
+                    <button type="button" id="availCalTrigger" onclick="toggleAvailCalendarDropdown(event)" class="form-input-text" style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left; background: #ffffff;">
+                        <span id="availCalTriggerText" style="color: #0f172a; font-weight: 500;">
+                            <?php echo !empty($savedAvailDates) ? (count($savedAvailDates) . ' date(s) selected') : 'Select available dates from calendar...'; ?>
+                        </span>
+                        <i class="fa-regular fa-calendar-days" style="color: #dc2626;"></i>
+                    </button>
+
+                    <!-- Interactive Dropdown Calendar -->
+                    <div id="availCalendarDropdown" style="display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 6px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16); padding: 14px; z-index: 50;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                            <button type="button" onclick="shiftAvailCalMonth(-1)" style="border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 6px; width: 30px; height: 30px; cursor: pointer; color: #334155;">
+                                <i class="fa-solid fa-chevron-left"></i>
+                            </button>
+                            <div id="availCalMonthTitle" style="font-weight: 700; font-size: 0.92rem; color: #0f172a;"></div>
+                            <button type="button" onclick="shiftAvailCalMonth(1)" style="border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 6px; width: 30px; height: 30px; cursor: pointer; color: #334155;">
+                                <i class="fa-solid fa-chevron-right"></i>
+                            </button>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 0.72rem; font-weight: 700; color: #94a3b8; margin-bottom: 6px;">
+                            <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+                        </div>
+                        <div id="availCalGrid" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;"></div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid #f1f5f9;">
+                            <button type="button" onclick="clearAvailSelectedDates()" style="background: none; border: none; color: #64748b; font-size: 0.78rem; font-weight: 600; cursor: pointer;">Clear All</button>
+                            <button type="button" onclick="closeAvailCalendarDropdown()" style="background: #0f172a; color: #ffffff; border: none; border-radius: 6px; padding: 5px 12px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">Done</button>
+                        </div>
+                    </div>
+
+                    <div id="availSelectedChips" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;"></div>
+                </div>
+
+                <?php $savedAvailType = $vendorAvailability['availability_type'] ?? 'Fully'; ?>
                 <div class="form-field">
-                    <label class="form-label-title">Available Dates (Comma-separated YYYY-MM-DD)</label>
-                    <input type="text" name="available_dates" class="form-input-text" value="<?php echo htmlspecialchars(implode(', ', $savedAvailDates)); ?>" placeholder="e.g. 2026-09-20, 2026-09-25, 2026-10-02">
-                    <div style="font-size: 0.75rem; color: #64748b; margin-top: 4px;">Format: YYYY-MM-DD. Separate multiple dates with commas.</div>
+                    <label class="form-label-title" for="availabilityTypeSelect">Availability Type</label>
+                    <select name="availability_type" id="availabilityTypeSelect" class="form-input-text" style="cursor: pointer;">
+                        <option value="Fully" <?php echo ($savedAvailType === 'Fully') ? 'selected' : ''; ?>>Fully</option>
+                        <option value="Partially" <?php echo ($savedAvailType === 'Partially') ? 'selected' : ''; ?>>Partially</option>
+                        <option value="Confirm with me first" <?php echo ($savedAvailType === 'Confirm with me first') ? 'selected' : ''; ?>>Confirm with me first</option>
+                    </select>
                 </div>
 
                 <div class="form-field">
@@ -2837,6 +2966,70 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                     <button type="button" class="btn-header-action" onclick="closeAvailabilityModal()">Cancel</button>
                     <button type="submit" class="btn-save-primary">
                         <i class="fa-solid fa-floppy-disk"></i> Save Availability
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: LOG COMPLETED GIG (RATE CARD, DATE, CALL SHEET) -->
+    <div id="logCompletedGigModal" class="modal-backdrop">
+        <div class="modal-dialog">
+            <button type="button" class="modal-close-btn" onclick="closeLogDoneGigModal()" aria-label="Close modal">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <h2 style="font-size: 1.35rem; font-weight: 700; color: #0f172a; margin-bottom: 6px;">
+                Log Completed Gig
+            </h2>
+            <p style="font-size: 0.86rem; color: #64748b; margin-bottom: 20px;">
+                Record a wrapped production with your agreed rate card, shoot date, and call sheet.
+            </p>
+
+            <form method="POST" action="/vendor/index.php?section=gigs_done" enctype="multipart/form-data">
+                <input type="hidden" name="action" value="log_completed_gig">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>">
+
+                <div class="form-field">
+                    <label class="form-label-title">Production Title *</label>
+                    <input type="text" name="title" class="form-input-text" required placeholder="e.g. Brand Commercial Shoot">
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-field">
+                        <label class="form-label-title">Client</label>
+                        <input type="text" name="client" class="form-input-text" value="Falhen Productions" placeholder="Client name">
+                    </div>
+                    <div class="form-field">
+                        <label class="form-label-title">Shoot Date *</label>
+                        <input type="date" name="shoot_date" class="form-input-text" required value="<?php echo date('Y-m-d'); ?>">
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-field">
+                        <label class="form-label-title">Rate Card *</label>
+                        <input type="text" name="rate_card" class="form-input-text" required placeholder="e.g. $500 / day or ₦150,000">
+                    </div>
+                    <div class="form-field">
+                        <label class="form-label-title">Role</label>
+                        <input type="text" name="role" class="form-input-text" value="<?php echo htmlspecialchars($roleLabel); ?>">
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label-title">Call Sheet (PDF, DOCX, JPG, PNG)</label>
+                    <input type="file" name="call_sheet_file" class="form-input-text" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" style="padding: 8px; background: #f8fafc;">
+                </div>
+
+                <div class="form-field">
+                    <label class="form-label-title">Wrap Notes / Deliverables</label>
+                    <textarea name="notes" class="form-input-text" rows="2" placeholder="Optional wrap notes or deliverable links..."></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px;">
+                    <button type="button" class="btn-header-action" onclick="closeLogDoneGigModal()">Cancel</button>
+                    <button type="submit" class="btn-save-primary">
+                        <i class="fa-solid fa-floppy-disk"></i> Save Completed Gig
                     </button>
                 </div>
             </form>
@@ -2887,13 +3080,140 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             document.getElementById('uploadCallSheetModal').classList.remove('active');
         }
 
+        function openLogDoneGigModal() {
+            const m = document.getElementById('logCompletedGigModal');
+            if (m) m.classList.add('active');
+        }
+
+        function closeLogDoneGigModal() {
+            const m = document.getElementById('logCompletedGigModal');
+            if (m) m.classList.remove('active');
+        }
+
         function openAvailabilityModal() {
             document.getElementById('availabilityModal').classList.add('active');
+            renderAvailSelectedChips();
+            renderAvailCalendarGrid();
         }
 
         function closeAvailabilityModal() {
+            closeAvailCalendarDropdown();
             document.getElementById('availabilityModal').classList.remove('active');
         }
+
+        // Interactive Dropdown Multi-Date Calendar Picker
+        let availSelectedDates = <?php echo json_encode(array_values($savedAvailDates)); ?>;
+        let availCalViewDate = new Date();
+
+        function toggleAvailCalendarDropdown(e) {
+            if (e) e.stopPropagation();
+            const dd = document.getElementById('availCalendarDropdown');
+            if (!dd) return;
+            const isOpen = dd.style.display === 'block';
+            dd.style.display = isOpen ? 'none' : 'block';
+            if (!isOpen) renderAvailCalendarGrid();
+        }
+
+        function closeAvailCalendarDropdown() {
+            const dd = document.getElementById('availCalendarDropdown');
+            if (dd) dd.style.display = 'none';
+        }
+
+        function shiftAvailCalMonth(delta) {
+            availCalViewDate = new Date(availCalViewDate.getFullYear(), availCalViewDate.getMonth() + delta, 1);
+            renderAvailCalendarGrid();
+        }
+
+        function toggleAvailDate(isoDate) {
+            const idx = availSelectedDates.indexOf(isoDate);
+            if (idx >= 0) {
+                availSelectedDates.splice(idx, 1);
+            } else {
+                availSelectedDates.push(isoDate);
+                availSelectedDates.sort();
+            }
+            syncAvailDatesInput();
+            renderAvailCalendarGrid();
+            renderAvailSelectedChips();
+        }
+
+        function clearAvailSelectedDates() {
+            availSelectedDates = [];
+            syncAvailDatesInput();
+            renderAvailCalendarGrid();
+            renderAvailSelectedChips();
+        }
+
+        function syncAvailDatesInput() {
+            const hidden = document.getElementById('availDatesHiddenInput');
+            if (hidden) hidden.value = availSelectedDates.join(',');
+            const label = document.getElementById('availCalTriggerText');
+            if (label) {
+                label.innerText = availSelectedDates.length > 0
+                    ? availSelectedDates.length + ' date(s) selected'
+                    : 'Select available dates from calendar...';
+            }
+        }
+
+        function renderAvailSelectedChips() {
+            const wrap = document.getElementById('availSelectedChips');
+            if (!wrap) return;
+            wrap.innerHTML = '';
+            availSelectedDates.forEach(d => {
+                const chip = document.createElement('span');
+                chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:9999px;padding:3px 10px;font-size:0.76rem;font-weight:700;';
+                chip.innerHTML = '<span>' + d + '</span><button type="button" onclick="toggleAvailDate(\'' + d + '\')" style="background:none;border:none;color:#b91c1c;cursor:pointer;font-weight:800;padding:0;line-height:1;">&times;</button>';
+                wrap.appendChild(chip);
+            });
+            syncAvailDatesInput();
+        }
+
+        function renderAvailCalendarGrid() {
+            const titleEl = document.getElementById('availCalMonthTitle');
+            const gridEl = document.getElementById('availCalGrid');
+            if (!titleEl || !gridEl) return;
+
+            const y = availCalViewDate.getFullYear();
+            const m = availCalViewDate.getMonth();
+            const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+            titleEl.innerText = monthNames[m] + ' ' + y;
+
+            const firstDay = new Date(y, m, 1).getDay();
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+            gridEl.innerHTML = '';
+
+            for (let i = 0; i < firstDay; i++) {
+                gridEl.appendChild(document.createElement('span'));
+            }
+            for (let day = 1; day <= daysInMonth; day++) {
+                const mm = String(m + 1).padStart(2, '0');
+                const dd = String(day).padStart(2, '0');
+                const iso = y + '-' + mm + '-' + dd;
+                const isSelected = availSelectedDates.includes(iso);
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.innerText = day;
+                btn.style.cssText = isSelected
+                    ? 'height:32px;border-radius:8px;border:1px solid #dc2626;background:#dc2626;color:#ffffff;font-weight:700;font-size:0.8rem;cursor:pointer;'
+                    : 'height:32px;border-radius:8px;border:1px solid #e2e8f0;background:#ffffff;color:#0f172a;font-weight:600;font-size:0.8rem;cursor:pointer;';
+                btn.onclick = function(ev) {
+                    ev.stopPropagation();
+                    toggleAvailDate(iso);
+                };
+                gridEl.appendChild(btn);
+            }
+        }
+
+        document.addEventListener('click', function(ev) {
+            const dd = document.getElementById('availCalendarDropdown');
+            const trig = document.getElementById('availCalTrigger');
+            if (dd && dd.style.display === 'block' && !dd.contains(ev.target) && trig && !trig.contains(ev.target)) {
+                closeAvailCalendarDropdown();
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', renderAvailSelectedChips);
 
         // Calendar Inspector
         const gigsByDateMap = <?php echo json_encode($gigsByDate); ?>;

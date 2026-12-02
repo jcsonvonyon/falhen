@@ -8072,48 +8072,32 @@ function getAuthorizedCounterSigner()
 {
     $settings = getSiteSettings();
     if (!empty($settings['authorized_counter_signer']) && is_array($settings['authorized_counter_signer'])) {
-        return $settings['authorized_counter_signer'];
-    }
-
-    // Check staff accounts for a designated counter-signer
-    if (function_exists('getStaffAccountsRepo')) {
-        $staffList = getStaffAccountsRepo();
-        foreach ($staffList as $staff) {
-            if (!empty($staff['is_authorized_counter_signer']) && !empty($staff['signature_data'])) {
-                return [
-                    'full_name' => $staff['full_name'] ?? 'Oluwatosin Ligali',
-                    'designation' => $staff['counter_signer_title'] ?? ($staff['designation'] ?? 'Executive Producer'),
-                    'signature_data' => $staff['signature_data'] ?? '',
-                    'signature_type' => $staff['signature_type'] ?? 'draw',
-                    'username' => $staff['username'] ?? '',
-                    'updated_at' => $staff['signature_updated_at'] ?? date('Y-m-d H:i:s')
-                ];
-            }
+        $savedSigner = $settings['authorized_counter_signer'];
+        if (isOwnerUser('', $savedSigner['username'] ?? '')) {
+            return $savedSigner;
         }
     }
 
-    // Check admin profile
+    // Check immutable owner admin profile
     if (function_exists('getAdminUserProfile')) {
         $admin = getAdminUserProfile();
-        if (!empty($admin['signature_data'])) {
-            return [
-                'full_name' => $admin['full_name'] ?? 'Oluwatosin Ligali',
-                'designation' => $admin['counter_signer_title'] ?? ($admin['designation'] ?? 'Executive Producer'),
-                'signature_data' => $admin['signature_data'] ?? '',
-                'signature_type' => $admin['signature_type'] ?? 'draw',
-                'username' => $admin['username'] ?? 'admin',
-                'updated_at' => $admin['signature_updated_at'] ?? date('Y-m-d H:i:s')
-            ];
-        }
+        return [
+            'full_name' => $admin['full_name'] ?? 'Henry Falonipe',
+            'designation' => $admin['counter_signer_title'] ?? ($admin['designation'] ?? 'Creative Director & Founder'),
+            'signature_data' => $admin['signature_data'] ?? '',
+            'signature_type' => $admin['signature_type'] ?? 'draw',
+            'username' => $admin['username'] ?? 'henry.falonipe',
+            'updated_at' => $admin['signature_updated_at'] ?? date('Y-m-d H:i:s')
+        ];
     }
 
-    // Default fallback to company executive producer
+    // Default fallback to immutable owner
     return [
-        'full_name' => 'Oluwatosin Ligali',
-        'designation' => 'Executive Producer',
+        'full_name' => 'Henry Falonipe',
+        'designation' => 'Creative Director & Founder',
         'signature_data' => '',
         'signature_type' => 'typed',
-        'username' => 'oluwatosin.ligali',
+        'username' => 'henry.falonipe',
         'updated_at' => date('Y-m-d H:i:s')
     ];
 }
@@ -8540,6 +8524,7 @@ function getVendorAvailability($vendorRef)
     return $availRepo[$vendorRef] ?? [
         'available_dates' => [],
         'unavailable_dates' => [],
+        'availability_type' => 'Fully',
         'notes' => ''
     ];
 }
@@ -8547,13 +8532,16 @@ function getVendorAvailability($vendorRef)
 /**
  * Save Vendor Calendar Availability
  */
-function saveVendorAvailability($vendorRef, $availableDates, $unavailableDates = [], $notes = '')
+function saveVendorAvailability($vendorRef, $availableDates, $unavailableDates = [], $notes = '', $availabilityType = 'Fully')
 {
+    $allowedTypes = ['Fully', 'Partially', 'Confirm with me first'];
+    $cleanType = in_array($availabilityType, $allowedTypes, true) ? $availabilityType : 'Fully';
     $settings = getSiteSettings();
     $availRepo = $settings['vendor_availability'] ?? [];
     $availRepo[$vendorRef] = [
         'available_dates' => array_values(array_unique($availableDates)),
         'unavailable_dates' => array_values(array_unique($unavailableDates)),
+        'availability_type' => $cleanType,
         'notes' => trim($notes),
         'updated_at' => date('Y-m-d H:i:s')
     ];

@@ -320,8 +320,8 @@ $status = ucfirst($vendor['status'] ?? 'Active');
                 <div class="sig-title">For: Falhen Productions Ltd</div>
                 <?php 
                 $counterSigner = getAuthorizedCounterSigner();
-                $csName = $counterSigner['full_name'] ?? 'Oluwatosin Ligali';
-                $csTitle = $counterSigner['designation'] ?? 'Executive Producer';
+                $csName = $counterSigner['full_name'] ?? 'Henry Falonipe';
+                $csTitle = $counterSigner['designation'] ?? 'Creative Director & Founder';
                 $csSigData = $counterSigner['signature_data'] ?? '';
                 $csSigType = $counterSigner['signature_type'] ?? 'typed';
                 ?>
