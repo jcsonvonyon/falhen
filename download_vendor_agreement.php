@@ -236,8 +236,8 @@ $status = ucfirst($vendor['status'] ?? 'Active');
 <body>
 
     <div class="action-bar">
-        <a href="/vendor-onboarding.php" class="btn-action btn-back">
-            <i class="fa-solid fa-arrow-left"></i> Vendor Onboarding
+        <a href="/admin/login.php?view=vendor" class="btn-action btn-back">
+            <i class="fa-solid fa-arrow-right-to-bracket"></i> Vendor Login
         </a>
         <div style="display: flex; gap: 10px;">
             <a href="/" class="btn-action btn-back">
@@ -360,7 +360,7 @@ $status = ucfirst($vendor['status'] ?? 'Active');
 
         <!-- FOOTER -->
         <div style="margin-top: 36px; padding-top: 18px; border-top: 1px solid #e2e8f0; font-size: 0.75rem; color: #94a3b8; display: flex; justify-content: space-between; align-items: center;">
-            <div>Falhen Productions Ltd &bull; 6 Olorunfunmi Street, Pedro, Gbagada, Lagos, Nigeria</div>
+            <div>Falhen Productions Ltd &bull; 611 Enterprise Dr. Suite 4, Oakbrook IL 60523</div>
             <div>Recorded at <?php echo htmlspecialchars($createdAt); ?> &bull; System Verified</div>
         </div>
     </div>

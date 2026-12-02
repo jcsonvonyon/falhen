@@ -729,7 +729,7 @@ $csrfToken = generateCSRFToken();
         <a href="/" class="brand-logo" aria-label="Falhen Productions">
             <img src="/assets/img/icons/logo.png" alt="Falhen Productions" onerror="this.src='/assets/falhenmedia_logo.png'">
         </a>
-        <a href="/" class="back-site-link">
+        <a href="/admin/login.php?view=vendor" class="back-site-link">
             <i class="fa-solid fa-arrow-left"></i> Back to website
         </a>
     </div>
