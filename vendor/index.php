@@ -664,8 +664,10 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
         .breadcrumb-wrap {
             display: flex;
             align-items: center;
-            gap: 12px;
-            flex-wrap: wrap;
+            gap: 10px;
+            flex-wrap: nowrap;
+            min-width: 0;
+            flex: 1;
         }
 
         .mobile-nav-toggle {
@@ -676,14 +678,17 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             color: #334155;
             cursor: pointer;
             padding: 6px;
+            flex-shrink: 0;
         }
 
         .breadcrumb {
             font-size: 0.88rem;
             color: var(--text-muted);
-            display: flex;
-            align-items: center;
-            gap: 6px;
+            display: block;
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .breadcrumb strong {
@@ -695,7 +700,8 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
         .header-actions {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
+            flex-shrink: 0;
         }
 
         .ref-pill-btn {
@@ -710,6 +716,8 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             display: inline-flex;
             align-items: center;
             gap: 6px;
+            white-space: nowrap;
+            flex-shrink: 0;
             transition: all 0.15s;
         }
 
@@ -1560,6 +1568,16 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
         }
 
         @media (max-width: 768px) {
+            .breadcrumb-prefix {
+                display: none;
+            }
+            .ref-pill-btn {
+                padding: 5px 9px;
+                font-size: 0.74rem;
+            }
+            .ref-pill-text-full {
+                display: none;
+            }
             /* Prevent iOS automatic zoom on focus */
             input, select, textarea {
                 font-size: 16px !important;
