@@ -2,6 +2,7 @@
 // careers.php - Careers Page
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/seo_helper.php';
+require_once __DIR__ . '/includes/anti_spam.php';
 
 $seo = getSeoConfig('careers', [
     'title'       => 'Careers & Openings | Join the Falhen Productions Crew',
@@ -972,7 +973,7 @@ $jobOpenings = array_values(array_filter($jobOpeningsMap, function($j) {
                         <?php endif; ?>
 
                         <div class="job-action-footer-row">
-                            <a href="mailto:careers@falhen.com?subject=Application%20for%20<?php echo rawurlencode($job['title']); ?>" class="btn-job-action"><i class="fa-regular fa-envelope"></i> Email Us</a>
+                            <?php echo falhenProtectedEmailLink('careers@falhen.com', ['class' => 'btn-job-action', 'icon' => '<i class="fa-regular fa-envelope"></i> ', 'label' => 'Email Us', 'subject' => 'Application for ' . ($job['title'] ?? '')]); ?>
                             <button class="btn-job-action" onclick="shareJob('<?php echo htmlspecialchars(addslashes($job['title'])); ?>')"><i class="fa-solid fa-share-nodes"></i> Share</button>
                         </div>
                     </div>
@@ -1032,7 +1033,7 @@ $jobOpenings = array_values(array_filter($jobOpeningsMap, function($j) {
             <p class="not-right-role-desc">We are always looking for talented people. Send us your resume and we will reach out when something opens up.</p>
             <div class="not-right-role-btns">
                 <a href="javascript:void(0)" onclick="openApplyModal('General Application')" class="btn-send-resume"><i class="fa-solid fa-paper-plane"></i> Send Your Resume</a>
-                <a href="mailto:careers@falhen.com" class="btn-email-direct"><i class="fa-solid fa-envelope"></i> Email Us Directly</a>
+                <?php echo falhenProtectedEmailLink('careers@falhen.com', ['class' => 'btn-email-direct', 'icon' => '<i class="fa-solid fa-envelope"></i> ', 'label' => 'Email Us Directly']); ?>
             </div>
         </div>
 
@@ -1092,6 +1093,8 @@ $jobOpenings = array_values(array_filter($jobOpeningsMap, function($j) {
                 </div>
 
                 <div id="applyStatusMsg" style="display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 8px; font-size: 0.88rem; font-weight: 600;"></div>
+
+                <?php echo falhenRenderAntiSpamFields('careers', 'dark'); ?>
 
                 <button type="submit" id="btnSubmitApply" class="btn-send-resume" style="width: 100%; justify-content: center; margin-top: 10px;">Submit Application</button>
             </form>
@@ -1255,6 +1258,7 @@ $jobOpenings = array_values(array_filter($jobOpeningsMap, function($j) {
         </button>
     </nav>
     <?php require_once __DIR__ . '/includes/cookie-banner.php'; ?>
+    <?php falhenRenderAntiSpamScript(); ?>
     <script src="/assets/js/main.js"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 <?php
 // terms.php - Terms of Service page
 require_once __DIR__ . '/includes/seo_helper.php';
+require_once __DIR__ . '/includes/anti_spam.php';
 
 $seo = getSeoConfig('terms', [
     'title'       => 'Terms of Service | Falhen Productions',
@@ -539,7 +540,7 @@ $seo = getSeoConfig('terms', [
             <p class="legal-paragraph">You may not assign or transfer your rights or obligations under these terms without our prior written consent. Falhen Productions may assign these terms in connection with a merger, acquisition, or sale of all or substantially all of our assets.</p>
 
             <div class="legal-sub-heading">14.5 Contact</div>
-            <p class="legal-paragraph">For questions about these Terms of Service, please contact us at: <span style="color: #ef4444;">legal@falhen.com</span> | <span style="color: #ef4444;">hello@falhen.com</span>.</p>
+            <p class="legal-paragraph">For questions about these Terms of Service, please contact us at: <?php echo falhenProtectedEmailText('legal@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'Legal Desk']); ?> | <?php echo falhenProtectedEmailText('hello@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'Studio Desk']); ?>.</p>
         </section>
 
         <!-- Footer Bar -->
@@ -579,6 +580,7 @@ $seo = getSeoConfig('terms', [
         </button>
     </nav>
     <?php require_once __DIR__ . '/includes/cookie-banner.php'; ?>
+    <?php falhenRenderAntiSpamScript(); ?>
     <script src="/assets/js/main.js"></script>
 </body>
 </html>

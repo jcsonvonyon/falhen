@@ -12,9 +12,11 @@
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/anti_spam.php';
 require_once __DIR__ . '/../includes/smtp_mailer.php';
 
 header('Content-Type: application/json; charset=utf-8');
+header('X-Robots-Tag: noindex, nofollow, noarchive');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendJSONResponse(false, 'Invalid request method.');
@@ -25,10 +27,21 @@ if (session_status() === PHP_SESSION_ACTIVE) {
     @session_write_close();
 }
 
-// Honeypot spam trap: silently succeed for bots without emailing or logging
-$honeypot = trim((string)($_POST['website_url'] ?? ''));
-if ($honeypot !== '') {
-    sendJSONResponse(true, 'Thank you! Your request has been received.');
+$verifyScope = trim((string)($_POST['_fp_scope'] ?? 'discovery'));
+if (!in_array($verifyScope, ['discovery', 'contact', 'about'], true)) {
+    $verifyScope = 'discovery';
+}
+$rawBodyPre = (string)($_POST['project_details'] ?? ($_POST['project_desc'] ?? ($_POST['about_project'] ?? '')));
+$spamCheck = falhenVerifyFormSubmission($verifyScope, $_POST, [
+    'email' => (string)($_POST['email'] ?? ''),
+    'body'  => $rawBodyPre
+]);
+if (empty($spamCheck['ok'])) {
+    if (!empty($spamCheck['silent_drop'])) {
+        sendJSONResponse(true, $spamCheck['message']);
+    }
+    http_response_code(400);
+    sendJSONResponse(false, $spamCheck['message']);
 }
 
 // Per-IP rate limit: max 6 inquiries per 10 minutes
@@ -330,16 +343,18 @@ $clientText = "Hi {$fullName},\n\n"
     . "Your notes:\n{$cleanDetails}\n\n"
     . "Need to add details? Reply or email mail@falhen.com.\n";
 
-try {
-    sendFalhenEmail($email, $clientSubject, $clientHtml, $fullName, $clientText, false);
-} catch (Throwable $clientMailErr) {
-    error_log("Discovery client receipt error: " . $clientMailErr->getMessage());
+if (!function_exists('falhenShouldSendAutoReply') || falhenShouldSendAutoReply($email, 2)) {
+    try {
+        sendFalhenEmail($email, $clientSubject, $clientHtml, $fullName, $clientText, false);
+    } catch (Throwable $clientMailErr) {
+        error_log("Discovery client receipt error: " . $clientMailErr->getMessage());
+    }
 }
 
 if ($dbSaved || $studioEmailSent || strpos($googleFormStatus, 'delivered_') === 0) {
     sendJSONResponse(
         true,
-        'Request received. A copy has been sent to mail@falhen.com and our team will confirm your slot within 2 hours.',
+        'Request received. Our creative producer desk will confirm your slot within 2 hours.',
         [
             'reference'   => $refLabel,
             'email_sent'  => $studioEmailSent,
@@ -349,4 +364,4 @@ if ($dbSaved || $studioEmailSent || strpos($googleFormStatus, 'delivered_') === 
     );
 }
 
-sendJSONResponse(false, 'Unable to process your request right now. Please email mail@falhen.com directly.');
+sendJSONResponse(false, 'Unable to process your request right now. Please try again in a few minutes.');

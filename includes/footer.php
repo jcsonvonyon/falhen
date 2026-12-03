@@ -86,6 +86,12 @@ $footerSlug = isset($currentSlug) ? $currentSlug : preg_replace('/\.php$/', '', 
 </nav>
 
 <?php require_once __DIR__ . '/cookie-banner.php'; ?>
+<?php
+if (!empty($GLOBALS['falhen_needs_antispam_script'])) {
+    require_once __DIR__ . '/anti_spam.php';
+    falhenRenderAntiSpamScript();
+}
+?>
 
 <script src="/assets/js/main.js?v=<?php echo file_exists(__DIR__ . '/../assets/js/main.js') ? filemtime(__DIR__ . '/../assets/js/main.js') : '2.4'; ?>" defer></script>
 <?php if (basename($_SERVER['PHP_SELF'] ?? '') === 'index.php'): ?>

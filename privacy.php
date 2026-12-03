@@ -1,6 +1,7 @@
 <?php
 // privacy.php - Privacy Policy Page
 require_once __DIR__ . '/includes/seo_helper.php';
+require_once __DIR__ . '/includes/anti_spam.php';
 
 $seo = getSeoConfig('privacy', [
     'title'       => 'Privacy Policy | Falhen Productions',
@@ -611,7 +612,7 @@ $seo = getSeoConfig('privacy', [
             <p class="legal-paragraph">Falhen Productions ("we," "us," or "our") is the data controller responsible for the personal data collected through this website and in connection with our services. We are committed to protecting your privacy and processing your personal data in accordance with the General Data Protection Regulation (EU) 2016/679 ("GDPR"), the UK GDPR, the California Consumer Privacy Act (CCPA/CPRA), and all other applicable US federal and state privacy laws.</p>
 
             <div class="legal-sub-heading">1.2 Contact Details</div>
-            <p class="legal-paragraph">Data Controller: Falhen Productions. Email: <span style="color: #ef4444;">privacy@falhen.com</span>. For all data protection enquiries, please contact our Privacy Team at privacy@falhen.com. We aim to respond to all requests within 30 days.</p>
+            <p class="legal-paragraph">Data Controller: Falhen Productions. Email: <?php echo falhenProtectedEmailText('privacy@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'Privacy Desk']); ?>. For all data protection enquiries, please contact our Privacy Team at <?php echo falhenProtectedEmailText('privacy@falhen.com', ['fallback' => 'our Privacy Desk']); ?>. We aim to respond to all requests within 30 days.</p>
 
             <div class="legal-sub-heading">1.3 Scope</div>
             <p class="legal-paragraph">This Privacy Policy applies to all personal data we collect through our website (falhen.com), our client portal, and in the course of providing our professional media production services. It does not apply to third-party websites linked from our site.</p>
@@ -643,7 +644,7 @@ $seo = getSeoConfig('privacy', [
             <p class="legal-paragraph">We process data where it is in our legitimate business interests, provided those interests are not overridden by your fundamental rights. This includes: improving our website and services, preventing fraud, maintaining IT security, and conducting direct marketing to existing clients. We have conducted Legitimate Interests Assessments (LIAs) for each such processing activity.</p>
 
             <div class="legal-sub-heading">3.3 Consent (Art. 6(1)(a))</div>
-            <p class="legal-paragraph">Where we rely on your consent — such as for newsletter subscriptions, non-essential cookies, or marketing to new prospects — you have the right to withdraw that consent at any time without affecting the lawfulness of processing before withdrawal. Withdrawal can be made via the unsubscribe link in any email or by contacting privacy@falhen.com.</p>
+            <p class="legal-paragraph">Where we rely on your consent — such as for newsletter subscriptions, non-essential cookies, or marketing to new prospects — you have the right to withdraw that consent at any time without affecting the lawfulness of processing before withdrawal. Withdrawal can be made via the unsubscribe link in any email or by contacting <?php echo falhenProtectedEmailText('privacy@falhen.com', ['fallback' => 'our Privacy Desk']); ?>.</p>
 
             <div class="legal-sub-heading">3.4 Legal Obligation (Art. 6(1)(c))</div>
             <p class="legal-paragraph">We process data where necessary to comply with applicable laws, including tax and accounting obligations, anti-money laundering requirements, and responses to lawful requests from regulatory authorities or courts.</p>
@@ -691,7 +692,7 @@ $seo = getSeoConfig('privacy', [
             <p class="legal-paragraph">Where we transfer personal data to countries outside the European Economic Area (EEA) or the United Kingdom that do not benefit from an adequacy decision, we ensure appropriate safeguards are in place in accordance with GDPR Chapter V. These safeguards include: Standard Contractual Clauses (SCCs) approved by the European Commission, the UK International Data Transfer Agreement (IDTA), or binding corporate rules where applicable.</p>
 
             <div class="legal-sub-heading">6.2 US-Based Processing</div>
-            <p class="legal-paragraph">Some of our service providers are based in the United States. Where data is transferred to the US, we rely on SCCs and, where applicable, the EU-US Data Privacy Framework. You may request a copy of the relevant transfer mechanism by contacting <span style="color: #ef4444;">privacy@falhen.com</span>.</p>
+            <p class="legal-paragraph">Some of our service providers are based in the United States. Where data is transferred to the US, we rely on SCCs and, where applicable, the EU-US Data Privacy Framework. You may request a copy of the relevant transfer mechanism by contacting <?php echo falhenProtectedEmailText('privacy@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'our Privacy Desk']); ?>.</p>
         </section>
 
         <!-- Section 7 -->
@@ -729,7 +730,7 @@ $seo = getSeoConfig('privacy', [
             <p class="legal-paragraph">California residents have additional rights including: the right to know what personal information is collected, used, shared, or sold; the right to delete personal information; the right to opt-out of the sale or sharing of personal information; the right to non-discrimination for exercising privacy rights; and the right to correct inaccurate personal information.</p>
 
             <div class="legal-sub-heading">8.8 How to Exercise Your Rights</div>
-            <p class="legal-paragraph">To exercise any of these rights, please submit a written request to <span style="color: #ef4444;">privacy@falhen.com</span>. We will respond within 30 days (extendable by a further 60 days for complex requests, with notice). We may need to verify your identity before processing your request. There is no charge for exercising your rights unless requests are manifestly unfounded or excessive.</p>
+            <p class="legal-paragraph">To exercise any of these rights, please submit a written request to <?php echo falhenProtectedEmailText('privacy@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'our Privacy Desk']); ?>. We will respond within 30 days (extendable by a further 60 days for complex requests, with notice). We may need to verify your identity before processing your request. There is no charge for exercising your rights unless requests are manifestly unfounded or excessive.</p>
 
             <div class="legal-sub-heading">8.9 Right to Lodge a Complaint</div>
             <p class="legal-paragraph">If you are located in the EEA or UK and believe we have not handled your personal data in accordance with applicable law, you have the right to lodge a complaint with your local supervisory authority. In the UK, this is the Information Commissioner's Office (ICO) at ico.org.uk. In the US, you may contact the Federal Trade Commission (FTC) or your state Attorney General.</p>
@@ -749,7 +750,7 @@ $seo = getSeoConfig('privacy', [
         <section class="legal-section-block" id="sec-10">
             <h2 class="legal-section-heading">10. Children's Privacy</h2>
             <div class="legal-sub-heading">10.1 Age Restriction</div>
-            <p class="legal-paragraph">Our website and services are not directed to individuals under the age of 16 (or 13 in the United States under COPPA). We do not knowingly collect personal data from children. If you believe we have inadvertently collected data from a child, please contact us immediately at <span style="color: #ef4444;">privacy@falhen.com</span> and we will delete it promptly.</p>
+            <p class="legal-paragraph">Our website and services are not directed to individuals under the age of 16 (or 13 in the United States under COPPA). We do not knowingly collect personal data from children. If you believe we have inadvertently collected data from a child, please contact us immediately at <?php echo falhenProtectedEmailText('privacy@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'our Privacy Desk']); ?> and we will delete it promptly.</p>
         </section>
 
         <!-- Section 11 -->
@@ -763,7 +764,7 @@ $seo = getSeoConfig('privacy', [
         <section class="legal-section-block" id="sec-12">
             <h2 class="legal-section-heading">12. Contact & Data Protection Officer</h2>
             <div class="legal-sub-heading">12.1 Contact Us</div>
-            <p class="legal-paragraph">For all privacy-related enquiries, data subject requests, or concerns about this Privacy Policy, please contact: Privacy Team — <span style="color: #ef4444;">privacy@falhen.com</span> | General Enquiries — <span style="color: #ef4444;">hello@falhen.com</span>. We aim to respond to all requests within 30 days.</p>
+            <p class="legal-paragraph">For all privacy-related enquiries, data subject requests, or concerns about this Privacy Policy, please contact: Privacy Team — <?php echo falhenProtectedEmailText('privacy@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'Privacy Desk']); ?> | General Enquiries — <?php echo falhenProtectedEmailText('hello@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'Studio Desk']); ?>. We aim to respond to all requests within 30 days.</p>
         </section>
 
         <!-- DSAR Form Box ("EXERCISE YOUR RIGHTS") -->
@@ -927,6 +928,7 @@ $seo = getSeoConfig('privacy', [
         </button>
     </nav>
     <?php require_once __DIR__ . '/includes/cookie-banner.php'; ?>
+    <?php falhenRenderAntiSpamScript(); ?>
     <script src="/assets/js/main.js"></script>
 </body>
 </html>

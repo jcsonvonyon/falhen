@@ -219,10 +219,10 @@ if (!function_exists('renderSchemaJsonLd')) {
 
         $graph = [
             [
-                '@type' => ['Organization', 'VideoProductionService'],
+                '@type' => ['Organization', 'LocalBusiness', 'ProfessionalService', 'VideoProductionService'],
                 '@id' => $baseUrl . '/#organization',
                 'name' => $brandName,
-                'alternateName' => ['Falhen', 'Falhen Productions Production'],
+                'alternateName' => ['Falhen', 'Falhen Productions Studio'],
                 'url' => $baseUrl,
                 'logo' => [
                     '@type' => 'ImageObject',
@@ -231,14 +231,48 @@ if (!function_exists('renderSchemaJsonLd')) {
                     'height' => 512,
                 ],
                 'image' => $defaultImage,
-                'description' => 'Full-service video production company specializing in commercial film, multi-camera concert cinematography, live streaming, and 3D motion design.',
-                'telephone' => '+1-312-555-0199',
-                'email' => 'info@falhen.com',
+                'description' => 'Full-service video production company based in Oak Brook and Chicago, IL specializing in commercial film, brand documentaries, multi-camera concert cinematography, live streaming, and DaVinci Resolve post-production.',
+                'telephone' => '+1-331-465-1119',
                 'priceRange' => '$$$',
+                'address' => [
+                    '@type' => 'PostalAddress',
+                    'streetAddress' => '611 Enterprise Dr, Suite 4',
+                    'addressLocality' => 'Oak Brook',
+                    'addressRegion' => 'IL',
+                    'postalCode' => '60523',
+                    'addressCountry' => 'US',
+                ],
+                'geo' => [
+                    '@type' => 'GeoCoordinates',
+                    'latitude' => 41.8481,
+                    'longitude' => -87.9539,
+                ],
+                'openingHoursSpecification' => [
+                    [
+                        '@type' => 'OpeningHoursSpecification',
+                        'dayOfWeek' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+                        'opens' => '08:00',
+                        'closes' => '19:00',
+                    ],
+                    [
+                        '@type' => 'OpeningHoursSpecification',
+                        'dayOfWeek' => ['Saturday'],
+                        'opens' => '09:00',
+                        'closes' => '17:00',
+                    ]
+                ],
                 'areaServed' => [
                     [
-                        '@type' => 'AdministrativeArea',
+                        '@type' => 'City',
+                        'name' => 'Oak Brook, IL',
+                    ],
+                    [
+                        '@type' => 'City',
                         'name' => 'Chicago, IL',
+                    ],
+                    [
+                        '@type' => 'AdministrativeArea',
+                        'name' => 'Chicagoland & Northern Illinois',
                     ],
                     [
                         '@type' => 'Country',
@@ -249,17 +283,37 @@ if (!function_exists('renderSchemaJsonLd')) {
                         'name' => 'Global',
                     ]
                 ],
+                'knowsAbout' => [
+                    'Video Production',
+                    'Commercial Film Direction',
+                    'Cinematography',
+                    'DaVinci Resolve Color Grading',
+                    'Documentary Filmmaking',
+                    'Corporate Video Production',
+                    'Multi-Camera Live Streaming',
+                    '3D Motion Graphics',
+                    'Chicago Video Production'
+                ],
+                'subOrganization' => [
+                    '@type' => 'WebApplication',
+                    'name' => 'Falhen Productions Client Portal',
+                    'url' => 'https://client.falhen.com',
+                    'applicationCategory' => 'MultimediaApplication',
+                    'operatingSystem' => 'Web',
+                ],
                 'sameAs' => [
                     'https://www.instagram.com/falhenproductions',
                     'https://www.youtube.com/@falhenproductions',
                     'https://www.linkedin.com/company/falhen',
-                    'https://www.facebook.com/falhenproductions'
+                    'https://www.facebook.com/falhenproductions',
+                    'https://client.falhen.com'
                 ],
                 'contactPoint' => [
                     '@type' => 'ContactPoint',
-                    'telephone' => '+1-312-555-0199',
+                    'telephone' => '+1-331-465-1119',
                     'contactType' => 'customer support',
-                    'email' => 'info@falhen.com',
+                    'url' => $baseUrl . '/contact',
+                    'areaServed' => ['US', 'Global'],
                     'availableLanguage' => ['English']
                 ]
             ],

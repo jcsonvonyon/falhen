@@ -4,9 +4,11 @@
  * Falhen Productions
  */
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/anti_spam.php';
 require_once __DIR__ . '/../includes/smtp_mailer.php';
 
 header('Content-Type: application/json; charset=utf-8');
+header('X-Robots-Tag: noindex, nofollow, noarchive');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);

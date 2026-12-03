@@ -600,6 +600,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'blog_header_bg'        => 'blog',
                 'about_header_bg'       => 'about',
                 'contact_header_bg'     => 'contact',
+                'contact_stage_image'   => 'contact',
                 'about_story_image'     => 'about'
             ];
             if (isset($persistSectionMap[$persistKey])) {
@@ -2174,10 +2175,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $phone    = trim(strip_tags((string)($_POST['contact_phone'] ?? '+1 (331) 465-1119')));
         $address  = trim(strip_tags((string)($_POST['contact_address'] ?? '611 Enterprise Dr. Suite 4, Oakbrook IL 60523')));
 
+        $stageImg = trim(strip_tags((string)($_POST['contact_stage_image'] ?? '')));
+        if ($stageImg !== '' && !preg_match('#^(https?://|/[a-zA-Z0-9_\-\./]+)#i', $stageImg)) {
+            $stageImg = '';
+        }
+        $availText  = trim(strip_tags((string)($_POST['contact_available_text'] ?? 'Available — Book your slot now')));
+        $formTitle  = trim(strip_tags((string)($_POST['contact_form_title'] ?? 'Request a Discovery Call')));
+        $formSub    = trim(strip_tags((string)($_POST['contact_form_subtitle'] ?? 'Direct producer response within 2 hours.')));
+        $btnText    = trim(strip_tags((string)($_POST['contact_button_text'] ?? 'Schedule Consultation')));
+
+        $tsSiteKey   = trim(preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['turnstile_site_key'] ?? '')));
+        $tsSecretKey = trim(preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['turnstile_secret_key'] ?? '')));
+
+        $gFormUrlRaw = trim(strip_tags((string)($_POST['discovery_google_form_url'] ?? '')));
+        if ($gFormUrlRaw !== '' && !preg_match('/^https:\/\/(docs\.google\.com\/forms|script\.google\.com)\//i', $gFormUrlRaw)) {
+            $gFormUrlRaw = '';
+        }
+        $notifyRaw = strtolower(trim(strip_tags((string)($_POST['discovery_notify_email'] ?? $email))));
+        if (!filter_var($notifyRaw, FILTER_VALIDATE_EMAIL)) {
+            $notifyRaw = $email;
+        }
+
         saveSiteSettings([
-            'contact_email'   => $email,
-            'contact_phone'   => $phone !== '' ? $phone : '+1 (331) 465-1119',
-            'contact_address' => $address !== '' ? $address : '611 Enterprise Dr. Suite 4, Oakbrook IL 60523'
+            'contact_email'                 => $email,
+            'contact_phone'                 => $phone !== '' ? $phone : '+1 (331) 465-1119',
+            'contact_address'               => $address !== '' ? $address : '611 Enterprise Dr. Suite 4, Oakbrook IL 60523',
+            'contact_stage_image'           => $stageImg,
+            'contact_available_text'        => $availText !== '' ? $availText : 'Available — Book your slot now',
+            'contact_form_title'            => $formTitle !== '' ? $formTitle : 'Request a Discovery Call',
+            'contact_form_subtitle'         => $formSub !== '' ? $formSub : 'Direct producer response within 2 hours.',
+            'contact_button_text'           => $btnText !== '' ? $btnText : 'Schedule Consultation',
+            'turnstile_site_key'            => $tsSiteKey,
+            'turnstile_secret_key'          => $tsSecretKey,
+            'discovery_notify_email'        => $notifyRaw,
+            'discovery_google_form_url'     => $gFormUrlRaw,
+            'discovery_gform_entry_name'    => trim(preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($_POST['discovery_gform_entry_name'] ?? ''))),
+            'discovery_gform_entry_email'   => trim(preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($_POST['discovery_gform_entry_email'] ?? ''))),
+            'discovery_gform_entry_service' => trim(preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($_POST['discovery_gform_entry_service'] ?? ''))),
+            'discovery_gform_entry_details' => trim(preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($_POST['discovery_gform_entry_details'] ?? '')))
         ]);
         header('Location: /admin/contact?saved=1');
         exit;
@@ -5062,6 +5097,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             --input-border: #cbd5e1;
             --radius-md: 12px;
             --radius-lg: 16px;
+            --mod-studio: #dc2626;   --mod-studio-bg: #fef2f2;   --mod-studio-bd: #fecaca;
+            --mod-content: #4f46e5;  --mod-content-bg: #eef2ff;  --mod-content-bd: #c7d2fe;
+            --mod-ops: #0284c7;      --mod-ops-bg: #f0f9ff;      --mod-ops-bd: #bae6fd;
+            --mod-portal: #059669;   --mod-portal-bg: #ecfdf5;   --mod-portal-bd: #a7f3d0;
+            --mod-account: #b45309;  --mod-account-bg: #fffbeb;  --mod-account-bd: #fde68a;
         }
 
         * {
@@ -5222,9 +5262,117 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
         .nav-list {
             list-style: none;
-            padding: 0 10px;
-            margin: 0;
-            transition: all 0.25s ease;
+            padding: 0 10px 4px 10px;
+            margin: 0 0 2px 14px;
+            border-left: 2px solid var(--cat-rail, #e2e8f0);
+            transition: all 0.2s ease;
+        }
+
+        .nav-category[data-group="studio"],
+        .nav-category[data-group="studio"] + .nav-list { --cat-color: var(--mod-studio); --cat-bg: var(--mod-studio-bg); --cat-rail: var(--mod-studio-bd); }
+        .nav-category[data-group="content"],
+        .nav-category[data-group="content"] + .nav-list { --cat-color: var(--mod-content); --cat-bg: var(--mod-content-bg); --cat-rail: var(--mod-content-bd); }
+        .nav-category[data-group="ops"],
+        .nav-category[data-group="ops"] + .nav-list { --cat-color: var(--mod-ops); --cat-bg: var(--mod-ops-bg); --cat-rail: var(--mod-ops-bd); }
+        .nav-category[data-group="portal"],
+        .nav-category[data-group="portal"] + .nav-list { --cat-color: var(--mod-portal); --cat-bg: var(--mod-portal-bg); --cat-rail: var(--mod-portal-bd); }
+        .nav-category[data-group="account"],
+        .nav-category[data-group="account"] + .nav-list { --cat-color: var(--mod-account); --cat-bg: var(--mod-account-bg); --cat-rail: var(--mod-account-bd); }
+
+        .nav-cat-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .nav-cat-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background-color: var(--cat-color, #94a3b8);
+            flex-shrink: 0;
+        }
+
+        .sidebar-filter-bar {
+            padding: 10px 14px 8px 14px;
+            border-bottom: 1px solid #f1f5f9;
+            background: #ffffff;
+            position: sticky;
+            top: 0;
+            z-index: 5;
+        }
+
+        .sidebar-search-wrap {
+            position: relative;
+            margin-bottom: 8px;
+        }
+
+        .sidebar-search-wrap i {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 0.72rem;
+            color: #94a3b8;
+            pointer-events: none;
+        }
+
+        .sidebar-search-input {
+            width: 100%;
+            height: 30px;
+            padding: 0 10px 0 28px;
+            border: 1px solid #e2e8f0;
+            border-radius: 7px;
+            font-size: 0.78rem;
+            color: #0f172a;
+            background: #f8fafc;
+            outline: none;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+
+        .sidebar-search-input:focus {
+            border-color: #94a3b8;
+            background: #ffffff;
+        }
+
+        .sidebar-color-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .sidebar-color-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            height: 22px;
+            padding: 0 7px;
+            border-radius: 999px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #475569;
+            font-size: 0.69rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .sidebar-color-chip:hover {
+            border-color: #cbd5e1;
+            color: #0f172a;
+        }
+
+        .sidebar-color-chip.is-active {
+            background: var(--chip-bg, #0f172a);
+            border-color: var(--chip-bd, #0f172a);
+            color: var(--chip-fg, #ffffff);
+        }
+
+        .sidebar-color-chip-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--chip-dot, #64748b);
         }
 
         .nav-category.collapsed + .nav-list {
@@ -5240,29 +5388,31 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         .nav-item a {
             display: flex;
             align-items: center;
-            gap: 10px;
-            padding: 9px 12px;
+            gap: 9px;
+            padding: 7px 10px;
             color: var(--text-secondary);
             text-decoration: none;
-            font-size: 0.88rem;
+            font-size: 0.84rem;
             font-weight: 500;
-            border-radius: 8px;
-            transition: all 0.15s ease;
+            border-radius: 7px;
+            border-left: 3px solid transparent;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
         }
 
         .nav-item a:hover {
-            background-color: #f1f5f9;
+            background-color: #f8fafc;
             color: var(--text-primary);
         }
 
         .nav-item.active a {
-            background-color: var(--accent-red-light);
-            color: var(--accent-red);
+            background-color: var(--cat-bg, var(--accent-red-light));
+            color: var(--cat-color, var(--accent-red));
+            border-left-color: var(--cat-color, var(--accent-red));
             font-weight: 700;
         }
 
         .nav-item.active a i {
-            color: var(--accent-red);
+            color: var(--cat-color, var(--accent-red));
         }
 
         .nav-icon {
@@ -5308,7 +5458,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         .top-header {
             height: 60px;
             background-color: #ffffff;
-            border-bottom: 1px solid var(--sidebar-border);
+            border-bottom: 1px solid #e2e8f0;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -5318,7 +5468,6 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             left: 260px;
             right: 0;
             z-index: 999;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
         }
 
         .breadcrumb {
@@ -6497,19 +6646,38 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         <!-- Navigation Categories -->
         <?php 
         $isHomepageActive = in_array($activeSection, ['hero', 'brands', 'services', 'featured', 'stats', 'testimonials', 'bts', 'discovery'], true);
-        $isContentActive = in_array($activeSection, ['portfolio', 'blog', 'about', 'contact', 'inquiries', 'client_galleries', 'team', 'careers'], true);
-        $isOperationsActive = in_array($activeSection, ['hr_portal', 'payroll', 'celebrations', 'vendors', 'activity_log', 'email_templates'], true) || ($activeSection === 'careers' && ($_GET['tab'] ?? '') === 'applications');
-        $isEmployeePortalActive = in_array($activeSection, ['dashboard', 'directory', 'announcements', 'attendance', 'leaves', 'payslips'], true);
-        $isAccountActive = in_array($activeSection, ['staff_accounts', 'my_profile', 'profile', 'onboarding', 'dev_logs'], true);
+        $isContentActive = in_array($activeSection, ['portfolio', 'blog', 'about', 'client_galleries'], true);
+        $isOperationsActive = in_array($activeSection, ['inquiries', 'contact', 'payment_gateways', 'vendors', 'celebrations', 'email_templates'], true);
+        $isEmployeePortalActive = in_array($activeSection, ['dashboard', 'directory', 'team', 'careers', 'payroll', 'hr_portal', 'announcements', 'attendance', 'leaves', 'payslips'], true);
+        $isAccountActive = in_array($activeSection, ['staff_accounts', 'activity_log', 'my_profile', 'profile', 'onboarding', 'dev_logs'], true);
         ?>
+        <?php if (isAdminUser($userRole, $userEmail, $username)): ?>
+            <!-- SIDEBAR QUICK FILTER & 5-COLOR MODULE FILTER PILLS -->
+            <div class="sidebar-filter-bar" id="sidebarFilterBar">
+                <div class="sidebar-search-wrap">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <input type="search" id="sidebarModuleSearch" class="sidebar-search-input" placeholder="Filter modules (/)" autocomplete="off" oninput="filterSidebarModules()">
+                </div>
+                <?php if (!isTalentManager($userRole)): ?>
+                <div class="sidebar-color-pills" role="group" aria-label="Filter modules by category">
+                    <button type="button" class="sidebar-color-chip is-active" data-filter-group="all" onclick="setSidebarGroupFilter('all', this)" style="--chip-bg:#0f172a;--chip-bd:#0f172a;--chip-fg:#ffffff;">All</button>
+                    <button type="button" class="sidebar-color-chip" data-filter-group="studio" onclick="setSidebarGroupFilter('studio', this)" style="--chip-dot:var(--mod-studio);--chip-bg:var(--mod-studio-bg);--chip-bd:var(--mod-studio-bd);--chip-fg:var(--mod-studio);"><span class="sidebar-color-chip-dot"></span>Studio</button>
+                    <button type="button" class="sidebar-color-chip" data-filter-group="content" onclick="setSidebarGroupFilter('content', this)" style="--chip-dot:var(--mod-content);--chip-bg:var(--mod-content-bg);--chip-bd:var(--mod-content-bd);--chip-fg:var(--mod-content);"><span class="sidebar-color-chip-dot"></span>Content</button>
+                    <button type="button" class="sidebar-color-chip" data-filter-group="ops" onclick="setSidebarGroupFilter('ops', this)" style="--chip-dot:var(--mod-ops);--chip-bg:var(--mod-ops-bg);--chip-bd:var(--mod-ops-bd);--chip-fg:var(--mod-ops);"><span class="sidebar-color-chip-dot"></span>Ops</button>
+                    <button type="button" class="sidebar-color-chip" data-filter-group="portal" onclick="setSidebarGroupFilter('portal', this)" style="--chip-dot:var(--mod-portal);--chip-bg:var(--mod-portal-bg);--chip-bd:var(--mod-portal-bd);--chip-fg:var(--mod-portal);"><span class="sidebar-color-chip-dot"></span>Portal</button>
+                    <button type="button" class="sidebar-color-chip" data-filter-group="account" onclick="setSidebarGroupFilter('account', this)" style="--chip-dot:var(--mod-account);--chip-bg:var(--mod-account-bg);--chip-bd:var(--mod-account-bd);--chip-fg:var(--mod-account);"><span class="sidebar-color-chip-dot"></span>Account</button>
+                </div>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
         <?php if (isAdminUser($userRole, $userEmail, $username)): ?>
             <?php if (!isTalentManager($userRole)): ?>
             <!-- CATEGORY: HOMEPAGE STUDIO -->
-            <div class="nav-category <?php echo $isHomepageActive ? 'active-category' : ''; ?>" onclick="toggleNavCategory(this)">
-                <span>Homepage Studio</span>
+            <div class="nav-category <?php echo $isHomepageActive ? 'active-category' : ''; ?>" data-group="studio" onclick="toggleNavCategory(this)">
+                <span class="nav-cat-title"><span class="nav-cat-dot"></span>Homepage Studio</span>
                 <i class="fa-solid fa-chevron-down nav-category-chevron"></i>
             </div>
-            <ul class="nav-list">
+            <ul class="nav-list" data-group="studio">
                 <li class="nav-item <?php echo ($activeSection === 'hero') ? 'active' : ''; ?>">
                     <a href="/admin/hero">
                         <i class="fa-solid fa-play nav-icon"></i>
@@ -6560,39 +6728,22 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 </li>
             </ul>
 
-            <!-- CATEGORY: CONTENT -->
-            <div class="nav-category <?php echo $isContentActive ? 'active-category' : ''; ?>" onclick="toggleNavCategory(this)">
-                <span>Content &amp; Business</span>
+            <!-- CATEGORY: CONTENT & BUSINESS -->
+            <div class="nav-category <?php echo $isContentActive ? 'active-category' : ''; ?>" data-group="content" onclick="toggleNavCategory(this)">
+                <span class="nav-cat-title"><span class="nav-cat-dot"></span>Content &amp; Business</span>
                 <i class="fa-solid fa-chevron-down nav-category-chevron"></i>
             </div>
-            <ul class="nav-list">
+            <ul class="nav-list" data-group="content">
                 <li class="nav-item <?php echo ($activeSection === 'portfolio') ? 'active' : ''; ?>">
                     <a href="/admin/portfolio">
                         <i class="fa-solid fa-layer-group nav-icon"></i>
                         <span>Portfolio Page</span>
                     </a>
                 </li>
-                <li class="nav-item <?php echo ($activeSection === 'inquiries') ? 'active' : ''; ?>">
-                    <a href="/admin/inquiries" style="display: flex; align-items: center; justify-content: space-between;">
-                        <span style="display: inline-flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-inbox nav-icon"></i>
-                            <span>Inquiries &amp; Quotes</span>
-                        </span>
-                        <?php if (!empty($stats['new_inquiries'])): ?>
-                            <span style="background: #dc2626; color: #ffffff; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; line-height: 1.4; font-variant-numeric: tabular-nums;"><?php echo (int)$stats['new_inquiries']; ?></span>
-                        <?php endif; ?>
-                    </a>
-                </li>
                 <li class="nav-item <?php echo ($activeSection === 'client_galleries') ? 'active' : ''; ?>">
                     <a href="/admin/client_galleries">
                         <i class="fa-solid fa-images nav-icon"></i>
                         <span>Client Galleries</span>
-                    </a>
-                </li>
-                <li class="nav-item <?php echo ($activeSection === 'team') ? 'active' : ''; ?>">
-                    <a href="/admin/team">
-                        <i class="fa-solid fa-users nav-icon"></i>
-                        <span>Team Roster</span>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'blog') ? 'active' : ''; ?>">
@@ -6607,60 +6758,53 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <span>About Page</span>
                     </a>
                 </li>
+            </ul>
+            <?php endif; ?>
+
+            <?php if (!isContentEditor($userRole)): ?>
+            <!-- CATEGORY: OPERATIONS -->
+            <div class="nav-category <?php echo $isOperationsActive ? 'active-category' : ''; ?>" data-group="ops" onclick="toggleNavCategory(this)">
+                <span class="nav-cat-title"><span class="nav-cat-dot"></span>Operations</span>
+                <i class="fa-solid fa-chevron-down nav-category-chevron"></i>
+            </div>
+            <ul class="nav-list" data-group="ops">
+                <li class="nav-item <?php echo ($activeSection === 'inquiries') ? 'active' : ''; ?>">
+                    <a href="/admin/inquiries" style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="display: inline-flex; align-items: center; gap: 9px;">
+                            <i class="fa-solid fa-inbox nav-icon"></i>
+                            <span>Inquiries &amp; Quotes</span>
+                        </span>
+                        <?php if (!empty($stats['new_inquiries'])): ?>
+                            <span style="background: #dc2626; color: #ffffff; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; line-height: 1.4; font-variant-numeric: tabular-nums;"><?php echo (int)$stats['new_inquiries']; ?></span>
+                        <?php endif; ?>
+                    </a>
+                </li>
                 <li class="nav-item <?php echo ($activeSection === 'contact') ? 'active' : ''; ?>">
                     <a href="/admin/contact">
                         <i class="fa-solid fa-paper-plane nav-icon"></i>
                         <span>Contact Page</span>
                     </a>
                 </li>
-                <li class="nav-item <?php echo ($activeSection === 'careers') ? 'active' : ''; ?>">
-                    <a href="/admin/careers">
-                        <i class="fa-solid fa-briefcase nav-icon"></i>
-                        <span>Careers &amp; Hiring</span>
-                    </a>
-                </li>
-            </ul>
-            <?php endif; ?>
-
-            <?php if (!isContentEditor($userRole)): ?>
-            <!-- CATEGORY: OPERATIONS -->
-            <div class="nav-category <?php echo $isOperationsActive ? 'active-category' : ''; ?>" onclick="toggleNavCategory(this)">
-                <span>Operations</span>
-                <i class="fa-solid fa-chevron-down nav-category-chevron"></i>
-            </div>
-            <ul class="nav-list">
-                <li class="nav-item <?php echo ($activeSection === 'payroll' || $activeSection === 'hr_portal') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=payroll">
-                        <i class="fa-solid fa-money-check-dollar nav-icon"></i>
-                        <span>Payroll</span>
-                    </a>
-                </li>
-                <li class="nav-item <?php echo ($activeSection === 'celebrations') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=celebrations">
-                        <i class="fa-solid fa-cake-candles nav-icon"></i>
-                        <span>Celebrations</span>
+                <li class="nav-item <?php echo ($activeSection === 'payment_gateways') ? 'active' : ''; ?>">
+                    <a href="/admin/remittance">
+                        <i class="fa-solid fa-credit-card nav-icon"></i>
+                        <span>Remittance &amp; Payments</span>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'vendors') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=vendors">
+                    <a href="/admin/vendors">
                         <i class="fa-solid fa-id-card nav-icon"></i>
                         <span>Vendors</span>
                     </a>
                 </li>
-                <li class="nav-item <?php echo ($activeSection === 'activity_log') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=activity_log">
-                        <i class="fa-solid fa-list-check nav-icon"></i>
-                        <span>Activity Log</span>
-                    </a>
-                </li>
-                <li class="nav-item <?php echo ($activeSection === 'payment_gateways') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=payment_gateways">
-                        <i class="fa-solid fa-credit-card nav-icon"></i>
-                        <span>Payment Gateways</span>
+                <li class="nav-item <?php echo ($activeSection === 'celebrations') ? 'active' : ''; ?>">
+                    <a href="/admin/celebrations">
+                        <i class="fa-solid fa-cake-candles nav-icon"></i>
+                        <span>Celebrations</span>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'email_templates') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=email_templates">
+                    <a href="/admin/email_templates">
                         <i class="fa-solid fa-envelope-open-text nav-icon"></i>
                         <span>Email Templates</span>
                     </a>
@@ -6669,37 +6813,59 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             <?php endif; ?>
 
             <!-- CATEGORY: EMPLOYEE PORTAL -->
-            <div class="nav-category <?php echo $isEmployeePortalActive ? 'active-category' : ''; ?>" onclick="toggleNavCategory(this)">
-                <span>Employee Portal</span>
+            <div class="nav-category <?php echo $isEmployeePortalActive ? 'active-category' : ''; ?>" data-group="portal" onclick="toggleNavCategory(this)">
+                <span class="nav-cat-title"><span class="nav-cat-dot"></span>Employee Portal</span>
                 <i class="fa-solid fa-chevron-down nav-category-chevron"></i>
             </div>
-            <ul class="nav-list">
+            <ul class="nav-list" data-group="portal">
                 <li class="nav-item <?php echo ($activeSection === 'dashboard') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=dashboard">
+                    <a href="/admin/dashboard">
                         <i class="fa-solid fa-gauge-high nav-icon"></i>
                         <span>Dashboard</span>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'directory') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=directory">
+                    <a href="/admin/directory">
                         <i class="fa-solid fa-address-book nav-icon"></i>
                         <span>Directory</span>
                     </a>
                 </li>
+                <?php if (!isTalentManager($userRole)): ?>
+                <li class="nav-item <?php echo ($activeSection === 'team') ? 'active' : ''; ?>">
+                    <a href="/admin/team">
+                        <i class="fa-solid fa-users nav-icon"></i>
+                        <span>Team Roster</span>
+                    </a>
+                </li>
+                <li class="nav-item <?php echo ($activeSection === 'careers') ? 'active' : ''; ?>">
+                    <a href="/admin/careers">
+                        <i class="fa-solid fa-briefcase nav-icon"></i>
+                        <span>Careers &amp; Hiring</span>
+                    </a>
+                </li>
+                <?php endif; ?>
+                <?php if (!isContentEditor($userRole)): ?>
+                <li class="nav-item <?php echo ($activeSection === 'payroll' || $activeSection === 'hr_portal') ? 'active' : ''; ?>">
+                    <a href="/admin/payroll">
+                        <i class="fa-solid fa-money-check-dollar nav-icon"></i>
+                        <span>Payroll</span>
+                    </a>
+                </li>
+                <?php endif; ?>
                 <li class="nav-item <?php echo ($activeSection === 'attendance') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=attendance">
+                    <a href="/admin/attendance">
                         <i class="fa-solid fa-calendar-check nav-icon"></i>
                         <span>My Attendance</span>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'leaves') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=leaves">
+                    <a href="/admin/leaves">
                         <i class="fa-solid fa-umbrella-beach nav-icon"></i>
                         <span>Time Off (Leaves)</span>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'payslips') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=payslips">
+                    <a href="/admin/payslips">
                         <i class="fa-solid fa-file-invoice-dollar nav-icon"></i>
                         <span>My Payslips</span>
                     </a>
@@ -6707,40 +6873,105 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             </ul>
 
             <!-- CATEGORY: ACCOUNT -->
-            <div class="nav-category <?php echo $isAccountActive ? 'active-category' : ''; ?>" onclick="toggleNavCategory(this)">
-                <span>Account</span>
+            <div class="nav-category <?php echo $isAccountActive ? 'active-category' : ''; ?>" data-group="account" onclick="toggleNavCategory(this)">
+                <span class="nav-cat-title"><span class="nav-cat-dot"></span>Account</span>
                 <i class="fa-solid fa-chevron-down nav-category-chevron"></i>
             </div>
-            <ul class="nav-list" style="margin-bottom: 20px;">
+            <ul class="nav-list" data-group="account" style="margin-bottom: 20px;">
                 <?php if (!isContentEditor($userRole)): ?>
                 <li class="nav-item <?php echo ($activeSection === 'staff_accounts') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=staff_accounts">
+                    <a href="/admin/staff_accounts">
                         <i class="fa-solid fa-user-shield nav-icon"></i>
                         <span>Staff Accounts</span>
                     </a>
                 </li>
+                <li class="nav-item <?php echo ($activeSection === 'activity_log') ? 'active' : ''; ?>">
+                    <a href="/admin/activity_log">
+                        <i class="fa-solid fa-list-check nav-icon"></i>
+                        <span>Activity Log</span>
+                    </a>
+                </li>
                 <?php endif; ?>
                 <li class="nav-item <?php echo ($activeSection === 'my_profile' || $activeSection === 'profile') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=my_profile">
+                    <a href="/admin/my_profile">
                         <i class="fa-solid fa-circle-user nav-icon"></i>
                         <span>My Profile</span>
                     </a>
                 </li>
                 <li class="nav-item <?php echo ($activeSection === 'onboarding') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=onboarding">
+                    <a href="/admin/onboarding">
                         <i class="fa-solid fa-clipboard-check nav-icon"></i>
                         <span>Onboarding</span>
                     </a>
                 </li>
                 <?php if (hasSectionAccess('dev_logs', $userRole, $currentUser['email'] ?? '', $currentUser['username'] ?? '')): ?>
                 <li class="nav-item <?php echo ($activeSection === 'dev_logs') ? 'active' : ''; ?>">
-                    <a href="/admin/index.php?section=dev_logs">
+                    <a href="/admin/dev_logs">
                         <i class="fa-solid fa-database nav-icon"></i>
                         <span>Database &amp; Dev Logs</span>
                     </a>
                 </li>
                 <?php endif; ?>
             </ul>
+            <script>
+            (function() {
+                var activeFilter = 'all';
+                try {
+                    var saved = sessionStorage.getItem('falhen_sidebar_group_filter');
+                    if (saved) activeFilter = saved;
+                } catch (e) {}
+
+                window.setSidebarGroupFilter = function(group, btnEl) {
+                    activeFilter = group || 'all';
+                    try { sessionStorage.setItem('falhen_sidebar_group_filter', activeFilter); } catch (e) {}
+                    document.querySelectorAll('.sidebar-color-chip').forEach(function(b) {
+                        b.classList.toggle('is-active', b.getAttribute('data-filter-group') === activeFilter);
+                    });
+                    if (btnEl) btnEl.classList.add('is-active');
+                    window.filterSidebarModules();
+                };
+
+                window.filterSidebarModules = function() {
+                    var searchEl = document.getElementById('sidebarModuleSearch');
+                    var q = searchEl ? searchEl.value.toLowerCase().trim() : '';
+                    var cats = document.querySelectorAll('.sidebar .nav-category[data-group]');
+                    cats.forEach(function(cat) {
+                        var grp = cat.getAttribute('data-group');
+                        var list = cat.nextElementSibling;
+                        if (!list || !list.classList.contains('nav-list')) return;
+                        var groupAllowed = (activeFilter === 'all' || activeFilter === grp || q !== '');
+                        var visibleCount = 0;
+                        list.querySelectorAll('.nav-item').forEach(function(li) {
+                            var txt = (li.textContent || '').toLowerCase();
+                            var match = groupAllowed && (!q || txt.indexOf(q) !== -1);
+                            li.style.display = match ? '' : 'none';
+                            if (match) visibleCount++;
+                        });
+                        var showCat = (visibleCount > 0) && (activeFilter === 'all' || activeFilter === grp || q !== '');
+                        cat.style.display = showCat ? '' : 'none';
+                        list.style.display = showCat ? '' : 'none';
+                        if (q !== '' && showCat) {
+                            cat.classList.remove('collapsed');
+                        }
+                    });
+                };
+
+                document.addEventListener('DOMContentLoaded', function() {
+                    if (activeFilter && activeFilter !== 'all') {
+                        window.setSidebarGroupFilter(activeFilter, document.querySelector('.sidebar-color-chip[data-filter-group="' + activeFilter + '"]'));
+                    }
+                    document.addEventListener('keydown', function(e) {
+                        if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                            var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+                            if (tag !== 'input' && tag !== 'textarea' && tag !== 'select' && !(e.target && e.target.isContentEditable)) {
+                                var inp = document.getElementById('sidebarModuleSearch');
+                                if (inp) { e.preventDefault(); inp.focus(); }
+                            }
+                        }
+                    });
+                });
+            })();
+            </script>
         <?php else: ?>
             <!-- NON-ADMIN EMPLOYEE PORTAL NAVIGATION -->
             <div class="nav-category <?php echo $isEmployeePortalActive ? 'active-category' : ''; ?>" onclick="toggleNavCategory(this)">
@@ -6880,6 +7111,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     'blog'             => 'Blog & Insights',
                     'about'            => 'About Page',
                     'contact'          => 'Contact Page',
+                    'payment_gateways' => 'Remittance & Payments',
                     'client_galleries' => 'Client Galleries',
                     'video_gallery'    => 'Video Gallery',
                     'inquiries'        => 'Inquiries & Quotes',
@@ -6888,6 +7120,18 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     'assets'           => 'Brand Assets'
                 ];
                 $displayBreadcrumb = $sectionTitles[$activeSection] ?? ucwords(str_replace('_', ' ', $activeSection));
+                $bcGroupMeta = ['label' => 'Workspace', 'color' => '#475569', 'bg' => '#f1f5f9', 'bd' => '#cbd5e1'];
+                if ($isHomepageActive) {
+                    $bcGroupMeta = ['label' => 'Studio', 'color' => '#dc2626', 'bg' => '#fef2f2', 'bd' => '#fecaca'];
+                } elseif ($isContentActive) {
+                    $bcGroupMeta = ['label' => 'Content', 'color' => '#4f46e5', 'bg' => '#eef2ff', 'bd' => '#c7d2fe'];
+                } elseif ($isOperationsActive) {
+                    $bcGroupMeta = ['label' => 'Operations', 'color' => '#0284c7', 'bg' => '#f0f9ff', 'bd' => '#bae6fd'];
+                } elseif ($isEmployeePortalActive) {
+                    $bcGroupMeta = ['label' => 'Portal', 'color' => '#059669', 'bg' => '#ecfdf5', 'bd' => '#a7f3d0'];
+                } elseif ($isAccountActive) {
+                    $bcGroupMeta = ['label' => 'Account', 'color' => '#b45309', 'bg' => '#fffbeb', 'bd' => '#fde68a'];
+                }
                 $subBreadcrumb = '';
                 if ($activeSection === 'client_galleries') {
                     if (!empty($_GET['edit_id'])) {
@@ -6907,9 +7151,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     }
                 }
                 ?>
-                <div class="breadcrumb-text">
-                    <a href="/admin/index.php?section=dashboard">Admin</a>
-                    &rsaquo; 
+                <div class="breadcrumb-text" style="display: inline-flex; align-items: center; gap: 8px;">
+                    <span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:700;background:<?php echo $bcGroupMeta['bg']; ?>;color:<?php echo $bcGroupMeta['color']; ?>;border:1px solid <?php echo $bcGroupMeta['bd']; ?>;">
+                        <span style="width:6px;height:6px;border-radius:50%;background:<?php echo $bcGroupMeta['color']; ?>;"></span>
+                        <?php echo htmlspecialchars($bcGroupMeta['label']); ?>
+                    </span>
+                    <span style="color:#cbd5e1;">&rsaquo;</span>
                     <?php if (!empty($subBreadcrumb)): ?>
                         <a href="/admin/index.php?section=<?php echo urlencode($activeSection); ?>"><?php echo htmlspecialchars($displayBreadcrumb); ?></a>
                         &rsaquo; 
@@ -7916,7 +8163,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div class="dashboard-card">
                                     <div class="card-header-row" style="margin-bottom: 14px;">
                                         <div class="card-icon-badge"><i class="fa-solid fa-align-left"></i></div>
-                                        <div class="card-title-text">Copy &amp; Highlights</div>
+                                        <div class="card-title-text">Copy &amp; Headline</div>
                                     </div>
 
                                     <div class="form-field" style="margin-bottom: 12px;">
@@ -7935,38 +8182,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         </div>
                                     </div>
 
-                                    <div class="form-field" style="margin-bottom: 14px;">
+                                    <div class="form-field" style="margin-bottom: 0;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                             <label class="form-label-title" style="margin: 0;">Subtitle</label>
                                             <span id="discSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
-                                        <textarea name="discovery_subtitle" id="discSubTextarea" class="form-text-input" rows="2" oninput="document.getElementById('discSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['discovery_subtitle'] ?? 'Schedule a direct consultation with our creative directors to discuss your upcoming production, timeline, and creative vision.'); ?></textarea>
+                                        <textarea name="discovery_subtitle" id="discSubTextarea" class="form-text-input" rows="3" oninput="document.getElementById('discSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['discovery_subtitle'] ?? 'Schedule a direct consultation with our creative directors to discuss your upcoming production, timeline, and creative vision.'); ?></textarea>
                                     </div>
-
-                                    <label class="form-label-title" style="margin-bottom: 8px; display: block;">Highlights</label>
-                                    <?php 
-                                    $discFeatures = $settings['discovery_features'] ?? [
-                                        ['icon' => 'fa-solid fa-video', 'title' => '4K / 8K Cinema Production', 'desc' => 'Cinema-grade optics, stabilized gimbal rigs, and broadcast sound gear.'],
-                                        ['icon' => 'fa-solid fa-wand-magic-sparkles', 'title' => 'Bespoke Creative Direction', 'desc' => 'End-to-end concept scripting, moodboarding, and cinematic staging.'],
-                                        ['icon' => 'fa-solid fa-shield-halved', 'title' => 'Guaranteed Turnaround', 'desc' => 'Milestone-driven editing, grading, and sound mastering delivered on schedule.'],
-                                        ['icon' => 'fa-solid fa-earth-americas', 'title' => 'Global Crew Capabilities', 'desc' => 'Mobile cinematography units ready for destination shoots worldwide.']
-                                    ];
-                                    foreach ($discFeatures as $fIdx => $feat):
-                                        $featIcon = $feat['icon'] ?? 'fa-solid fa-check';
-                                    ?>
-                                        <div class="studio-highlight-card">
-                                            <div class="studio-highlight-top">
-                                                <div class="studio-highlight-icon-box" id="discFeatIconPreview_<?php echo $fIdx; ?>">
-                                                    <i class="<?php echo htmlspecialchars($featIcon); ?>"></i>
-                                                </div>
-                                                <input type="text" name="feature_title[]" class="form-text-input" style="padding: 7px 10px; font-size: 0.84rem; font-weight: 700;" placeholder="Title" value="<?php echo htmlspecialchars($feat['title'] ?? ''); ?>">
-                                            </div>
-                                            <div class="studio-split-2" style="gap: 8px;">
-                                                <input type="text" name="feature_desc[]" class="form-text-input" style="padding: 7px 10px; font-size: 0.8rem;" placeholder="Short summary" value="<?php echo htmlspecialchars($feat['desc'] ?? ''); ?>">
-                                                <input type="text" name="feature_icon[]" class="form-text-input" style="padding: 7px 10px; font-size: 0.76rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #334155;" placeholder="fa-solid fa-check" value="<?php echo htmlspecialchars($featIcon); ?>" oninput="var b=document.getElementById('discFeatIconPreview_<?php echo $fIdx; ?>'); if(b){ b.innerHTML='<i class=\''+this.value.replace(/[^a-zA-Z0-9\-\s]/g,'')+'\'></i>'; }">
-                                            </div>
-                                        </div>
-                                    <?php endforeach; ?>
                                 </div>
                             </div>
                         </div>
@@ -10983,14 +11205,22 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
             <!-- SECTION: CONTACT PAGE MANAGEMENT -->
             <?php elseif ($activeSection === 'contact'):
-                $cntEmail   = trim((string)($settings['contact_email'] ?? 'mail@falhen.com')) ?: 'mail@falhen.com';
-                $cntPhone   = trim((string)($settings['contact_phone'] ?? '+1 (331) 465-1119')) ?: '+1 (331) 465-1119';
-                $cntAddress = trim((string)($settings['contact_address'] ?? '611 Enterprise Dr. Suite 4, Oakbrook IL 60523')) ?: '611 Enterprise Dr. Suite 4, Oakbrook IL 60523';
+                $cntEmail     = trim((string)($settings['contact_email'] ?? 'mail@falhen.com')) ?: 'mail@falhen.com';
+                $cntPhone     = trim((string)($settings['contact_phone'] ?? '+1 (331) 465-1119')) ?: '+1 (331) 465-1119';
+                $cntAddress   = trim((string)($settings['contact_address'] ?? '611 Enterprise Dr. Suite 4, Oakbrook IL 60523')) ?: '611 Enterprise Dr. Suite 4, Oakbrook IL 60523';
+                $cntStageRaw  = trim((string)($settings['contact_stage_image'] ?? '')) ?: trim((string)($settings['discovery_hero_image'] ?? '/assets/img/discovery_call.jpg'));
+                $cntStagePrev = falhenFormatMediaUrl($cntStageRaw, 960);
+                $cntAvailTxt  = trim((string)($settings['contact_available_text'] ?? '')) ?: trim((string)($settings['discovery_available_text'] ?? 'Available — Book your slot now'));
+                $cntFormTitle = trim((string)($settings['contact_form_title'] ?? '')) ?: trim((string)($settings['discovery_form_title'] ?? 'Request a Discovery Call'));
+                $cntFormSub   = trim((string)($settings['contact_form_subtitle'] ?? 'Direct producer response within 2 hours.'));
+                $cntBtnText   = trim((string)($settings['contact_button_text'] ?? '')) ?: trim((string)($settings['discovery_button_text'] ?? 'Schedule Consultation'));
+                $tsSiteKey    = trim((string)($settings['turnstile_site_key'] ?? ''));
+                $tsSecretKey  = trim((string)($settings['turnstile_secret_key'] ?? ''));
                 $portfolioPicksForContact = getPortfolioRepo();
             ?>
                 <?php if (isset($_GET['saved'])): ?>
                     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 11px 16px; border-radius: 10px; margin-bottom: 16px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 8px;">
-                        <i class="fa-solid fa-circle-check" style="color: #22c55e;"></i> Direct studio coordinates updated live across /contact and /about!
+                        <i class="fa-solid fa-circle-check" style="color: #22c55e;"></i> Contact page, Discovery Call layout, and Bot Protection saved live!
                     </div>
                 <?php endif; ?>
 
@@ -10998,54 +11228,200 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 renderAdminPageHeaderSection([
                     'slug'        => 'contact',
                     'page_title'  => 'Contact Page',
-                    'stats_text'  => 'Manage hero banner, full-page ambient blur, and direct studio coordinates',
+                    'stats_text'  => 'Operations &middot; Request a Discovery Call experience, direct coordinates &amp; Cloudflare Turnstile',
                     'live_path'   => '/contact',
                     'defaults'    => [
                         'bg'       => '/assets/img/contact.jpeg',
-                        'title'    => 'Start a Project',
-                        'subtitle' => 'Oakbrook studio and mobile cinema units across North America and worldwide.'
+                        'title'    => 'Book a Discovery Call',
+                        'subtitle' => 'Schedule a direct consultation with our creative directors to discuss your production, timeline, and vision.'
                     ],
                     'quick_picks' => $portfolioPicksForContact
                 ]);
                 ?>
 
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; align-items: start;">
-                    <form action="/admin/contact" method="POST" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin: 0;">
-                        <input type="hidden" name="action" value="save_contact_page">
-                        <h3 style="font-size: 0.96rem; font-weight: 700; color: #0f172a; margin: 0 0 14px;">Direct Studio Coordinates</h3>
+                <form action="/admin/contact" method="POST" style="margin: 0;">
+                    <input type="hidden" name="action" value="save_contact_page">
+                    <div class="form-grid-two">
+                        <!-- Left Card: Stage Media & Discovery Form Copy -->
+                        <div class="dashboard-card">
+                            <div class="card-header-row" style="margin-bottom: 14px; justify-content: space-between;">
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <div class="card-icon-badge"><i class="fa-solid fa-image"></i></div>
+                                    <div class="card-title-text">Stage Media &amp; Consultation Form</div>
+                                </div>
+                                <label for="cntStageUploadInput" id="cntStageUploadBtn" class="native-editor-btn" style="cursor: pointer; font-size: 0.78rem; height: 34px; padding: 0 12px; font-weight: 700; background: #0f172a; color: #ffffff; border: 1px solid #0f172a; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
+                                    <i class="fa-solid fa-cloud-arrow-up" style="color: #ef4444;"></i> Upload
+                                </label>
+                                <input type="file" id="cntStageUploadInput" accept="image/*" style="display: none;" onchange="uploadContactStageAjax(this)">
+                            </div>
 
-                        <div style="margin-bottom: 12px;">
-                            <label class="pf-hdr-field-label">Bookings &amp; Production Email</label>
-                            <input type="email" name="contact_email" class="form-text-input" style="font-size: 0.84rem;" value="<?php echo htmlspecialchars($cntEmail); ?>" required>
+                            <div style="aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #0f172a; border: 1px solid #cbd5e1; position: relative; margin-bottom: 12px;">
+                                <img id="cntStagePreview" src="<?php echo htmlspecialchars($cntStagePrev); ?>" alt="Contact Stage Preview" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.src='/assets/img/discovery_call.jpg';">
+                                <div id="cntAvailPreview" style="position: absolute; bottom: 10px; left: 10px; background: rgba(12,13,18,0.86); border: 1px solid rgba(255,255,255,0.16); padding: 4px 11px; border-radius: 999px; color: #f8fafc; font-size: 0.72rem; font-weight: 600;">
+                                    <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#22c55e;margin-right:6px;"></span><?php echo htmlspecialchars($cntAvailTxt); ?>
+                                </div>
+                            </div>
+
+                            <div class="form-field" style="margin-bottom: 12px;">
+                                <label class="form-label-title">Stage Visual URL</label>
+                                <input type="text" id="cntStageUrlInput" name="contact_stage_image" class="form-text-input" placeholder="/assets/img/discovery_call.jpg" value="<?php echo htmlspecialchars($cntStageRaw); ?>" oninput="document.getElementById('cntStagePreview').src = this.value || '/assets/img/discovery_call.jpg';">
+                            </div>
+
+                            <div class="form-field" style="margin-bottom: 12px;">
+                                <label class="form-label-title">Availability Pill</label>
+                                <input type="text" name="contact_available_text" class="form-text-input" value="<?php echo htmlspecialchars($cntAvailTxt); ?>" oninput="document.getElementById('cntAvailPreview').innerHTML = '<span style=\'display:inline-block;width:6px;height:6px;border-radius:50%;background:#22c55e;margin-right:6px;\'></span>' + (this.value || 'Available');">
+                            </div>
+
+                            <div class="studio-split-2" style="margin-bottom: 12px;">
+                                <div>
+                                    <label class="form-label-title">Form Title</label>
+                                    <input type="text" name="contact_form_title" class="form-text-input" value="<?php echo htmlspecialchars($cntFormTitle); ?>">
+                                </div>
+                                <div>
+                                    <label class="form-label-title">Submit Button</label>
+                                    <input type="text" name="contact_button_text" class="form-text-input" value="<?php echo htmlspecialchars($cntBtnText); ?>">
+                                </div>
+                            </div>
+
+                            <div class="form-field" style="margin-bottom: 0;">
+                                <label class="form-label-title">Form Response SLA Line</label>
+                                <input type="text" name="contact_form_subtitle" class="form-text-input" value="<?php echo htmlspecialchars($cntFormSub); ?>">
+                            </div>
                         </div>
 
-                        <div style="margin-bottom: 12px;">
-                            <label class="pf-hdr-field-label">Direct Phone</label>
-                            <input type="text" name="contact_phone" class="form-text-input" style="font-size: 0.84rem;" value="<?php echo htmlspecialchars($cntPhone); ?>" required>
-                        </div>
+                        <!-- Right Card: Direct Coordinates, Anti-Spam Turnstile & Routing -->
+                        <div style="display: flex; flex-direction: column; gap: 16px;">
+                            <div class="dashboard-card">
+                                <div class="card-header-row" style="margin-bottom: 14px;">
+                                    <div class="card-icon-badge" style="color: #0284c7; background: #f0f9ff; border-color: #bae6fd;"><i class="fa-solid fa-address-card"></i></div>
+                                    <div class="card-title-text">Direct Studio Coordinates</div>
+                                </div>
 
-                        <div style="margin-bottom: 16px;">
-                            <label class="pf-hdr-field-label">Studio Address</label>
-                            <input type="text" name="contact_address" class="form-text-input" style="font-size: 0.84rem;" value="<?php echo htmlspecialchars($cntAddress); ?>" required>
-                        </div>
+                                <div style="margin-bottom: 12px;">
+                                    <label class="form-label-title">Protected Studio Email (Obfuscated on Frontend)</label>
+                                    <input type="email" name="contact_email" class="form-text-input" value="<?php echo htmlspecialchars($cntEmail); ?>" required>
+                                </div>
 
-                        <div style="display: flex; justify-content: flex-end;">
-                            <button type="submit" class="btn-save-primary" style="height: 36px; padding: 0 18px; border-radius: 8px; font-size: 0.82rem;">
-                                <i class="fa-solid fa-floppy-disk"></i> Save Coordinates
-                            </button>
-                        </div>
-                    </form>
+                                <div class="studio-split-2" style="margin-bottom: 12px;">
+                                    <div>
+                                        <label class="form-label-title">Direct Phone</label>
+                                        <input type="text" name="contact_phone" class="form-text-input" value="<?php echo htmlspecialchars($cntPhone); ?>" required>
+                                    </div>
+                                    <div>
+                                        <label class="form-label-title">Studio Address</label>
+                                        <input type="text" name="contact_address" class="form-text-input" value="<?php echo htmlspecialchars($cntAddress); ?>" required>
+                                    </div>
+                                </div>
 
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-                        <h3 style="font-size: 0.96rem; font-weight: 700; color: #0f172a; margin: 0 0 6px;">Client Inquiries &amp; Quotes</h3>
-                        <p style="font-size: 0.8rem; color: #64748b; line-height: 1.5; margin: 0 0 14px;">
-                            Submissions from both <code>/contact</code> and <code>/about</code> route to <code>/api/submit_inquiry.php</code>, store in MySQL, send instant email notifications, and appear in Inquiries &amp; Quotes.
-                        </p>
-                        <a href="/admin/inquiries" class="pf-adm-btn-ghost">
-                            <i class="fa-solid fa-inbox" style="font-size: 0.76rem;"></i> Open Inquiries &amp; Quotes
-                        </a>
+                                <!-- Cloudflare Turnstile / Anti-Spam Shield -->
+                                <details class="admin-disclosure" open style="border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; background: #f8fafc; margin-bottom: 12px;">
+                                    <summary style="font-size: 0.82rem; font-weight: 700; color: #0f172a;">
+                                        <span><i class="fa-solid fa-shield-halved" style="color: #0284c7; margin-right: 6px;"></i> Cloudflare Turnstile &amp; Bot Protection</span>
+                                        <span style="font-size: 0.72rem; font-weight: 600; color: <?php echo ($tsSiteKey !== '' && $tsSecretKey !== '') ? '#059669' : '#b45309'; ?>;">
+                                            <?php echo ($tsSiteKey !== '' && $tsSecretKey !== '') ? 'Turnstile Active' : 'Built-in Human Check Active'; ?>
+                                        </span>
+                                    </summary>
+                                    <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+                                        <div style="font-size: 0.76rem; color: #475569; line-height: 1.45;">
+                                            All public emails are XOR-encoded against scrapers. Add your Cloudflare Turnstile keys below to use Turnstile on all public forms (otherwise the built-in signed human check protects submissions automatically).
+                                        </div>
+                                        <div class="studio-split-2" style="gap: 10px;">
+                                            <div>
+                                                <label class="form-label-title">Turnstile Site Key</label>
+                                                <input type="text" name="turnstile_site_key" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="0x4AAAAAAA..." value="<?php echo htmlspecialchars($tsSiteKey); ?>">
+                                            </div>
+                                            <div>
+                                                <label class="form-label-title">Turnstile Secret Key</label>
+                                                <input type="password" name="turnstile_secret_key" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="0x4AAAAAAA..." value="<?php echo htmlspecialchars($tsSecretKey); ?>">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </details>
+
+                                <!-- Collapsible Google Form & Email Routing -->
+                                <details class="admin-disclosure" style="border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; background: #f8fafc;">
+                                    <summary style="font-size: 0.82rem; font-weight: 700; color: #0f172a;">
+                                        <span><i class="fa-brands fa-google" style="color: #dc2626; margin-right: 6px;"></i> Google Form &amp; Email Routing</span>
+                                        <span style="font-size: 0.72rem; font-weight: 600; color: <?php echo !empty($settings['discovery_google_form_url']) ? '#15803d' : '#475569'; ?>;">
+                                            <?php echo !empty($settings['discovery_google_form_url']) ? 'Connected' : htmlspecialchars($cntEmail); ?>
+                                        </span>
+                                    </summary>
+                                    <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 10px;">
+                                        <div>
+                                            <label class="form-label-title">Email Copy Recipient</label>
+                                            <input type="email" name="discovery_notify_email" class="form-text-input" placeholder="mail@falhen.com" value="<?php echo htmlspecialchars($settings['discovery_notify_email'] ?? $cntEmail); ?>">
+                                        </div>
+                                        <div>
+                                            <label class="form-label-title">Google Form / Apps Script URL</label>
+                                            <input type="url" name="discovery_google_form_url" class="form-text-input" placeholder="https://docs.google.com/forms/d/e/.../formResponse" value="<?php echo htmlspecialchars($settings['discovery_google_form_url'] ?? ''); ?>">
+                                        </div>
+                                        <div class="studio-split-2" style="gap: 8px;">
+                                            <div>
+                                                <label class="form-label-title">Entry ID: Name</label>
+                                                <input type="text" name="discovery_gform_entry_name" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="entry.123456789" value="<?php echo htmlspecialchars($settings['discovery_gform_entry_name'] ?? ''); ?>">
+                                            </div>
+                                            <div>
+                                                <label class="form-label-title">Entry ID: Email</label>
+                                                <input type="text" name="discovery_gform_entry_email" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="entry.234567890" value="<?php echo htmlspecialchars($settings['discovery_gform_entry_email'] ?? ''); ?>">
+                                            </div>
+                                            <div>
+                                                <label class="form-label-title">Entry ID: Service</label>
+                                                <input type="text" name="discovery_gform_entry_service" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="entry.345678901" value="<?php echo htmlspecialchars($settings['discovery_gform_entry_service'] ?? ''); ?>">
+                                            </div>
+                                            <div>
+                                                <label class="form-label-title">Entry ID: Brief</label>
+                                                <input type="text" name="discovery_gform_entry_details" class="form-text-input" style="font-size: 0.78rem; padding: 7px 10px;" placeholder="entry.456789012" value="<?php echo htmlspecialchars($settings['discovery_gform_entry_details'] ?? ''); ?>">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </details>
+                            </div>
+
+                            <div class="dashboard-card" style="padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                                <div>
+                                    <div style="font-size: 0.86rem; font-weight: 700; color: #0f172a;">Inquiries &amp; Quotes Inbox</div>
+                                    <div style="font-size: 0.76rem; color: #64748b;">View, reply, and assign incoming Discovery Call &amp; Contact submissions.</div>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <a href="/admin/inquiries" class="pf-adm-btn-ghost">
+                                        <i class="fa-solid fa-inbox" style="font-size: 0.76rem;"></i> Open Inbox
+                                    </a>
+                                    <button type="submit" class="btn-save-primary" style="height: 36px; padding: 0 18px; border-radius: 8px; font-size: 0.82rem;">
+                                        <i class="fa-solid fa-floppy-disk"></i> Save Contact Page
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                </div>
+                </form>
+                <script>
+                async function uploadContactStageAjax(input) {
+                    if (!input || !input.files || !input.files[0]) return;
+                    var btn = document.getElementById('cntStageUploadBtn');
+                    var orig = btn ? btn.innerHTML : '';
+                    if (btn) { btn.style.pointerEvents = 'none'; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...'; }
+                    try {
+                        var fd = new FormData();
+                        fd.append('action', 'upload_cloudinary_ajax');
+                        fd.append('folder', 'falhen/discovery');
+                        fd.append('persist_setting', 'contact_stage_image');
+                        fd.append('file', input.files[0]);
+                        var r = await fetch('/admin/index.php?ajax=upload_cloudinary', { method: 'POST', body: fd });
+                        var d = await r.json();
+                        if (d && d.success && d.url) {
+                            document.getElementById('cntStageUrlInput').value = d.url;
+                            document.getElementById('cntStagePreview').src = d.url;
+                        } else {
+                            alert((d && d.message) ? d.message : 'Upload failed');
+                        }
+                    } catch (e) {
+                        alert('Network error uploading image');
+                    } finally {
+                        if (btn) { btn.style.pointerEvents = ''; btn.innerHTML = orig; }
+                        input.value = '';
+                    }
+                }
+                </script>
 
             <!-- SECTION: PORTFOLIO MANAGEMENT -->
             <?php elseif ($activeSection === 'portfolio'): 
@@ -24102,8 +24478,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     <div class="section-header-bar">
                         <div>
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="background: #0284c7; color: #ffffff; font-weight: 700; font-size: 0.75rem; padding: 3px 10px; border-radius: 12px; text-transform: uppercase;">Financial &amp; Payout Engine</span>
-                                <h1 class="section-header-title">Global Payment Gateways &amp; Remittance</h1>
+                                <span style="background: #0284c7; color: #ffffff; font-weight: 700; font-size: 0.72rem; padding: 3px 10px; border-radius: 999px; text-transform: uppercase;">Operations &middot; Finance</span>
+                                <h1 class="section-header-title">Remittance &amp; Payments</h1>
                             </div>
                             <p class="section-header-desc">Manage multi-currency collection, diaspora remittance (Raenest, LemFi, Taptap Send), and bank settlement accounts for client invoicing &amp; global staff payroll.</p>
                         </div>

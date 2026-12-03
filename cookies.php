@@ -1,6 +1,7 @@
 <?php
 // cookies.php - Cookie Policy Page
 require_once __DIR__ . '/includes/seo_helper.php';
+require_once __DIR__ . '/includes/anti_spam.php';
 
 $seo = getSeoConfig('cookies', [
     'title'       => 'Cookie Policy | Falhen Productions',
@@ -634,12 +635,12 @@ $seo = getSeoConfig('cookies', [
 
             <div class="article-section">
                 <h3 class="article-heading">8. Retention of Cookie Data</h3>
-                <p class="article-text">Cookie data is retained for the duration specified in the cookie table above. Analytics data collected via Google Analytics is retained for 26 months by default. You may request deletion of any personal data associated with cookies by contacting privacy@falhen.com. Please see our Privacy Policy for full details of our data retention practices.</p>
+                <p class="article-text">Cookie data is retained for the duration specified in the cookie table above. Analytics data collected via Google Analytics is retained for 26 months by default. You may request deletion of any personal data associated with cookies by contacting <?php echo falhenProtectedEmailText('privacy@falhen.com', ['fallback' => 'our Privacy Desk']); ?>. Please see our Privacy Policy for full details of our data retention practices.</p>
             </div>
 
             <div class="article-section">
                 <h3 class="article-heading">9. Your Rights</h3>
-                <p class="article-text">Under GDPR and applicable US privacy laws, you have the right to: access personal data collected via cookies; withdraw consent at any time; request deletion of cookie-related personal data; object to processing based on legitimate interests; and lodge a complaint with your supervisory authority. To exercise these rights, please contact privacy@falhen.com. For California residents, please see our Privacy Policy for your CCPA/CPRA rights.</p>
+                <p class="article-text">Under GDPR and applicable US privacy laws, you have the right to: access personal data collected via cookies; withdraw consent at any time; request deletion of cookie-related personal data; object to processing based on legitimate interests; and lodge a complaint with your supervisory authority. To exercise these rights, please contact <?php echo falhenProtectedEmailText('privacy@falhen.com', ['fallback' => 'our Privacy Desk']); ?>. For California residents, please see our Privacy Policy for your CCPA/CPRA rights.</p>
             </div>
 
             <div class="article-section">
@@ -649,7 +650,7 @@ $seo = getSeoConfig('cookies', [
 
             <div class="article-section">
                 <h3 class="article-heading">11. Contact Us</h3>
-                <p class="article-text">If you have any questions about our use of cookies or this Cookie Policy, or to exercise your data subject rights, please contact our Privacy Team at: <strong>privacy@falhen.com</strong> | <strong>hello@falhen.com</strong>.</p>
+                <p class="article-text">If you have any questions about our use of cookies or this Cookie Policy, or to exercise your data subject rights, please contact our Privacy Team at: <strong><?php echo falhenProtectedEmailText('privacy@falhen.com', ['fallback' => 'Privacy Desk']); ?></strong> | <strong><?php echo falhenProtectedEmailText('hello@falhen.com', ['fallback' => 'Studio Desk']); ?></strong>.</p>
             </div>
 
             <!-- Policy Footer Bar -->
@@ -706,6 +707,7 @@ $seo = getSeoConfig('cookies', [
         </button>
     </nav>
     <?php require_once __DIR__ . '/includes/cookie-banner.php'; ?>
+    <?php falhenRenderAntiSpamScript(); ?>
     <script src="/assets/js/main.js"></script>
 </body>
 </html>

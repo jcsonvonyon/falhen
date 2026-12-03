@@ -1,6 +1,7 @@
 <?php
 // dpa.php - Data Processing Agreement
 require_once __DIR__ . '/includes/seo_helper.php';
+require_once __DIR__ . '/includes/anti_spam.php';
 
 $seo = getSeoConfig('dpa', [
     'title'       => 'Data Processing Agreement (DPA) | Falhen Productions',
@@ -689,7 +690,7 @@ $seo = getSeoConfig('dpa', [
         <section class="legal-section-block" id="sec-13">
             <h2 class="legal-section-heading">13. How to Execute This DPA</h2>
             <div class="legal-sub-heading">13.1 Execution Process</div>
-            <p class="legal-paragraph">Enterprise clients requiring a countersigned DPA for their compliance records should contact <span style="color: #ef4444;">legal@falhen.com</span> with the subject line <strong>"DPA Request — [Company Name]"</strong>. We will provide a countersigned copy within 5 business days. This page constitutes the standard terms of our DPA; individual enterprise agreements may include additional or modified terms by mutual written agreement.</p>
+            <p class="legal-paragraph">Enterprise clients requiring a countersigned DPA for their compliance records should contact <?php echo falhenProtectedEmailText('legal@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'Legal Desk']); ?> with the subject line <strong>"DPA Request — [Company Name]"</strong>. We will provide a countersigned copy within 5 business days. This page constitutes the standard terms of our DPA; individual enterprise agreements may include additional or modified terms by mutual written agreement.</p>
 
             <div class="legal-sub-heading">13.2 Effective Date</div>
             <p class="legal-paragraph">This DPA is effective as of the date the main service agreement between the parties is signed, or the date the Client first engages Falhen Productions's services, whichever is earlier.</p>
@@ -698,13 +699,13 @@ $seo = getSeoConfig('dpa', [
         <!-- Execution Box -->
         <div class="execution-box">
             <div class="execution-title">EXECUTION</div>
-            <p class="execution-desc">This DPA is incorporated into and forms part of the main service agreement between Falhen Productions and the Client. By signing the main service agreement, both parties agree to be bound by the terms of this DPA. For a countersigned standalone copy, contact <span style="color: #ef4444;">legal@falhen.com</span>.</p>
+            <p class="execution-desc">This DPA is incorporated into and forms part of the main service agreement between Falhen Productions and the Client. By signing the main service agreement, both parties agree to be bound by the terms of this DPA. For a countersigned standalone copy, contact <?php echo falhenProtectedEmailText('legal@falhen.com', ['style' => 'color: #ef4444;', 'fallback' => 'Legal Desk']); ?>.</p>
 
             <div class="signatures-grid">
                 <div class="sig-card">
                     <div class="sig-role-badge">DATA PROCESSOR</div>
                     <h3 class="sig-party-name">Falhen Productions</h3>
-                    <p class="sig-party-sub">legal@falhen.com</p>
+                    <p class="sig-party-sub"><?php echo falhenProtectedEmailText('legal@falhen.com', ['fallback' => 'Legal Desk']); ?></p>
                     <div class="sig-line">Authorised Signatory</div>
                 </div>
 
@@ -755,6 +756,7 @@ $seo = getSeoConfig('dpa', [
         </button>
     </nav>
     <?php require_once __DIR__ . '/includes/cookie-banner.php'; ?>
+    <?php falhenRenderAntiSpamScript(); ?>
     <script src="/assets/js/main.js"></script>
 </body>
 </html>

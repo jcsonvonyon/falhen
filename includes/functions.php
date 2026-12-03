@@ -4909,17 +4909,33 @@ function getAvailableAdminModules()
         ],
         'inquiries' => [
             'key' => 'inquiries',
-            'name' => 'Client Inquiries & Quotes',
+            'name' => 'Inquiries & Quotes',
             'icon' => 'fa-solid fa-inbox',
-            'category' => 'Business',
+            'category' => 'Operations',
             'url' => '/admin/inquiries',
             'description' => 'Inbound client production requests, budget estimates & status tracking'
+        ],
+        'contact' => [
+            'key' => 'contact',
+            'name' => 'Contact Page',
+            'icon' => 'fa-solid fa-paper-plane',
+            'category' => 'Operations',
+            'url' => '/admin/contact',
+            'description' => 'Contact & Discovery Call layout, studio coordinates, and Cloudflare Turnstile'
+        ],
+        'payment_gateways' => [
+            'key' => 'payment_gateways',
+            'name' => 'Remittance & Payments',
+            'icon' => 'fa-solid fa-credit-card',
+            'category' => 'Operations',
+            'url' => '/admin/remittance',
+            'description' => 'Multi-currency collection, Raenest, LemFi, Taptap Send & bank settlement'
         ],
         'client_galleries' => [
             'key' => 'client_galleries',
             'name' => 'Client Galleries & Albums',
             'icon' => 'fa-solid fa-images',
-            'category' => 'Media & Content',
+            'category' => 'Content & Business',
             'url' => '/admin/client_galleries',
             'description' => 'Private media deliverables and client-facing digital albums'
         ],
@@ -4927,23 +4943,39 @@ function getAvailableAdminModules()
             'key' => 'vendors',
             'name' => 'Vendor Directory & Gigs',
             'icon' => 'fa-solid fa-handshake',
-            'category' => 'Business',
+            'category' => 'Operations',
             'url' => '/admin/vendors',
             'description' => 'External crew, production vendors, equipment rental houses and gigs'
         ],
         'directory' => [
             'key' => 'directory',
+            'name' => 'Directory',
+            'icon' => 'fa-solid fa-address-book',
+            'category' => 'Employee Portal',
+            'url' => '/admin/directory',
+            'description' => 'Internal staff directory and studio contacts'
+        ],
+        'team' => [
+            'key' => 'team',
             'name' => 'Team Roster',
             'icon' => 'fa-solid fa-users',
-            'category' => 'Operations',
-            'url' => '/admin/directory',
+            'category' => 'Employee Portal',
+            'url' => '/admin/team',
             'description' => 'Falhen production crew, cinematographers and creative talent'
+        ],
+        'careers' => [
+            'key' => 'careers',
+            'name' => 'Careers & Hiring',
+            'icon' => 'fa-solid fa-briefcase',
+            'category' => 'Employee Portal',
+            'url' => '/admin/careers',
+            'description' => 'Open roles, applicant tracking, and hiring workflows'
         ],
         'attendance' => [
             'key' => 'attendance',
             'name' => 'Attendance Management',
             'icon' => 'fa-solid fa-clock',
-            'category' => 'Operations',
+            'category' => 'Employee Portal',
             'url' => '/admin/attendance',
             'description' => 'Daily clock-in/out studio presence tracking and timesheet logs'
         ],
@@ -4951,7 +4983,7 @@ function getAvailableAdminModules()
             'key' => 'leaves',
             'name' => 'Leave Requests',
             'icon' => 'fa-solid fa-calendar-days',
-            'category' => 'Operations',
+            'category' => 'Employee Portal',
             'url' => '/admin/leaves',
             'description' => 'Staff leave balance and vacation scheduling'
         ],
@@ -4959,7 +4991,7 @@ function getAvailableAdminModules()
             'key' => 'payroll',
             'name' => 'Payroll & Compensation',
             'icon' => 'fa-solid fa-wallet',
-            'category' => 'Operations',
+            'category' => 'Employee Portal',
             'url' => '/admin/payroll',
             'description' => 'Staff monthly compensation, payslips and payout processing'
         ],
@@ -4967,15 +4999,23 @@ function getAvailableAdminModules()
             'key' => 'staff_accounts',
             'name' => 'Staff Accounts & Permissions',
             'icon' => 'fa-solid fa-user-shield',
-            'category' => 'Administration',
+            'category' => 'Account',
             'url' => '/admin/staff_accounts',
             'description' => 'Role-based access control, account credentials and module delegations'
+        ],
+        'activity_log' => [
+            'key' => 'activity_log',
+            'name' => 'Activity Log',
+            'icon' => 'fa-solid fa-list-check',
+            'category' => 'Account',
+            'url' => '/admin/activity_log',
+            'description' => 'Studio-wide audit events, logins, and system updates'
         ],
         'dev_logs' => [
             'key' => 'dev_logs',
             'name' => 'System & Dev Logs / Backups',
             'icon' => 'fa-solid fa-terminal',
-            'category' => 'Administration',
+            'category' => 'Account',
             'url' => '/admin/dev_logs',
             'description' => 'Codebase backup manifests, database snapshots and technical audit trails'
         ]
@@ -5050,7 +5090,7 @@ function getUserAssignedModules($username = null, $email = null, $role = null)
     if ($r === 'content editor' || str_contains($r, 'editor')) {
         $assigned = array_merge($assigned, ['hero', 'brands', 'services', 'portfolio', 'featured', 'stats', 'testimonials', 'bts', 'discovery', 'blog', 'client_galleries']);
     } elseif ($r === 'hr manager' || $r === 'talent manager') {
-        $assigned = array_merge($assigned, ['attendance', 'leaves', 'directory', 'payslips', 'onboarding', 'team']);
+        $assigned = array_merge($assigned, ['attendance', 'leaves', 'directory', 'payslips', 'onboarding', 'team', 'careers', 'payroll']);
     } elseif ($r === 'production manager') {
         $assigned = array_merge($assigned, ['hero', 'portfolio', 'bts', 'vendors', 'client_galleries']);
     }
@@ -5125,6 +5165,8 @@ function resolveAdminSection()
         'lets-talk' => 'discovery',
         'staff' => 'staff_accounts',
         'clients' => 'client_galleries',
+        'remittance' => 'payment_gateways',
+        'payments' => 'payment_gateways',
         'profile' => 'my_profile',
         'home' => 'dashboard'
     ];
@@ -5414,8 +5456,9 @@ function hasSectionAccess($section, $role = null, $email = null, $username = nul
         'lets-talk' => 'discovery',
         'staff' => 'staff_accounts',
         'clients' => 'client_galleries',
+        'remittance' => 'payment_gateways',
+        'payments' => 'payment_gateways',
         'profile' => 'my_profile',
-        'team' => 'directory',
         'home' => 'dashboard'
     ];
     if (isset($aliasMap[$section])) {

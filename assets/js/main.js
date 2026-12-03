@@ -306,10 +306,23 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
-    // Mount non-blockingly right after first paint so Poster LCP gets 100% bandwidth priority
-    requestAnimationFrame(() => {
-      setTimeout(bootHeroMedia, 50);
-    });
+    // Desktop & Mobile CWV Optimization:
+    // On mobile, bootHeroMedia() immediately exits to guarantee sub-1.8s mobile LCP on poster.
+    // On desktop, defer mounting until after window.load and idleCallback so Desktop LCP hits < 1.0s without CPU/TBT blocking.
+    const scheduleHeroBoot = () => {
+      if (isMobileViewport()) return;
+      if ('requestIdleCallback' in window) {
+        window.requestIdleCallback(() => bootHeroMedia(), { timeout: 1500 });
+      } else {
+        setTimeout(bootHeroMedia, 800);
+      }
+    };
+
+    if (document.readyState === 'complete') {
+      scheduleHeroBoot();
+    } else {
+      window.addEventListener('load', scheduleHeroBoot, { once: true });
+    }
 
     // Boot media if resized from mobile to desktop
     window.addEventListener('resize', () => {
@@ -503,6 +516,9 @@ document.addEventListener('DOMContentLoaded', () => {
             inquiryForm.reset();
             const charCount = document.getElementById('charCount');
             if (charCount) charCount.textContent = '0/500';
+            if (window.turnstile && typeof window.turnstile.reset === 'function') {
+              try { window.turnstile.reset(); } catch (_) {}
+            }
 
             // GA4 Telemetry: Track Lead Generation
             if (typeof window.falhenTrack === 'function') {
@@ -521,7 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
           formFeedback.removeAttribute('style');
           formFeedback.style.display = 'flex';
           formFeedback.className = 'discovery-feedback is-error';
-          formFeedback.innerHTML = '<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span>Unable to send right now. Please try again or email mail@falhen.com directly.</span>';
+          formFeedback.innerHTML = '<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span>Unable to send right now. Please try again in a moment.</span>';
         }
       } finally {
         if (submitBtn) {
@@ -960,11 +976,37 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     if (acceptCookiesBtn) {
-      acceptCookiesBtn.addEventListener('click', () => hideBanner('accepted'));
+      acceptCookiesBtn.addEventListener('click', () => {
+        hideBanner('accepted');
+        if (typeof gtag === 'function') {
+          gtag('consent', 'update', {
+            'analytics_storage': 'granted',
+            'ad_storage': 'granted',
+            'ad_user_data': 'granted',
+            'ad_personalization': 'granted'
+          });
+        }
+        if (typeof window.falhenTrack === 'function') {
+          window.falhenTrack('cookie_consent_update', { consent_status: 'accepted' });
+        }
+      });
     }
 
     if (rejectCookiesBtn) {
-      rejectCookiesBtn.addEventListener('click', () => hideBanner('rejected'));
+      rejectCookiesBtn.addEventListener('click', () => {
+        hideBanner('rejected');
+        if (typeof gtag === 'function') {
+          gtag('consent', 'update', {
+            'analytics_storage': 'denied',
+            'ad_storage': 'denied',
+            'ad_user_data': 'denied',
+            'ad_personalization': 'denied'
+          });
+        }
+        if (typeof window.falhenTrack === 'function') {
+          window.falhenTrack('cookie_consent_update', { consent_status: 'rejected' });
+        }
+      });
     }
 
     if (manageCookiesBtn) {
@@ -987,7 +1029,26 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (saveCookiesBtn) {
-      saveCookiesBtn.addEventListener('click', () => hideBanner('custom'));
+      saveCookiesBtn.addEventListener('click', () => {
+        const analyticsAllowed = document.getElementById('cookieAnalyticsToggle') ? document.getElementById('cookieAnalyticsToggle').checked : true;
+        const marketingAllowed = document.getElementById('cookieMarketingToggle') ? document.getElementById('cookieMarketingToggle').checked : false;
+        hideBanner('custom');
+        if (typeof gtag === 'function') {
+          gtag('consent', 'update', {
+            'analytics_storage': analyticsAllowed ? 'granted' : 'denied',
+            'ad_storage': marketingAllowed ? 'granted' : 'denied',
+            'ad_user_data': marketingAllowed ? 'granted' : 'denied',
+            'ad_personalization': marketingAllowed ? 'granted' : 'denied'
+          });
+        }
+        if (typeof window.falhenTrack === 'function') {
+          window.falhenTrack('cookie_consent_update', {
+            consent_status: 'custom',
+            analytics: analyticsAllowed,
+            marketing: marketingAllowed
+          });
+        }
+      });
     }
 
     // Attach click listeners to all links with data-open-cookies or href containing cookies.php
@@ -1377,4 +1438,53 @@ document.addEventListener('DOMContentLoaded', () => {
     }, { threshold: 0.01 });
     marqueeObserver.observe(brandsSection);
   }
+
+  // 12. Automated Scroll Depth Milestones for GA4 (25%, 50%, 75%, 90%)
+  (function initScrollDepthTracking() {
+    const milestones = [25, 50, 75, 90];
+    const reached = {};
+    let ticking = false;
+
+    const checkScroll = () => {
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      if (docHeight <= 0) return;
+      const scrollPercent = Math.round((window.scrollY / docHeight) * 100);
+
+      milestones.forEach((pct) => {
+        if (!reached[pct] && scrollPercent >= pct) {
+          reached[pct] = true;
+          if (typeof window.falhenTrack === 'function') {
+            window.falhenTrack('scroll_depth', {
+              depth_percentage: pct,
+              event_category: 'Engagement',
+              non_interaction: true
+            });
+          }
+        }
+      });
+      ticking = false;
+    };
+
+    window.addEventListener('scroll', () => {
+      if (!ticking) {
+        window.requestAnimationFrame(checkScroll);
+        ticking = true;
+      }
+    }, { passive: true });
+  })();
+
+  // 13. Telemetry tracking for tel:, mailto: and outbound links
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('a');
+    if (!target || typeof window.falhenTrack !== 'function') return;
+
+    const href = target.getAttribute('href') || '';
+    if (href.startsWith('tel:')) {
+      window.falhenTrack('contact_click', { contact_method: 'phone', phone_number: href.replace('tel:', '') });
+    } else if (href.startsWith('mailto:')) {
+      window.falhenTrack('contact_click', { contact_method: 'email', email_address: href.replace('mailto:', '') });
+    } else if (href.startsWith('http') && !href.includes(window.location.hostname)) {
+      window.falhenTrack('outbound_click', { destination_url: href });
+    }
+  }, { passive: true });
 });

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/seo_helper.php';
 require_once __DIR__ . '/includes/page_header.php';
+require_once __DIR__ . '/includes/anti_spam.php';
 
 $settings = function_exists('getSiteSettings') ? getSiteSettings() : [];
 
@@ -519,7 +520,7 @@ foreach ($rawMembers as $m) {
                     <div class="abt-coords-list">
                         <div class="abt-coord-row">
                             <div class="abt-coord-lbl">Studio Email</div>
-                            <div class="abt-coord-val"><a href="mailto:<?php echo htmlspecialchars($contactEmail); ?>"><?php echo htmlspecialchars($contactEmail); ?></a></div>
+                            <div class="abt-coord-val"><?php echo falhenProtectedEmailLink($contactEmail, ['fallback' => 'Click to Email Studio']); ?></div>
                         </div>
                         <div class="abt-coord-row">
                             <div class="abt-coord-lbl">Direct Line</div>
@@ -535,8 +536,6 @@ foreach ($rawMembers as $m) {
                 <div class="abt-form-card">
                     <div id="aboutFormAlert" style="display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 6px; font-size: 0.86rem;"></div>
                     <form id="aboutInquiryForm" action="/api/submit_inquiry.php" method="POST">
-                        <input type="text" name="website_url" value="" tabindex="-1" autocomplete="off" style="position: absolute; left: -9999px;" aria-hidden="true">
-
                         <div class="abt-form-row">
                             <div class="abt-field">
                                 <label for="aboutFullName">Full Name *</label>
@@ -567,6 +566,8 @@ foreach ($rawMembers as $m) {
                             <textarea name="project_details" id="aboutMsgTextarea" rows="4" maxlength="1000" required placeholder="Tell us about your production, dates, and location..."></textarea>
                             <div style="font-size: 0.74rem; color: var(--pf-ink-subtle); margin-top: 4px; text-align: right; font-variant-numeric: tabular-nums;" id="aboutCharCounter">0 / 1000</div>
                         </div>
+
+                        <?php echo falhenRenderAntiSpamFields('about', 'dark'); ?>
 
                         <button type="submit" class="abt-submit-btn" id="aboutSubmitBtn">Send Inquiry</button>
                     </form>
@@ -655,7 +656,7 @@ foreach ($rawMembers as $m) {
                         alertEl.style.background = 'rgba(239, 68, 68, 0.14)';
                         alertEl.style.border = '1px solid rgba(239, 68, 68, 0.4)';
                         alertEl.style.color = '#fca5a5';
-                        alertEl.textContent = 'Network error. Please email <?php echo htmlspecialchars($contactEmail, ENT_QUOTES); ?> directly.';
+                        alertEl.textContent = 'Network error. Please retry in a moment.';
                     })
                     .finally(function() {
                         if (btn) { btn.disabled = false; btn.textContent = 'Send Inquiry'; }
@@ -666,6 +667,7 @@ foreach ($rawMembers as $m) {
     </script>
 
     <?php require_once __DIR__ . '/includes/cookie-banner.php'; ?>
+    <?php falhenRenderAntiSpamScript(); ?>
     <script src="/assets/js/main.js"></script>
 </body>
 </html>

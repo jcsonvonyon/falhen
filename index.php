@@ -10,6 +10,7 @@ $pageTitle = "Falhen Productions | Video Production & Visual Storytelling";
 $pageDescription = "Full-service video production company specializing in commercial film, concert cinematography, live streaming, and 3D motion graphics. Elevate your brand today.";
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/anti_spam.php';
 
 $settings = getSiteSettings();
 $heroMedia = resolveHeroMediaConfig($settings);
@@ -576,33 +577,27 @@ if (empty($btsItems)) {
                         <span class="discovery-available-pill">
                             <span class="pulse-green-dot"></span> <?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>
                         </span>
-                        <a href="mailto:mail@falhen.com" class="discovery-direct-mail">
-                            <i class="fa-regular fa-envelope" aria-hidden="true"></i> mail@falhen.com
-                        </a>
+                        <?php
+                        echo falhenProtectedEmailLink('mail@falhen.com', [
+                            'class'      => 'discovery-direct-mail',
+                            'icon'       => '<i class="fa-regular fa-envelope" aria-hidden="true"></i> ',
+                            'fallback'   => 'Direct Studio Email',
+                            'aria_label' => 'Email Falhen Productions Studio'
+                        ]);
+                        ?>
                     </div>
                 </div>
 
-                <!-- 2x2 Architectural Spec Ledger -->
-                <?php
-                $discoveryFeatures = !empty($settings['discovery_features']) && is_array($settings['discovery_features'])
-                    ? $settings['discovery_features']
-                    : [
-                        ['icon' => 'fa-solid fa-video', 'title' => '4K / 8K Cinema Production', 'desc' => 'Cinema-grade optics, stabilized gimbal rigs, and broadcast sound gear.'],
-                        ['icon' => 'fa-solid fa-wand-magic-sparkles', 'title' => 'Bespoke Creative Direction', 'desc' => 'End-to-end concept scripting, moodboarding, and cinematic staging.'],
-                        ['icon' => 'fa-solid fa-shield-halved', 'title' => 'Guaranteed Turnaround', 'desc' => 'Milestone-driven editing, grading, and sound mastering delivered on schedule.'],
-                        ['icon' => 'fa-solid fa-earth-americas', 'title' => 'Global Crew Capabilities', 'desc' => 'Mobile cinematography units ready for destination shoots worldwide.']
-                    ];
-                ?>
-                <div class="discovery-features-grid">
-                    <?php foreach ($discoveryFeatures as $df): ?>
-                        <div class="discovery-feature-card">
-                            <div class="discovery-feature-header">
-                                <i class="discovery-feature-icon <?php echo htmlspecialchars($df['icon'] ?? 'fa-solid fa-check'); ?>" aria-hidden="true"></i>
-                                <h4 class="discovery-feature-title"><?php echo htmlspecialchars($df['title'] ?? ''); ?></h4>
-                            </div>
-                            <p class="discovery-feature-desc"><?php echo htmlspecialchars($df['desc'] ?? ''); ?></p>
-                        </div>
-                    <?php endforeach; ?>
+                <!-- Compact Studio Coordinates Ledger (Highlights removed for clean focus) -->
+                <div class="discovery-features-grid" style="grid-template-columns: 1fr;">
+                    <div class="discovery-feature-card" style="padding: 15px 18px; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px;">
+                        <span style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #71717a;">Direct Line</span>
+                        <span style="font-size: 0.88rem; font-weight: 600; color: #f8fafc;">+1 (331) 465-1119</span>
+                    </div>
+                    <div class="discovery-feature-card" style="padding: 15px 18px; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px;">
+                        <span style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #71717a;">Oakbrook Studio</span>
+                        <span style="font-size: 0.88rem; font-weight: 600; color: #f8fafc;">Chicago &amp; Worldwide</span>
+                    </div>
                 </div>
             </div>
 
@@ -616,11 +611,6 @@ if (empty($btsItems)) {
                 <div id="formFeedback" class="discovery-feedback" role="status" aria-live="polite" style="display: none;"></div>
 
                 <form id="inquiryForm" class="discovery-form" novalidate>
-                    <!-- Anti-spam honeypot -->
-                    <div style="position: absolute; left: -9999px; opacity: 0; height: 0; overflow: hidden;" aria-hidden="true">
-                        <label for="discoveryWebsiteHp">Website</label>
-                        <input type="text" name="website_url" id="discoveryWebsiteHp" tabindex="-1" autocomplete="off">
-                    </div>
 
                     <div class="discovery-row-2">
                         <div class="form-group">
@@ -660,6 +650,8 @@ if (empty($btsItems)) {
                             maxlength="500" placeholder="Timeline, shoot location, deliverables, or creative goals..."
                             data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"></textarea>
                     </div>
+
+                    <?php echo falhenRenderAntiSpamFields('discovery', 'dark'); ?>
 
                     <button type="submit" class="btn-discovery-submit" id="submitInquiryBtn">
                         <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
