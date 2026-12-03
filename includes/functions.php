@@ -8281,7 +8281,7 @@ function updateVendorProfile($idOrRef, $data)
     if (!$vendor)
         return false;
 
-    $fields = ['phone', 'address', 'street_address', 'city', 'state', 'zip', 'emergency_name', 'emergency_relationship', 'emergency_phone', 'bank_name', 'account_number', 'account_name', 'currency'];
+    $fields = ['phone', 'address', 'street_address', 'city', 'state', 'zip', 'emergency_name', 'emergency_relationship', 'emergency_phone', 'bank_name', 'account_number', 'account_name', 'currency', 'avatar'];
     foreach ($fields as $f) {
         if (isset($data[$f])) {
             $vendor[$f] = trim($data[$f]);

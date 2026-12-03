@@ -206,9 +206,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'currency'               => sanitizeInput($_POST['currency'] ?? 'USD')
             ];
 
-            if (empty($updateData['phone'])) {
+            if (!empty($_FILES['vendor_avatar']['tmp_name']) && is_uploaded_file($_FILES['vendor_avatar']['tmp_name'])) {
+                $avFile = $_FILES['vendor_avatar'];
+                $avExt = strtolower(pathinfo((string)($avFile['name'] ?? ''), PATHINFO_EXTENSION));
+                $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+                $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+                $finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : null;
+                $mime = $finfo ? (string)finfo_file($finfo, $avFile['tmp_name']) : '';
+                if ($finfo) finfo_close($finfo);
+
+                if (!in_array($avExt, $allowedExts, true) || ($mime !== '' && !in_array($mime, $allowedMimes, true))) {
+                    $errorMsg = 'Profile picture must be JPG, PNG, or WebP.';
+                } else if ((int)($avFile['size'] ?? 0) > 5 * 1024 * 1024) {
+                    $errorMsg = 'Profile picture must be under 5MB.';
+                } else {
+                    $avDir = __DIR__ . '/../uploads/vendor_avatars/';
+                    if (!is_dir($avDir)) {
+                        @mkdir($avDir, 0755, true);
+                    }
+                    $avName = 'avatar_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $vendorRef) . '_' . time() . '.' . $avExt;
+                    if (move_uploaded_file($avFile['tmp_name'], $avDir . $avName)) {
+                        $updateData['avatar'] = '/uploads/vendor_avatars/' . $avName;
+                    }
+                }
+            }
+
+            if (empty($errorMsg) && empty($updateData['phone'])) {
                 $errorMsg = 'Phone number is required.';
-            } else {
+            } else if (empty($errorMsg)) {
                 updateVendorProfile($vendor['reference_code'], $updateData);
                 $vendor = getLoggedInVendor();
                 $successMsg = 'Your profile and contact details have been updated successfully.';
@@ -268,6 +293,7 @@ foreach ($allVendorGigs as $g) {
 $fullName = $vendor['full_name'] ?? 'Vendor';
 $firstName = explode(' ', trim($fullName))[0] ?? 'Vendor';
 $userInitial = strtoupper(substr($firstName, 0, 1));
+$vendorAvatar = trim((string)($vendor['avatar'] ?? ''));
 $email = $vendor['email'] ?? '';
 $phone = $vendor['phone'] ?? '';
 $roleLabel = $vendor['role_label'] ?? 'Photographer / Videographer';
@@ -1864,16 +1890,24 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                 <!-- Avatar Dropdown Wrapper -->
                 <div style="position: relative;">
                     <button type="button" class="user-avatar-btn" id="vendorAvatarBtn" onclick="toggleAvatarDropdown(event)" aria-haspopup="true" aria-expanded="false" title="Account Menu">
-                        <div class="user-avatar-circle">
-                            <?php echo $userInitial; ?>
+                        <div class="user-avatar-circle" style="overflow: hidden;">
+                            <?php if ($vendorAvatar !== ''): ?>
+                                <img src="<?php echo htmlspecialchars($vendorAvatar); ?>" alt="<?php echo htmlspecialchars($fullName); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                            <?php else: ?>
+                                <?php echo $userInitial; ?>
+                            <?php endif; ?>
                         </div>
                     </button>
 
                     <!-- Avatar Dropdown Menu -->
                     <div class="avatar-dropdown-menu" id="vendorAvatarDropdown">
                         <div style="padding: 16px 18px; background: #f8fafc; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; gap: 12px;">
-                            <div style="width: 40px; height: 40px; border-radius: 50%; background: var(--accent-red); color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.05rem; flex-shrink: 0;">
-                                <?php echo $userInitial; ?>
+                            <div style="width: 40px; height: 40px; border-radius: 50%; background: var(--accent-red); color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.05rem; flex-shrink: 0; overflow: hidden;">
+                                <?php if ($vendorAvatar !== ''): ?>
+                                    <img src="<?php echo htmlspecialchars($vendorAvatar); ?>" alt="<?php echo htmlspecialchars($fullName); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                                <?php else: ?>
+                                    <?php echo $userInitial; ?>
+                                <?php endif; ?>
                             </div>
                             <div style="overflow: hidden; flex-grow: 1; text-align: left;">
                                 <div style="font-weight: 700; font-size: 0.9rem; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><?php echo htmlspecialchars($fullName); ?></div>
@@ -2631,10 +2665,32 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                     </div>
                 </div>
 
-                <div class="dashboard-card" style="max-width: 800px;">
-                    <form method="POST" action="/vendor/index.php?section=profile">
+                <div class="dashboard-card" style="width: 100%;">
+                    <form method="POST" action="/vendor/index.php?section=profile" enctype="multipart/form-data">
                         <input type="hidden" name="action" value="update_profile">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>">
+
+                        <!-- Profile Picture & Identity Header -->
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; padding: 20px 24px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 26px;">
+                            <div style="display: flex; align-items: center; gap: 18px;">
+                                <div id="vendorProfileAvatarPreview" style="width: 72px; height: 72px; border-radius: 50%; background: var(--accent-red); color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.6rem; flex-shrink: 0; overflow: hidden; border: 3px solid #ffffff; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);">
+                                    <?php if ($vendorAvatar !== ''): ?>
+                                        <img src="<?php echo htmlspecialchars($vendorAvatar); ?>" alt="<?php echo htmlspecialchars($fullName); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                                    <?php else: ?>
+                                        <?php echo $userInitial; ?>
+                                    <?php endif; ?>
+                                </div>
+                                <div>
+                                    <div style="font-size: 1.15rem; font-weight: 700; color: #0f172a;"><?php echo htmlspecialchars($fullName); ?></div>
+                                    <div style="font-size: 0.84rem; color: #475569; margin-top: 2px;"><?php echo htmlspecialchars($roleLabel); ?> &bull; <code><?php echo htmlspecialchars($refCode); ?></code></div>
+                                    <div style="font-size: 0.76rem; color: #64748b; margin-top: 4px;">JPG, PNG, or WebP (max 5MB)</div>
+                                </div>
+                            </div>
+                            <label class="btn-header-action" style="cursor: pointer;">
+                                <i class="fa-solid fa-camera"></i> Change Profile Photo
+                                <input type="file" name="vendor_avatar" accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="previewVendorAvatar(this)">
+                            </label>
+                        </div>
 
                         <div class="card-header-row">
                             <div class="card-header-left">
@@ -2761,9 +2817,6 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                                 <div style="font-size: 0.8rem; color: #64748b; margin-top: 2px;">Signed on <?php echo htmlspecialchars($sigDate); ?> &bull; Ref: <?php echo htmlspecialchars($refCode); ?></div>
                             </div>
                         </div>
-                        <a href="<?php echo htmlspecialchars($downloadUrl); ?>" target="_blank" class="btn-save-primary">
-                            <i class="fa-solid fa-download"></i> Download Official PDF
-                        </a>
                     </div>
 
                     <div style="display: flex; flex-direction: column; gap: 14px; font-size: 0.9rem; color: #334155; line-height: 1.6;">
@@ -3099,6 +3152,18 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             }).catch(() => {
                 prompt('Copy reference code:', text);
             });
+        }
+
+        function previewVendorAvatar(input) {
+            if (!input || !input.files || !input.files[0]) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const box = document.getElementById('vendorProfileAvatarPreview');
+                if (box) {
+                    box.innerHTML = '<img src="' + e.target.result + '" alt="Profile Preview" style="width:100%;height:100%;object-fit:cover;">';
+                }
+            };
+            reader.readAsDataURL(input.files[0]);
         }
 
         function openUploadModal(gigId, gigTitle) {
