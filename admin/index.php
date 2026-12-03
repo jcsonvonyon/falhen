@@ -25846,16 +25846,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </button>
                 </div>
 
-                <div class="dashboard-card">
+                <div class="dashboard-card" style="max-width: 640px;">
                     <div class="card-header-row">
                         <div class="card-icon-badge">
-                            <i class="fa-solid fa-sliders"></i>
+                            <i class="fa-solid fa-compass"></i>
                         </div>
-                        <div class="card-title-text"><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $activeSection))); ?> Configuration</div>
+                        <div class="card-title-text">Section Not Found</div>
                     </div>
-                    <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6;">
-                        This section is integrated into the Falhen Admin Panel engine. Changes persist to your server configuration and database.
+                    <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 18px;">
+                        The requested module (<strong><?php echo htmlspecialchars($activeSection); ?></strong>) is unavailable or has moved.
                     </p>
+                    <a href="/admin/index.php?section=<?php echo urlencode(function_exists('getUserFirstAllowedSection') ? getUserFirstAllowedSection($currentRole ?? null, $currentEmail ?? null, $currentUsername ?? null) : 'dashboard'); ?>" class="btn-save-primary" style="display: inline-flex; text-decoration: none;">
+                        <i class="fa-solid fa-arrow-left"></i> Return to Dashboard
+                    </a>
                 </div>
             <?php endif; ?>
             <?php endif; // End RBAC Access Check ?>

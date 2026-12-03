@@ -824,6 +824,19 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             transform: translateY(-1px);
         }
 
+        .btn-save-primary:active,
+        .btn-header-action:active,
+        .stat-kpi-card:active {
+            transform: translateY(0) scale(0.985);
+        }
+
+        .btn-save-primary:focus-visible,
+        .btn-header-action:focus-visible,
+        .stat-kpi-card:focus-visible {
+            outline: 2px solid var(--accent-red);
+            outline-offset: 2px;
+        }
+
         .btn-header-action {
             display: inline-flex;
             align-items: center;
@@ -872,15 +885,15 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
 
         .stat-kpi-card {
             background: #ffffff;
-            border: 1px solid #cbd5e1;
+            border: 1px solid var(--card-border);
             border-radius: 14px;
             padding: 18px;
             text-decoration: none;
             display: flex;
             align-items: center;
             gap: 14px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
-            transition: all 0.2s ease;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+            transition: border-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
         }
 
         .stat-kpi-card:hover {
@@ -913,15 +926,15 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
         }
 
         .stat-icon-box.blue {
-            background: #eff6ff;
-            border: 1px solid #bfdbfe;
-            color: #2563eb;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            color: #334155;
         }
 
         .stat-icon-box.purple {
-            background: #f3e8ff;
-            border: 1px solid #e9d5ff;
-            color: #9333ea;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            color: #334155;
         }
 
         .stat-info-title {
@@ -1801,6 +1814,16 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
 
         <!-- Sidebar Footer -->
         <div class="sidebar-footer">
+            <div id="pwaInstallBanner" style="display: none; background: #0f172a; border-radius: 10px; padding: 10px 12px; margin-bottom: 4px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                    <button type="button" id="btnPwaInstall" style="background: none; border: none; color: #ffffff; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 0;">
+                        <i class="fa-solid fa-download" style="color: var(--accent-red);"></i> Install Vendor App
+                    </button>
+                    <button type="button" id="btnPwaDismiss" aria-label="Dismiss install prompt" style="background: none; border: none; color: #94a3b8; font-size: 0.85rem; cursor: pointer; padding: 2px;">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
             <a href="/" target="_blank">
                 <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 <span>View Live Website</span>
@@ -1894,25 +1917,6 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
         <!-- PAGE CONTENT BODY -->
         <div class="content-body">
 
-            <!-- PWA IN-APP INSTALL BANNER -->
-            <div id="pwaInstallBanner" class="pwa-banner">
-                <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
-                    <img src="/assets/img/icons/pwa-192.png" alt="Falhen Icon" style="width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
-                    <div style="min-width: 0;">
-                        <div style="font-weight: 700; font-size: 0.92rem; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Install Falhen Vendor Portal</div>
-                        <div style="font-size: 0.76rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Quick mobile access, call sheets &amp; schedule alerts</div>
-                    </div>
-                </div>
-                <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-                    <button type="button" id="btnPwaInstall" class="btn-save-primary" style="padding: 7px 14px; font-size: 0.8rem; background: var(--accent-red); border-color: var(--accent-red); border-radius: 8px; font-weight: 700; color: #ffffff;">
-                        <i class="fa-solid fa-download"></i> Install App
-                    </button>
-                    <button type="button" id="btnPwaDismiss" aria-label="Dismiss banner" style="background: none; border: none; color: #94a3b8; font-size: 1.15rem; padding: 6px 8px; cursor: pointer;">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                </div>
-            </div>
-
             <!-- ALERTS -->
             <?php if ($successMsg): ?>
                 <div class="alert-bar success">
@@ -1995,12 +1999,42 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                         </div>
                         <div>
                             <div class="stat-info-title">Call Sheets Vault</div>
-                            <div class="stat-info-sub" style="color: #7e22ce; font-weight: 700;">
+                            <div class="stat-info-sub">
                                 <?php echo $totalGigsCount; ?> Production Sheets
                             </div>
                         </div>
                     </a>
                 </div>
+
+                <?php
+                $readinessChecks = [
+                    ['label' => 'Portal Password Set', 'done' => !empty($vendor['password_hash']), 'href' => '/vendor/index.php?section=security'],
+                    ['label' => 'Availability Dates Marked', 'done' => !empty($savedAvailDates), 'href' => '/vendor/index.php?section=calendar'],
+                    ['label' => 'Direct Deposit Details', 'done' => !empty($vendor['bank_name']) && !empty($vendor['account_number']), 'href' => '/vendor/index.php?section=payouts'],
+                    ['label' => 'Profile & Contact Complete', 'done' => !empty($phone) && !empty($streetAddress), 'href' => '/vendor/index.php?section=profile'],
+                ];
+                $readinessDone = count(array_filter($readinessChecks, fn($c) => $c['done']));
+                if ($readinessDone < count($readinessChecks)):
+                ?>
+                    <div class="dashboard-card" style="padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+                        <div>
+                            <div style="font-size: 0.9rem; font-weight: 700; color: var(--text-primary);">
+                                Account Readiness (<?php echo $readinessDone; ?>/<?php echo count($readinessChecks); ?> complete)
+                            </div>
+                            <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px;">
+                                Complete these steps so production can book and pay you without delay.
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <?php foreach ($readinessChecks as $rc): ?>
+                                <a href="<?php echo htmlspecialchars($rc['href']); ?>" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9999px; font-size: 0.76rem; font-weight: 700; text-decoration: none; <?php echo $rc['done'] ? 'background: #ecfdf5; color: #15803d; border: 1px solid #bbf7d0;' : 'background: #f8fafc; color: #334155; border: 1px solid #e2e8f0;'; ?>">
+                                    <i class="fa-solid <?php echo $rc['done'] ? 'fa-circle-check' : 'fa-circle-dot'; ?>"></i>
+                                    <span><?php echo htmlspecialchars($rc['label']); ?></span>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <!-- SPOTLIGHT BANNER: NEXT UPCOMING GIG -->
                 <?php if ($nextGig): ?>
@@ -2319,8 +2353,8 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             <!-- ========================================================= -->
             <?php elseif ($activeSection === 'gigs_done'): ?>
 
-                <div class="section-header-bar">
-                    <div>
+                <div class="section-header-bar" style="align-items: center;">
+                    <div style="flex: 1; min-width: 260px;">
                         <h1 class="section-header-title">Completed Productions (Gigs Done)</h1>
                         <p class="section-header-desc">
                             Archive of all wrapped productions with rate card, shoot date, call sheets, and direct deposit disbursement records.
@@ -2335,12 +2369,9 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                     <div class="dashboard-card" style="text-align: center; padding: 48px 24px;">
                         <i class="fa-solid fa-circle-check" style="font-size: 3rem; color: #cbd5e1; margin-bottom: 16px; display: block;"></i>
                         <h2 style="font-size: 1.25rem; font-weight: 700; color: #0f172a; margin-bottom: 8px;">No Completed Gigs in Archive</h2>
-                        <p style="font-size: 0.92rem; color: #64748b; max-width: 480px; margin: 0 auto 20px;">
-                            Completed productions will be catalogued here once shoot wraps are recorded and deliverables are signed off.
+                        <p style="font-size: 0.92rem; color: #64748b; max-width: 480px; margin: 0 auto;">
+                            Completed productions will be catalogued here once shoot wraps are recorded and deliverables are signed off. Use <strong>Log Completed Gig</strong> above to add one manually.
                         </p>
-                        <button type="button" class="btn-save-primary" onclick="openLogDoneGigModal()">
-                            <i class="fa-solid fa-plus"></i> Log Completed Gig
-                        </button>
                     </div>
                 <?php else: ?>
                     <div class="dashboard-card" style="padding: 0; overflow: hidden;">
@@ -2973,7 +3004,7 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
     </div>
 
     <!-- MODAL: LOG COMPLETED GIG (RATE CARD, DATE, CALL SHEET) -->
-    <div id="logCompletedGigModal" class="modal-backdrop">
+    <div id="logCompletedGigModal" class="modal-overlay">
         <div class="modal-dialog">
             <button type="button" class="modal-close-btn" onclick="closeLogDoneGigModal()" aria-label="Close modal">
                 <i class="fa-solid fa-xmark"></i>
@@ -3190,15 +3221,25 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                 const dd = String(day).padStart(2, '0');
                 const iso = y + '-' + mm + '-' + dd;
                 const isSelected = availSelectedDates.includes(iso);
+                const bookedGigs = (typeof gigsByDateMap !== 'undefined' && gigsByDateMap[iso]) ? gigsByDateMap[iso] : [];
+                const isBooked = bookedGigs.length > 0;
 
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.innerText = day;
+                if (isBooked) {
+                    btn.title = 'Booked shoot: ' + bookedGigs.map(g => g.title).join(', ');
+                }
                 btn.style.cssText = isSelected
                     ? 'height:32px;border-radius:8px;border:1px solid #dc2626;background:#dc2626;color:#ffffff;font-weight:700;font-size:0.8rem;cursor:pointer;'
-                    : 'height:32px;border-radius:8px;border:1px solid #e2e8f0;background:#ffffff;color:#0f172a;font-weight:600;font-size:0.8rem;cursor:pointer;';
+                    : (isBooked
+                        ? 'height:32px;border-radius:8px;border:1px dashed #f59e0b;background:#fffbeb;color:#92400e;font-weight:700;font-size:0.8rem;cursor:pointer;'
+                        : 'height:32px;border-radius:8px;border:1px solid #e2e8f0;background:#ffffff;color:#0f172a;font-weight:600;font-size:0.8rem;cursor:pointer;');
                 btn.onclick = function(ev) {
                     ev.stopPropagation();
+                    if (isBooked && !isSelected && !confirm('You already have a scheduled shoot on ' + iso + '. Mark this date available anyway?')) {
+                        return;
+                    }
                     toggleAvailDate(iso);
                 };
                 gridEl.appendChild(btn);
