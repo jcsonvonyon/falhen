@@ -810,6 +810,21 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             max-width: 1400px;
             width: 100%;
             margin: 0;
+            flex-grow: 1;
+        }
+
+        .main-content-footer {
+            margin-top: auto;
+            padding: 18px 32px;
+            border-top: 1px solid var(--card-border);
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 0.78rem;
+            color: var(--text-secondary);
         }
 
         .section-header-bar {
@@ -1876,9 +1891,6 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                 <i class="fa-solid fa-right-from-bracket"></i>
                 <span>Sign Out of Portal</span>
             </a>
-            <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 4px;">
-                Henad Innovations &amp; Global Services LLC
-            </div>
         </div>
     </aside>
 
@@ -2930,6 +2942,11 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             <?php endif; ?>
 
         </div>
+
+        <footer class="main-content-footer">
+            <span>&copy; <?php echo date('Y'); ?> Henad Innovations &amp; Global Services LLC</span>
+            <span style="font-weight: 600; color: var(--text-muted);">Version 1.0.0</span>
+        </footer>
 
         <!-- MOBILE BOTTOM NAVIGATION (Ergonomic Thumb-Zone Navigation) -->
         <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Mobile Navigation">
