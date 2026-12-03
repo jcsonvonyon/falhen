@@ -158,7 +158,7 @@ if (!function_exists('falhenRenderAntiSpamScript')) {
                             if (targetEl.getAttribute('data-fp-bound') === '1') return;
                             targetEl.setAttribute('data-fp-bound', '1');
                             var subj = targetEl.getAttribute('data-fp-s') || '';
-                            targetEl.setAttribute('href', 'mailto:' + emailAddr + (subj ? ('?subject=' + encodeURIComponent(subj)) : ''));
+                            targetEl.setAttribute('href', 'mail' + 'to:' + emailAddr + (subj ? ('?subject=' + encodeURIComponent(subj)) : ''));
                         };
                         (function(targetEl, emailAddr) {
                             targetEl.addEventListener('pointerenter', function() { bindHref(targetEl, emailAddr); }, { once: true });
