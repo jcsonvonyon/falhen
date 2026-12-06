@@ -15,8 +15,8 @@ if ($uri === '/sitemap.xml') {
     return;
 }
 
-// Redirect direct .php requests to clean extensionless URLs (e.g. /contact.php -> /contact)
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && preg_match('#^/(.+)\.php$#', $uri, $matches) && !str_starts_with($uri, '/api/')) {
+// Redirect direct .php requests to clean extensionless URLs (exclude /api/, /admin/, /vendor/ like .htaccess)
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && preg_match('#^/(.+)\.php$#', $uri, $matches) && !str_starts_with($uri, '/api/') && !str_starts_with($uri, '/admin/') && !str_starts_with($uri, '/vendor/')) {
     $cleanPath = '/' . $matches[1];
     $queryString = !empty($_SERVER['QUERY_STRING']) ? '?' . $_SERVER['QUERY_STRING'] : '';
     header("Location: " . $cleanPath . $queryString, true, 301);
@@ -72,6 +72,22 @@ if ($uri === '/client-portal' || $uri === '/client-portal/') {
 }
 if ($uri === '/dashboard' || $uri === '/dashboard/' || $uri === '/admin/login' || $uri === '/admin/login/') {
     require __DIR__ . '/admin/login.php';
+    return;
+}
+if ($uri === '/admin/logout' || $uri === '/admin/logout/') {
+    $_GET['action'] = 'logout';
+    require __DIR__ . '/admin/login.php';
+    return;
+}
+if ($uri === '/admin' || $uri === '/admin/') {
+    require __DIR__ . '/admin/index.php';
+    return;
+}
+if (preg_match('#^/admin/([a-zA-Z0-9_-]+)/?$#', $uri, $matches)) {
+    if ($matches[1] !== 'index') {
+        $_GET['section'] = $matches[1];
+    }
+    require __DIR__ . '/admin/index.php';
     return;
 }
 
