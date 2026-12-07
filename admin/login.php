@@ -1131,6 +1131,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+if (!function_exists('loginSvgIcon')) {
+    function loginSvgIcon($name, $id = '', $extraStyle = '') {
+        $paths = [
+            'shield'      => '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+            'image'       => '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+            'id-card'     => '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2"/><path d="M14 10h4M14 14h4"/>',
+            'arrow-left'  => '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+            'arrow-right' => '<path d="M5 12h14M12 5l7 7-7 7"/>',
+            'lock'        => '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+            'lock-open'   => '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+            'eye'         => '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+            'user'        => '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+            'user-plus'   => '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>',
+            'user-shield' => '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M19 10l3 1v3c0 2-1.5 3.5-3 4-1.5-.5-3-2-3-4v-3l3-1z"/>',
+            'user-tag'    => '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+            'key'         => '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+            'send'        => '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+            'rotate'      => '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+            'grid'        => '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+            'mail-open'   => '<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>',
+            'alert'       => '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+            'check'       => '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'
+        ];
+        $body = $paths[$name] ?? $paths['shield'];
+        $idAttr = $id !== '' ? ' id="' . htmlspecialchars($id, ENT_QUOTES, 'UTF-8') . '"' : '';
+        $styleAttr = $extraStyle !== '' ? ' style="' . htmlspecialchars($extraStyle, ENT_QUOTES, 'UTF-8') . '"' : '';
+        return '<svg' . $idAttr . ' class="login-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' . $styleAttr . '>' . $body . '</svg>';
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -1147,12 +1176,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sign in to Falhen Productions Staff, Client Gallery, and Vendor Portals.">
     <title>Sign In &mdash; Falhen Productions</title>
     <link rel="icon" type="image/png" href="/assets/img/icons/favicon.png">
     <link rel="shortcut icon" type="image/png" href="/assets/img/icons/favicon.png">
     <link rel="apple-touch-icon" href="/assets/img/icons/favicon.png">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    </noscript>
     <style>
         :root {
             --bg-dark: #080b11;
@@ -1161,8 +1195,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             --card-border: #1e293b;
             --card-border-hover: rgba(239, 68, 68, 0.45);
             --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --text-muted: #64748b;
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
             --accent-red: #ef4444;
             --accent-red-dark: #dc2626;
             --accent-red-bg: rgba(239, 68, 68, 0.12);
@@ -1171,12 +1205,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             --focus-ring: rgba(239, 68, 68, 0.25);
         }
 
+        .login-svg {
+            width: 1em;
+            height: 1em;
+            display: inline-block;
+            vertical-align: -0.125em;
+            flex-shrink: 0;
+        }
+
         html, body {
-            height: 100%;
-            min-height: 100vh;
+            min-height: 100%;
             margin: 0;
             padding: 0;
-            overflow: hidden; /* Guarantees no scrollbars */
+            overflow-x: hidden;
+            overflow-y: auto;
             background-color: var(--bg-dark);
             color: var(--text-primary);
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -1184,8 +1226,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .viewport-wrapper {
-            height: 100vh;
-            width: 100vw;
+            min-height: 100dvh;
+            width: 100%;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -1203,8 +1245,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .top-logo-bar img {
-            height: 36px;
-            width: auto;
+            height: 45px;
+            width: 51px;
             object-fit: contain;
         }
 
@@ -1461,23 +1503,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             border-color: var(--accent-red);
         }
 
+        .input-relative .form-input {
+            padding-right: 48px;
+        }
+
         .toggle-password-btn {
             position: absolute;
-            right: 12px;
+            right: 2px;
             background: none;
             border: none;
             color: var(--text-muted);
-            font-size: 0.95rem;
+            font-size: 1rem;
             cursor: pointer;
-            padding: 4px;
-            display: flex;
+            padding: 10px;
+            min-width: 44px;
+            min-height: 44px;
+            border-radius: 6px;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
             transition: color 0.2s;
         }
 
-        .toggle-password-btn:hover {
-            color: var(--text-secondary);
+        .toggle-password-btn:hover,
+        .toggle-password-btn:focus-visible {
+            color: var(--text-primary);
         }
 
         .helper-text {
@@ -1524,14 +1574,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .custom-checkbox:checked {
             background-color: var(--accent-red-dark);
             border-color: var(--accent-red);
-        }
-
-        .custom-checkbox:checked::before {
-            content: "\f00c";
-            font-family: "Font Awesome 6 Free";
-            font-weight: 900;
-            color: #ffffff;
-            font-size: 0.65rem;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: 11px 11px;
         }
 
         /* Submit Button */
@@ -1612,19 +1658,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             width: 100%;
             text-align: center;
             font-size: 0.78rem;
-            color: #475569;
+            color: #94a3b8;
             flex-shrink: 0;
             padding-bottom: 8px;
         }
 
         .bottom-footer a {
-            color: #475569;
+            color: #94a3b8;
             text-decoration: none;
             transition: color 0.2s;
         }
 
         .bottom-footer a:hover {
-            color: var(--text-secondary);
+            color: #f8fafc;
         }
 
         .alert-box {
@@ -1685,27 +1731,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="viewport-wrapper">
 
         <!-- Top Brand Logo -->
-        <div class="top-logo-bar">
-            <a href="/">
-                <img src="/assets/img/icons/logo.png" alt="Falhen Logo">
+        <header class="top-logo-bar">
+            <a href="/" aria-label="Falhen Productions Home">
+                <img src="/assets/img/icons/logo-102.png" alt="Falhen Logo" width="51" height="45" decoding="async">
             </a>
-        </div>
+        </header>
 
         <!-- Center Main Content -->
-        <div class="center-content">
+        <main class="center-content" id="main-content">
             <div id="loginContainer" class="main-card-container <?php echo ($view === 'choice') ? 'wide' : 'narrow'; ?>">
 
                 <!-- Alert Messages -->
                 <?php if ($error): ?>
-                    <div class="alert-box alert-error">
-                        <i class="fa-solid fa-circle-exclamation"></i>
+                    <div class="alert-box alert-error" role="alert">
+                        <?php echo loginSvgIcon('alert'); ?>
                         <div><?php echo htmlspecialchars($error); ?></div>
                     </div>
                 <?php endif; ?>
 
                 <?php if ($success): ?>
-                    <div class="alert-box alert-success">
-                        <i class="fa-solid fa-circle-check"></i>
+                    <div class="alert-box alert-success" role="status">
+                        <?php echo loginSvgIcon('check'); ?>
                         <div><?php echo htmlspecialchars($success); ?></div>
                     </div>
                 <?php endif; ?>
@@ -1717,9 +1763,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     <div class="portal-grid">
                         <!-- Staff Portal Card (Top Full-Width Card) -->
-                        <div class="portal-card portal-card-featured" onclick="switchView('staff')">
+                        <div class="portal-card portal-card-featured" role="button" tabindex="0" onclick="switchView('staff')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchView('staff');}">
                             <div class="portal-icon-box">
-                                <i class="fa-solid fa-shield-halved"></i>
+                                <?php echo loginSvgIcon('shield'); ?>
                             </div>
                             <div class="portal-card-content">
                                 <h2 class="portal-card-title">Staff Portal</h2>
@@ -1728,18 +1774,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
 
                         <!-- Client Gallery Card -->
-                        <div class="portal-card portal-card-client" onclick="switchView('client')">
-                            <div class="portal-icon-box" style="background: rgba(37, 99, 235, 0.12); border-color: rgba(37, 99, 235, 0.35); color: #3b82f6;">
-                                <i class="fa-regular fa-image"></i>
+                        <div class="portal-card portal-card-client" role="button" tabindex="0" onclick="switchView('client')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchView('client');}">
+                            <div class="portal-icon-box" style="background: rgba(37, 99, 235, 0.12); border-color: rgba(37, 99, 235, 0.35); color: #60a5fa;">
+                                <?php echo loginSvgIcon('image'); ?>
                             </div>
                             <h2 class="portal-card-title">Client Gallery</h2>
                             <p class="portal-card-desc">View &amp; download your private photo gallery with your email</p>
                         </div>
 
                         <!-- Vendor Portal Card -->
-                        <div class="portal-card portal-card-vendor" onclick="switchView('vendor')">
-                            <div class="portal-icon-box" style="background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
-                                <i class="fa-solid fa-id-card-clip"></i>
+                        <div class="portal-card portal-card-vendor" role="button" tabindex="0" onclick="switchView('vendor')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchView('vendor');}">
+                            <div class="portal-icon-box" style="background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.35); color: #34d399;">
+                                <?php echo loginSvgIcon('id-card'); ?>
                             </div>
                             <h2 class="portal-card-title">Vendor Portal</h2>
                             <p class="portal-card-desc">Contractors, interns &amp; volunteers &mdash; sign in to dashboard, view agreements &amp; payouts</p>
@@ -1748,7 +1794,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     <div style="text-align: center; margin-top: 24px;">
                         <a href="/" class="back-link-left" style="margin-bottom: 0; align-self: center;">
-                            <i class="fa-solid fa-arrow-left"></i> Back to website
+                            <?php echo loginSvgIcon('arrow-left'); ?> Back to website
                         </a>
                     </div>
                 </div>
@@ -1758,12 +1804,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     
                     <!-- Back Link Left-Aligned Above Shield Icon -->
                     <a href="#" onclick="switchView('choice'); return false;" class="back-link-left">
-                        <i class="fa-solid fa-arrow-left"></i> Back
+                        <?php echo loginSvgIcon('arrow-left'); ?> Back
                     </a>
 
                     <!-- Shield Badge Icon -->
                     <div class="shield-icon-box">
-                        <i class="fa-solid fa-shield-halved"></i>
+                        <?php echo loginSvgIcon('shield'); ?>
                     </div>
 
                     <h1 class="section-title">Staff Sign In</h1>
@@ -1788,7 +1834,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 autocomplete="username"
                             >
                             <div class="helper-text">
-                                <i class="fa-solid fa-lock"></i> Restricted to firstname.lastname@falhen.com accounts
+                                <?php echo loginSvgIcon('lock'); ?> Restricted to firstname.lastname@falhen.com accounts
                             </div>
                         </div>
 
@@ -1805,8 +1851,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     required 
                                     autocomplete="current-password"
                                 >
-                                <button type="button" class="toggle-password-btn" id="togglePasswordBtn" title="Toggle password visibility">
-                                    <i class="fa-regular fa-eye" id="togglePasswordIcon"></i>
+                                <button type="button" class="toggle-password-btn" id="togglePasswordBtn" aria-label="Show password" aria-pressed="false" title="Toggle password visibility">
+                                    <?php echo loginSvgIcon('eye', 'togglePasswordIcon'); ?>
                                 </button>
                             </div>
                         </div>
@@ -1827,7 +1873,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <!-- Forgot Password Link -->
                         <div class="forgot-link-wrapper">
                             <a href="#" onclick="switchView('forgot'); return false;" class="forgot-link">
-                                <i class="fa-solid fa-lock"></i> Forgot password?
+                                <?php echo loginSvgIcon('lock'); ?> Forgot password?
                             </a>
                         </div>
                     </form>
@@ -1838,7 +1884,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="account-setup-container">
                         <p class="setup-prompt-text">New to the portal? Have an invite?</p>
                         <a href="#" onclick="switchView('setup'); return false;" class="setup-action-link">
-                            <i class="fa-solid fa-user"></i> Set up your account
+                            <?php echo loginSvgIcon('user'); ?> Set up your account
                         </a>
                     </div>
                 </div>
@@ -1846,11 +1892,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- VIEW 2: FORGOT PASSWORD FORM (OTP TO ALT_EMAIL) -->
                 <div id="forgotView" class="view-section <?php echo ($view === 'forgot') ? 'active' : ''; ?>">
                     <a href="#" onclick="switchView('staff'); return false;" class="back-link-left">
-                        <i class="fa-solid fa-arrow-left"></i> Back to Staff Sign In
+                        <?php echo loginSvgIcon('arrow-left'); ?> Back to Staff Sign In
                     </a>
 
                     <div style="width: 52px; height: 52px; border-radius: 50%; background: rgba(239, 68, 68, 0.15); color: #ef4444; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; margin: 0 auto 12px auto; border: 1px solid rgba(239, 68, 68, 0.35);">
-                        <i class="fa-solid fa-key"></i>
+                        <?php echo loginSvgIcon('key'); ?>
                     </div>
 
                     <h1 class="section-title" style="font-size: 1.4rem;">Reset Credentials</h1>
@@ -1864,12 +1910,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <label for="reset_target" class="form-label">Staff Email, Username, or Recovery Email</label>
                             <input type="text" id="reset_target" name="reset_target" class="form-input" placeholder="firstname.lastname@falhen.com, username, or recovery email" required autofocus>
                             <div class="helper-text" style="margin-top: 6px;">
-                                <i class="fa-solid fa-shield-halved" style="color: #ef4444;"></i> OTP is dispatched to your registered external recovery email (with automatic @falhen.com failover).
+                                <?php echo loginSvgIcon('shield', '', 'color:#ef4444;'); ?> OTP is dispatched to your registered external recovery email (with automatic @falhen.com failover).
                             </div>
                         </div>
 
                         <button type="submit" class="btn-submit" style="margin-top: 10px; background: #dc2626;">
-                            <i class="fa-solid fa-paper-plane"></i> Send 6-Digit Security OTP
+                            <?php echo loginSvgIcon('send'); ?> Send 6-Digit Security OTP
                         </button>
                     </form>
                 </div>
@@ -1877,11 +1923,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- VIEW 2B: VERIFY OTP & RESET USERNAME / PASSWORD -->
                 <div id="reset_otp_verifyView" class="view-section <?php echo ($view === 'reset_otp_verify') ? 'active' : ''; ?>">
                     <a href="#" onclick="switchView('staff'); return false;" class="back-link-left">
-                        <i class="fa-solid fa-arrow-left"></i> Back to Sign In
+                        <?php echo loginSvgIcon('arrow-left'); ?> Back to Sign In
                     </a>
 
                     <div style="width: 56px; height: 56px; border-radius: 50%; background: rgba(239, 68, 68, 0.15); color: #ef4444; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin: 0 auto 14px auto; border: 1px solid rgba(239, 68, 68, 0.35);">
-                        <i class="fa-solid fa-user-shield"></i>
+                        <?php echo loginSvgIcon('user-shield'); ?>
                     </div>
 
                     <h1 class="section-title" style="font-size: 1.35rem;">Security OTP Verification</h1>
@@ -1889,15 +1935,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         Enter the 6-digit OTP code sent to your registered recovery email to update your username and password.
                     </p>
 
-                    <div style="background: #0d121d; border: 1px solid #1e293b; padding: 12px; border-radius: 10px; margin-bottom: 18px; font-size: 0.86rem; color: #94a3b8; width: 100%; box-sizing: border-box; text-align: left;">
-                        <div style="font-size: 0.76rem; font-weight: 700; text-transform: uppercase; color: #ef4444; letter-spacing: 0.8px; margin-bottom: 4px;">Target Staff Account</div>
+                    <div style="background: #0d121d; border: 1px solid #1e293b; padding: 12px; border-radius: 10px; margin-bottom: 18px; font-size: 0.86rem; color: #cbd5e1; width: 100%; box-sizing: border-box; text-align: left;">
+                        <div style="font-size: 0.76rem; font-weight: 700; text-transform: uppercase; color: #f87171; letter-spacing: 0.8px; margin-bottom: 4px;">Target Staff Account</div>
                         <div style="color: #ffffff; font-weight: 600; font-family: monospace;">
                             <?php echo htmlspecialchars($_SESSION['reset_pending_username'] ?? 'Staff Member'); ?>
                             <?php if (!empty($_SESSION['reset_pending_email'])): ?>
-                                <span style="color: #64748b; font-weight: 400;">(<?php echo htmlspecialchars($_SESSION['reset_pending_email']); ?>)</span>
+                                <span style="color: #94a3b8; font-weight: 400;">(<?php echo htmlspecialchars($_SESSION['reset_pending_email']); ?>)</span>
                             <?php endif; ?>
                         </div>
-                        <div style="margin-top: 6px; font-size: 0.82rem; color: #94a3b8;">
+                        <div style="margin-top: 6px; font-size: 0.82rem; color: #cbd5e1;">
                             Recovery Mail (OTP): <strong style="color: #38bdf8;"><?php echo htmlspecialchars(maskEmailForDisplay($_SESSION['reset_pending_alt_email'] ?? 'Recovery Address')); ?></strong>
                         </div>
                     </div>
@@ -1917,7 +1963,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <label for="new_username" class="form-label">Staff Username (Update or Keep)</label>
                             <input type="text" id="new_username" name="new_username" class="form-input" value="<?php echo htmlspecialchars($_SESSION['reset_pending_username'] ?? ''); ?>" required autocomplete="username">
                             <div class="helper-text">
-                                <i class="fa-solid fa-user-tag"></i> 3-50 alphanumeric characters, dots, dashes, or underscores.
+                                <?php echo loginSvgIcon('user-tag'); ?> 3-50 alphanumeric characters, dots, dashes, or underscores.
                             </div>
                         </div>
 
@@ -1926,8 +1972,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <label for="reset_new_password" class="form-label">New Password</label>
                             <div class="input-relative">
                                 <input type="password" id="reset_new_password" name="new_password" class="form-input" placeholder="At least 6 characters" minlength="6" required autocomplete="new-password">
-                                <button type="button" class="toggle-password-btn" onclick="togglePassVisibility('reset_new_password', 'toggleResetNewPassIcon')" title="Toggle password visibility">
-                                    <i class="fa-regular fa-eye" id="toggleResetNewPassIcon"></i>
+                                <button type="button" class="toggle-password-btn" aria-label="Show password" aria-pressed="false" onclick="togglePassVisibility('reset_new_password', 'toggleResetNewPassIcon', this)" title="Toggle password visibility">
+                                    <?php echo loginSvgIcon('eye', 'toggleResetNewPassIcon'); ?>
                                 </button>
                             </div>
                         </div>
@@ -1937,22 +1983,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <label for="reset_confirm_password" class="form-label">Confirm New Password</label>
                             <div class="input-relative">
                                 <input type="password" id="reset_confirm_password" name="confirm_password" class="form-input" placeholder="Re-enter new password" minlength="6" required autocomplete="new-password">
-                                <button type="button" class="toggle-password-btn" onclick="togglePassVisibility('reset_confirm_password', 'toggleResetConfPassIcon')" title="Toggle password visibility">
-                                    <i class="fa-regular fa-eye" id="toggleResetConfPassIcon"></i>
+                                <button type="button" class="toggle-password-btn" aria-label="Show password" aria-pressed="false" onclick="togglePassVisibility('reset_confirm_password', 'toggleResetConfPassIcon', this)" title="Toggle password visibility">
+                                    <?php echo loginSvgIcon('eye', 'toggleResetConfPassIcon'); ?>
                                 </button>
                             </div>
                         </div>
 
                         <button type="submit" class="btn-submit" style="margin-top: 16px; background: #dc2626;">
-                            <i class="fa-solid fa-lock-open"></i> Verify OTP &amp; Update Credentials
+                            <?php echo loginSvgIcon('lock-open'); ?> Verify OTP &amp; Update Credentials
                         </button>
                     </form>
 
                     <form method="POST" action="?view=reset_otp_verify" style="width: 100%; margin-top: 14px;">
                         <input type="hidden" name="action" value="resend_reset_otp">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>">
-                        <button type="submit" style="background: none; border: none; color: #94a3b8; font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#94a3b8'">
-                            <i class="fa-solid fa-rotate"></i> Didn't receive OTP? Resend code
+                        <button type="submit" style="background: none; border: none; color: #cbd5e1; font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" onmouseover="this.style.color='#f87171'" onmouseout="this.style.color='#cbd5e1'">
+                            <?php echo loginSvgIcon('rotate'); ?> Didn't receive OTP? Resend code
                         </button>
                     </form>
                 </div>
@@ -1960,7 +2006,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- VIEW 3: ACCOUNT SETUP FORM -->
                 <div id="setupView" class="view-section <?php echo ($view === 'setup') ? 'active' : ''; ?>">
                     <a href="#" onclick="switchView('staff'); return false;" class="back-link-centered">
-                        <i class="fa-solid fa-arrow-left"></i> Back to Staff Sign In
+                        <?php echo loginSvgIcon('arrow-left'); ?> Back to Staff Sign In
                     </a>
 
                     <h1 class="section-title" style="font-size: 1.4rem;">Set Up Your Account</h1>
@@ -1989,12 +2035,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- VIEW 4: CLIENT GALLERY PORTAL -->
                 <div id="clientView" class="view-section <?php echo ($view === 'client') ? 'active' : ''; ?>">
                     <a href="#" onclick="switchView('choice'); return false;" class="back-link-centered">
-                        <i class="fa-solid fa-arrow-left"></i> Back to Portal Selection
+                        <?php echo loginSvgIcon('arrow-left'); ?> Back to Portal Selection
                     </a>
 
                     <!-- Client Badge Icon in Blue -->
-                    <div class="shield-icon-box" style="background: rgba(37, 99, 235, 0.15); border-color: rgba(37, 99, 235, 0.35); color: #3b82f6;">
-                        <i class="fa-regular fa-image"></i>
+                    <div class="shield-icon-box" style="background: rgba(37, 99, 235, 0.15); border-color: rgba(37, 99, 235, 0.35); color: #60a5fa;">
+                        <?php echo loginSvgIcon('image'); ?>
                     </div>
 
                     <h1 class="section-title" style="font-size: 1.4rem;">Client Gallery Portal</h1>
@@ -2018,8 +2064,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="form-divider-line"></div>
                     <div class="account-setup-container">
                         <p class="setup-prompt-text">Or browse directly on the Client Portal subdomain:</p>
-                        <a href="/client-portal.php" class="setup-action-link" style="color: #ef4444;">
-                            <i class="fa-solid fa-table-cells-large"></i> Launch Client Portal (client.falhen.com)
+                        <a href="/client-portal" class="setup-action-link" style="color: #f87171;">
+                            <?php echo loginSvgIcon('grid'); ?> Launch Client Portal (client.falhen.com)
                         </a>
                     </div>
                 </div>
@@ -2028,12 +2074,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div id="vendorView" class="view-section <?php echo ($view === 'vendor') ? 'active' : ''; ?>">
                     <!-- Back Link Left-Aligned -->
                     <a href="#" onclick="switchView('choice'); return false;" class="back-link-left">
-                        <i class="fa-solid fa-arrow-left"></i> Back
+                        <?php echo loginSvgIcon('arrow-left'); ?> Back
                     </a>
 
                     <!-- Vendor Badge Icon -->
-                    <div class="shield-icon-box" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
-                        <i class="fa-solid fa-id-card-clip"></i>
+                    <div class="shield-icon-box" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #34d399;">
+                        <?php echo loginSvgIcon('id-card'); ?>
                     </div>
 
                     <h1 class="section-title">Vendor Portal</h1>
@@ -2071,14 +2117,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     required
                                 >
                             </div>
-                            <div style="font-size: 0.76rem; color: #64748b; margin-top: 6px;">
+                            <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 6px;">
                                 Use the Reference Code received upon onboarding, or your personal account password.
                             </div>
                         </div>
 
                         <!-- Submit Button -->
-                        <button type="submit" class="btn-submit" style="background: #10b981;">
-                            Sign In to Portal <i class="fa-solid fa-arrow-right" style="margin-left: 6px;"></i>
+                        <button type="submit" class="btn-submit" style="background: #047857;">
+                            Sign In to Portal <?php echo loginSvgIcon('arrow-right', '', 'margin-left:6px;'); ?>
                         </button>
                     </form>
 
@@ -2087,8 +2133,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <!-- Footer Callout -->
                     <div class="account-setup-container">
                         <p class="setup-prompt-text">Not onboarded yet?</p>
-                        <a href="/vendor-onboarding.php" class="setup-action-link" style="color: #10b981;">
-                            <i class="fa-solid fa-user-plus"></i> Complete Vendor Onboarding
+                        <a href="/vendor-onboarding" class="setup-action-link" style="color: #34d399;">
+                            <?php echo loginSvgIcon('user-plus'); ?> Complete Vendor Onboarding
                         </a>
                     </div>
                 </div>
@@ -2096,11 +2142,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- VIEW 5: ACCOUNT ACTIVATION CODE ENTRY -->
                 <div id="activationView" class="view-section <?php echo ($view === 'activation') ? 'active' : ''; ?>">
                     <a href="#" onclick="switchView('staff'); return false;" class="back-link-left">
-                        <i class="fa-solid fa-arrow-left"></i> Back to Sign In
+                        <?php echo loginSvgIcon('arrow-left'); ?> Back to Sign In
                     </a>
 
                     <div style="width: 56px; height: 56px; border-radius: 50%; background: rgba(239, 68, 68, 0.15); color: #ef4444; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin: 0 auto 14px auto; border: 1px solid rgba(239, 68, 68, 0.35);">
-                        <i class="fa-solid fa-shield-halved"></i>
+                        <?php echo loginSvgIcon('shield'); ?>
                     </div>
 
                     <h1 class="section-title" style="font-size: 1.35rem;">Account Activation Required</h1>
@@ -2108,8 +2154,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         A 6-digit activation code was sent to your alternative email address:
                     </p>
 
-                    <div style="background: #0d121d; border: 1px solid #1e293b; padding: 12px; border-radius: 10px; margin-bottom: 20px; font-size: 0.86rem; color: #94a3b8; width: 100%; box-sizing: border-box; text-align: center;">
-                        <i class="fa-solid fa-envelope-open-text" style="color: #3b82f6; margin-right: 6px;"></i>
+                    <div style="background: #0d121d; border: 1px solid #1e293b; padding: 12px; border-radius: 10px; margin-bottom: 20px; font-size: 0.86rem; color: #cbd5e1; width: 100%; box-sizing: border-box; text-align: center;">
+                        <?php echo loginSvgIcon('mail-open', '', 'color:#60a5fa;margin-right:6px;'); ?>
                         <strong><?php echo htmlspecialchars(maskEmailForDisplay($pendingAltEmail ?? 'Alternative Email')); ?></strong>
                     </div>
 
@@ -2124,7 +2170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
 
                         <button type="submit" class="btn-submit" style="margin-top: 12px; background: #dc2626;">
-                            <i class="fa-solid fa-lock-open"></i> Verify &amp; Activate Account
+                            <?php echo loginSvgIcon('lock-open'); ?> Verify &amp; Activate Account
                         </button>
                     </form>
 
@@ -2132,8 +2178,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <input type="hidden" name="action" value="resend_activation_code">
                         <input type="hidden" name="activation_user" value="<?php echo htmlspecialchars($pendingActivationUser ?? ''); ?>">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>">
-                        <button type="submit" style="background: none; border: none; color: #94a3b8; font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#94a3b8'">
-                            <i class="fa-solid fa-paper-plane"></i> Didn't get code? Resend to alternative email
+                        <button type="submit" style="background: none; border: none; color: #cbd5e1; font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" onmouseover="this.style.color='#f87171'" onmouseout="this.style.color='#cbd5e1'">
+                            <?php echo loginSvgIcon('send'); ?> Didn't get code? Resend to alternative email
                         </button>
                     </form>
                 </div>
@@ -2141,18 +2187,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- VIEW 7: CREATE / SET ACCOUNT PASSWORD FORM -->
                 <div id="set_passwordView" class="view-section <?php echo ($view === 'set_password') ? 'active' : ''; ?>">
                     <a href="#" onclick="switchView('<?php echo !empty($_SESSION['pending_vendor_password_setup']) ? 'vendor' : 'staff'; ?>'); return false;" class="back-link-left">
-                        <i class="fa-solid fa-arrow-left"></i> Back to Sign In
+                        <?php echo loginSvgIcon('arrow-left'); ?> Back to Sign In
                     </a>
 
-                    <div class="shield-icon-box" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
-                        <i class="fa-solid fa-key"></i>
+                    <div class="shield-icon-box" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #34d399;">
+                        <?php echo loginSvgIcon('key'); ?>
                     </div>
 
                     <h1 class="section-title">Create Password</h1>
                     <p class="section-subtitle">Set a secure password to complete your account setup</p>
 
                     <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 10px; padding: 10px 14px; margin-bottom: 20px; font-size: 0.88rem; color: #6ee7b7; text-align: center; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; box-sizing: border-box;">
-                        <i class="fa-solid fa-circle-check" style="color: #10b981;"></i>
+                        <?php echo loginSvgIcon('check', '', 'color:#34d399;'); ?>
                         <span>Verified Account: <strong style="color: #ffffff;"><?php echo htmlspecialchars($verifiedEmail !== '' ? $verifiedEmail : 'Your Account'); ?></strong></span>
                     </div>
 
@@ -2175,12 +2221,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     required 
                                     autocomplete="new-password"
                                 >
-                                <button type="button" class="toggle-password-btn" onclick="togglePassVisibility('new_account_password', 'toggleNewPassIcon')" title="Toggle password visibility">
-                                    <i class="fa-regular fa-eye" id="toggleNewPassIcon"></i>
+                                <button type="button" class="toggle-password-btn" aria-label="Show password" aria-pressed="false" onclick="togglePassVisibility('new_account_password', 'toggleNewPassIcon', this)" title="Toggle password visibility">
+                                    <?php echo loginSvgIcon('eye', 'toggleNewPassIcon'); ?>
                                 </button>
                             </div>
                             <div class="helper-text">
-                                <i class="fa-solid fa-lock"></i> Minimum 6 characters (letters and numbers recommended)
+                                <?php echo loginSvgIcon('lock'); ?> Minimum 6 characters (letters and numbers recommended)
                             </div>
                         </div>
 
@@ -2198,43 +2244,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     required 
                                     autocomplete="new-password"
                                 >
-                                <button type="button" class="toggle-password-btn" onclick="togglePassVisibility('confirm_account_password', 'toggleConfirmPassIcon')" title="Toggle password visibility">
-                                    <i class="fa-regular fa-eye" id="toggleConfirmPassIcon"></i>
+                                <button type="button" class="toggle-password-btn" aria-label="Show password" aria-pressed="false" onclick="togglePassVisibility('confirm_account_password', 'toggleConfirmPassIcon', this)" title="Toggle password visibility">
+                                    <?php echo loginSvgIcon('eye', 'toggleConfirmPassIcon'); ?>
                                 </button>
                             </div>
                         </div>
 
                         <!-- Submit Button -->
-                        <button type="submit" class="btn-submit" style="margin-top: 10px; background: #10b981; border-color: #10b981;">
-                            <i class="fa-solid fa-circle-check" style="margin-right: 6px;"></i> Set Password &amp; Sign In
+                        <button type="submit" class="btn-submit" style="margin-top: 10px; background: #047857; border-color: #047857;">
+                            <?php echo loginSvgIcon('check', '', 'margin-right:6px;'); ?> Set Password &amp; Sign In
                         </button>
                     </form>
                 </div>
 
             </div>
-        </div>
+        </main>
 
         <!-- Bottom Fixed Footer Exactly Matching Design -->
         <footer class="bottom-footer">
-            &copy; 2026 Falhen Productions. <a href="/privacy.php">Privacy</a> &middot; <a href="/terms.php">Terms</a>
+            &copy; 2026 Falhen Productions. <a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a>
         </footer>
 
     </div>
 
     <script>
-        // Helper to toggle password visibility
-        function togglePassVisibility(inputId, iconId) {
+        const EYE_OPEN_PATHS = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+        const EYE_SLASH_PATHS = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
+
+        // Helper to toggle password visibility + accessible state
+        function togglePassVisibility(inputId, iconId, btnEl) {
             const input = document.getElementById(inputId);
             const icon = document.getElementById(iconId);
             if (!input || !icon) return;
             const isPass = input.getAttribute('type') === 'password';
             input.setAttribute('type', isPass ? 'text' : 'password');
-            if (isPass) {
-                icon.classList.remove('fa-eye');
-                icon.classList.add('fa-eye-slash');
-            } else {
-                icon.classList.remove('fa-eye-slash');
-                icon.classList.add('fa-eye');
+            icon.innerHTML = isPass ? EYE_SLASH_PATHS : EYE_OPEN_PATHS;
+            const btn = btnEl || icon.closest('button');
+            if (btn) {
+                btn.setAttribute('aria-label', isPass ? 'Hide password' : 'Show password');
+                btn.setAttribute('aria-pressed', isPass ? 'true' : 'false');
             }
         }
 
@@ -2245,7 +2293,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (toggleBtn && passwordInput && toggleIcon) {
             toggleBtn.addEventListener('click', function () {
-                togglePassVisibility('password', 'togglePasswordIcon');
+                togglePassVisibility('password', 'togglePasswordIcon', toggleBtn);
             });
         }
 
