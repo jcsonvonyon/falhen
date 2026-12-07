@@ -280,7 +280,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!validateCSRFToken($submittedToken)) {
         $error = 'Invalid security token. Please refresh the page and try again.';
-        $view = 'staff';
+        $actionViewMap = [
+            'forgot_password' => 'forgot',
+            'verify_reset_otp' => 'reset_otp_verify',
+            'resend_reset_otp' => 'reset_otp_verify',
+            'activate_account' => 'activation',
+            'resend_activation_code' => 'activation',
+            'set_account_password' => 'set_password',
+            'setup_account' => 'setup',
+        ];
+        if (isset($actionViewMap[$postAction])) {
+            $view = $actionViewMap[$postAction];
+        } elseif (!empty($_POST['portal_type']) && in_array($_POST['portal_type'], ['staff', 'vendor', 'client'], true)) {
+            $view = $_POST['portal_type'];
+        } elseif (!empty($_GET['view']) && in_array($_GET['view'], ['choice', 'staff', 'vendor', 'client', 'forgot', 'reset_otp_verify', 'setup', 'activation', 'set_password'], true)) {
+            $view = $_GET['view'];
+        } else {
+            $view = 'staff';
+        }
     } else if ($postAction === 'login') {
         $emailOrUser = sanitizeInput($_POST['email'] ?? $_POST['username'] ?? '');
         $password = $_POST['password'] ?? '';

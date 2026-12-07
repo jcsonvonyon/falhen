@@ -24823,79 +24823,70 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 ?>
 
                 <!-- SECTION HEADER -->
-                <div class="section-header-bar" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid #f1f5f9;">
-                    <div style="max-width: 650px;">
-                        <div style="display: inline-flex; align-items: center; gap: 6px; background: #fff1f2; color: #e11d48; border: 1px solid #fecdd3; padding: 3px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px;">
-                            <i class="fa-solid fa-users-gear" style="font-size: 0.72rem;"></i> Talent &amp; Crew Operations
-                        </div>
-                        <h1 class="section-header-title" style="margin: 0 0 6px 0; font-size: 1.85rem; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; line-height: 1.2;">
+                <div class="section-header-bar" style="display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid #e2e8f0;">
+                    <div style="flex: 1; min-width: 280px;">
+                        <h1 class="section-header-title" style="margin: 0 0 6px 0; font-size: 1.75rem; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; line-height: 1.2;">
                             Vendors &amp; Contractor Management
                         </h1>
                         <p class="section-header-desc" style="margin: 0; color: #64748b; font-size: 0.88rem; line-height: 1.5;">
-                            Coordinate talent onboarding, Master Services Agreements (MSA), NDAs, shoot assignments, call sheets, and payouts.
+                            Coordinate talent onboarding, agreements, shoot assignments, call sheets, and payouts.
                         </p>
                     </div>
-                    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px;">
-                        <!-- Primary Actions -->
-                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                            <button type="button" onclick="openNewVendorModal()" style="display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; background: #0f172a; color: #ffffff; border: 1px solid #0f172a; border-radius: 8px; font-weight: 700; font-size: 0.84rem; cursor: pointer; transition: all 0.15s ease; box-shadow: 0 1px 3px rgba(15,23,42,0.12);">
-                                <i class="fa-solid fa-user-plus"></i> Add Talent
-                            </button>
-                            <button type="button" onclick="openNewGigModal()" style="display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; background: #dc2626; color: #ffffff; border: 1px solid #dc2626; border-radius: 8px; font-weight: 700; font-size: 0.84rem; cursor: pointer; transition: all 0.15s ease; box-shadow: 0 2px 6px rgba(220,38,38,0.22);">
-                                <i class="fa-solid fa-clapperboard"></i> Create Production Gig
-                            </button>
-                        </div>
-                        <!-- Secondary Portal Links -->
-                        <div style="display: flex; gap: 8px; align-items: center;">
-                            <a href="/vendor-onboarding.php" target="_blank" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #475569; text-decoration: none; transition: all 0.15s ease;" title="Open Public Contractor Onboarding Page">
-                                <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.7rem; color: #64748b;"></i> Public Portal
-                            </a>
-                            <a href="/vendor/index.php" target="_blank" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #e11d48; text-decoration: none; transition: all 0.15s ease;" title="Preview Vendor Dashboard Portal">
-                                <i class="fa-solid fa-id-badge" style="font-size: 0.72rem; color: #e11d48;"></i> Vendor Portal
-                            </a>
-                        </div>
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <a href="/vendor-onboarding.php" target="_blank" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.82rem; font-weight: 600; color: #475569; text-decoration: none; white-space: nowrap;" title="Open Public Contractor Onboarding Page">
+                            <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.72rem; color: #64748b;"></i> Onboarding
+                        </a>
+                        <a href="/vendor/index.php" target="_blank" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.82rem; font-weight: 600; color: #0f172a; text-decoration: none; white-space: nowrap;" title="Preview Vendor Dashboard Portal">
+                            <i class="fa-solid fa-id-badge" style="font-size: 0.76rem; color: #64748b;"></i> Vendor Portal
+                        </a>
+                        <button type="button" onclick="openNewVendorModal()" style="display: inline-flex; align-items: center; gap: 7px; padding: 8px 15px; background: #0f172a; color: #ffffff; border: 1px solid #0f172a; border-radius: 8px; font-weight: 700; font-size: 0.83rem; cursor: pointer; white-space: nowrap;">
+                            <i class="fa-solid fa-user-plus"></i> Add Talent
+                        </button>
+                        <button type="button" onclick="openNewGigModal()" style="display: inline-flex; align-items: center; gap: 7px; padding: 8px 15px; background: #dc2626; color: #ffffff; border: 1px solid #dc2626; border-radius: 8px; font-weight: 700; font-size: 0.83rem; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 6px rgba(220,38,38,0.2);">
+                            <i class="fa-solid fa-clapperboard"></i> Create Gig
+                        </button>
                     </div>
                 </div>
 
                 <!-- METRICS OVERVIEW CARDS -->
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px;">
-                    <div class="dashboard-card" style="padding: 20px; display: flex; align-items: center; gap: 16px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-                        <div style="width: 48px; height: 48px; border-radius: 12px; background: #fff1f2; color: #e11d48; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 24px;">
+                    <div class="dashboard-card" style="padding: 18px 20px; display: flex; align-items: center; gap: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.03); margin-bottom: 0;">
+                        <div style="width: 44px; height: 44px; border-radius: 11px; background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0;">
                             <i class="fa-solid fa-users"></i>
                         </div>
                         <div>
-                            <div style="font-size: 0.76rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Total Onboarded</div>
-                            <div style="font-size: 1.6rem; font-weight: 700; color: #0f172a;"><?php echo $totalVendors; ?></div>
+                            <div style="font-size: 0.74rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap;">Total Onboarded</div>
+                            <div style="font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.2;"><?php echo $totalVendors; ?></div>
                         </div>
                     </div>
 
-                    <div class="dashboard-card" style="padding: 20px; display: flex; align-items: center; gap: 16px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-                        <div style="width: 48px; height: 48px; border-radius: 12px; background: #fef2f2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
+                    <div class="dashboard-card" style="padding: 18px 20px; display: flex; align-items: center; gap: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.03); margin-bottom: 0;">
+                        <div style="width: 44px; height: 44px; border-radius: 11px; background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0;">
                             <i class="fa-solid fa-camera"></i>
                         </div>
                         <div>
-                            <div style="font-size: 0.76rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Photo / Video Crew</div>
-                            <div style="font-size: 1.6rem; font-weight: 700; color: #0f172a;"><?php echo $photographersCount; ?></div>
+                            <div style="font-size: 0.74rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap;">Photo &amp; Video</div>
+                            <div style="font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.2;"><?php echo $photographersCount; ?></div>
                         </div>
                     </div>
 
-                    <div class="dashboard-card" style="padding: 20px; display: flex; align-items: center; gap: 16px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-                        <div style="width: 48px; height: 48px; border-radius: 12px; background: #f0fdf4; color: #16a34a; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
+                    <div class="dashboard-card" style="padding: 18px 20px; display: flex; align-items: center; gap: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.03); margin-bottom: 0;">
+                        <div style="width: 44px; height: 44px; border-radius: 11px; background: #fef2f2; border: 1px solid #fecaca; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0;">
                             <i class="fa-solid fa-film"></i>
                         </div>
                         <div>
-                            <div style="font-size: 0.76rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Active Shoots</div>
-                            <div style="font-size: 1.6rem; font-weight: 700; color: #0f172a;"><?php echo $activeGigsCount; ?></div>
+                            <div style="font-size: 0.74rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap;">Active Shoots</div>
+                            <div style="font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.2;"><?php echo $activeGigsCount; ?></div>
                         </div>
                     </div>
 
-                    <div class="dashboard-card" style="padding: 20px; display: flex; align-items: center; gap: 16px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-                        <div style="width: 48px; height: 48px; border-radius: 12px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
+                    <div class="dashboard-card" style="padding: 18px 20px; display: flex; align-items: center; gap: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.03); margin-bottom: 0;">
+                        <div style="width: 44px; height: 44px; border-radius: 11px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0;">
                             <i class="fa-solid fa-circle-check"></i>
                         </div>
                         <div>
-                            <div style="font-size: 0.76rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Completed Shoots</div>
-                            <div style="font-size: 1.6rem; font-weight: 700; color: #0f172a;"><?php echo $doneGigsCount; ?></div>
+                            <div style="font-size: 0.74rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap;">Completed</div>
+                            <div style="font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.2;"><?php echo $doneGigsCount; ?></div>
                         </div>
                     </div>
                 </div>
@@ -24921,16 +24912,16 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <input type="hidden" name="tab" value="directory">
 
                             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                                <a href="/admin/index.php?section=vendors&tab=directory&role=all" style="padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo ($filterRole === 'all') ? 'background: #e11d48; color: #ffffff;' : 'background: #f1f5f9; color: #475569;'; ?>">
+                                <a href="/admin/index.php?section=vendors&tab=directory&role=all" style="padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo ($filterRole === 'all') ? 'background: #0f172a; color: #ffffff;' : 'background: #f8fafc; color: #475569; border: 1px solid #e2e8f0;'; ?>">
                                     All Roles (<?php echo $totalVendors; ?>)
                                 </a>
-                                <a href="/admin/index.php?section=vendors&tab=directory&role=photographer_videographer" style="padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo ($filterRole === 'photographer_videographer') ? 'background: #e11d48; color: #ffffff;' : 'background: #f1f5f9; color: #475569;'; ?>">
+                                <a href="/admin/index.php?section=vendors&tab=directory&role=photographer_videographer" style="padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo ($filterRole === 'photographer_videographer') ? 'background: #0f172a; color: #ffffff;' : 'background: #f8fafc; color: #475569; border: 1px solid #e2e8f0;'; ?>">
                                     Photographers &amp; Video (<?php echo $photographersCount; ?>)
                                 </a>
-                                <a href="/admin/index.php?section=vendors&tab=directory&role=intern" style="padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo ($filterRole === 'intern') ? 'background: #e11d48; color: #ffffff;' : 'background: #f1f5f9; color: #475569;'; ?>">
+                                <a href="/admin/index.php?section=vendors&tab=directory&role=intern" style="padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo ($filterRole === 'intern') ? 'background: #0f172a; color: #ffffff;' : 'background: #f8fafc; color: #475569; border: 1px solid #e2e8f0;'; ?>">
                                     Interns (<?php echo $internsCount; ?>)
                                 </a>
-                                <a href="/admin/index.php?section=vendors&tab=directory&role=volunteer" style="padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo ($filterRole === 'volunteer') ? 'background: #e11d48; color: #ffffff;' : 'background: #f1f5f9; color: #475569;'; ?>">
+                                <a href="/admin/index.php?section=vendors&tab=directory&role=volunteer" style="padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; <?php echo ($filterRole === 'volunteer') ? 'background: #0f172a; color: #ffffff;' : 'background: #f8fafc; color: #475569; border: 1px solid #e2e8f0;'; ?>">
                                     Volunteers (<?php echo $volunteersCount; ?>)
                                 </a>
                             </div>
@@ -24951,32 +24942,28 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                     <!-- ROSTER TABLE -->
                     <div class="dashboard-card" style="padding: 0; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.03);">
-                        <div style="padding: 18px 24px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; background: #ffffff;">
+                        <div style="padding: 18px 24px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; background: #ffffff;">
                             <div style="display: flex; align-items: center; gap: 12px;">
-                                <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(225, 29, 72, 0.1); color: #e11d48; display: flex; align-items: center; justify-content: center; font-size: 1rem;">
+                                <div style="width: 36px; height: 36px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; display: flex; align-items: center; justify-content: center; font-size: 1rem;">
                                     <i class="fa-solid fa-users"></i>
                                 </div>
                                 <div>
                                     <h2 style="font-size: 1.05rem; font-weight: 800; color: #0f172a; margin: 0; letter-spacing: -0.3px;">Talent &amp; Contractor Directory</h2>
                                     <div style="font-size: 0.76rem; color: #64748b; margin-top: 2px;">Active contractor profiles, MSA/NDA agreements &amp; contact records</div>
                                 </div>
-                                <span style="background: #f1f5f9; color: #475569; font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 20px; border: 1px solid #e2e8f0;">
-                                    <?php echo count($filteredVendors); ?> Records
+                                <?php $filteredCount = count($filteredVendors); ?>
+                                <span style="background: #f8fafc; color: #475569; font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 20px; border: 1px solid #e2e8f0; white-space: nowrap;">
+                                    <?php echo $filteredCount . ' ' . ($filteredCount === 1 ? 'Record' : 'Records'); ?>
                                 </span>
                             </div>
-                            <div style="display: flex; gap: 10px; align-items: center;">
-                                <?php if ($totalVendors > 0): ?>
-                                    <form method="POST" action="/admin/index.php?section=vendors" onsubmit="return confirm('Are you sure you want to delete ALL vendor and talent records? This action cannot be undone.');" style="display: inline-block; margin: 0;">
-                                        <input type="hidden" name="action" value="clear_all_vendors">
-                                        <button type="submit" style="font-size: 0.8rem; font-weight: 700; background: #ffffff; color: #b91c1c; border: 1px solid #fecdd3; padding: 7px 13px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;" onmouseover="this.style.background='#fff1f2'" onmouseout="this.style.background='#ffffff'">
-                                            <i class="fa-solid fa-trash-can" style="font-size: 0.75rem;"></i> Clear Roster
-                                        </button>
-                                    </form>
-                                <?php endif; ?>
-                                <button type="button" onclick="openNewVendorModal()" style="font-size: 0.82rem; font-weight: 700; background: #e11d48; color: #ffffff; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 2px 6px rgba(225, 29, 72, 0.25); transition: all 0.15s ease;" onmouseover="this.style.background='#be123c'" onmouseout="this.style.background='#e11d48'">
-                                    <i class="fa-solid fa-user-plus"></i> Onboard New Talent
-                                </button>
-                            </div>
+                            <?php if ($totalVendors > 0): ?>
+                                <form method="POST" action="/admin/index.php?section=vendors" onsubmit="return confirm('Are you sure you want to delete ALL vendor and talent records? This action cannot be undone.');" style="display: inline-block; margin: 0;">
+                                    <input type="hidden" name="action" value="clear_all_vendors">
+                                    <button type="submit" style="font-size: 0.8rem; font-weight: 700; background: #ffffff; color: #b91c1c; border: 1px solid #fecaca; padding: 7px 13px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                        <i class="fa-solid fa-trash-can" style="font-size: 0.75rem;"></i> Clear Roster
+                                    </button>
+                                </form>
+                            <?php endif; ?>
                         </div>
 
                         <?php if (empty($filteredVendors)): ?>
@@ -24994,13 +24981,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <div style="overflow-x: auto;">
                                 <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
                                     <thead>
-                                        <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px;">
-                                            <th style="padding: 14px 20px;">Vendor / Talent</th>
-                                            <th style="padding: 14px 20px;">Role</th>
-                                            <th style="padding: 14px 20px;">Payout &amp; Bank</th>
-                                            <th style="padding: 14px 20px;">Gigs Assigned</th>
-                                            <th style="padding: 14px 14px;">Status</th>
-                                            <th style="padding: 14px 20px; text-align: right;">Actions</th>
+                                        <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 700; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.5px;">
+                                            <th style="padding: 13px 20px; white-space: nowrap;">Vendor / Talent</th>
+                                            <th style="padding: 13px 16px; white-space: nowrap;">Role</th>
+                                            <th style="padding: 13px 16px; white-space: nowrap;">Payout &amp; Bank</th>
+                                            <th style="padding: 13px 16px; white-space: nowrap;">Gigs</th>
+                                            <th style="padding: 13px 14px; white-space: nowrap;">Status</th>
+                                            <th style="padding: 13px 20px; text-align: right; white-space: nowrap;">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
