@@ -3043,7 +3043,7 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
                     </button>
 
                     <!-- Interactive Dropdown Calendar -->
-                    <div id="availCalendarDropdown" style="display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 6px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16); padding: 14px; z-index: 50;">
+                    <div id="availCalendarDropdown" style="display: none; margin-top: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;">
                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
                             <button type="button" onclick="shiftAvailCalMonth(-1)" style="border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 6px; width: 30px; height: 30px; cursor: pointer; color: #334155;">
                                 <i class="fa-solid fa-chevron-left"></i>
