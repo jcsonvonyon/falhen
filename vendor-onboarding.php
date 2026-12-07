@@ -64,7 +64,7 @@ $csrfToken = generateCSRFToken();
 
         /* Top Bar & Brand */
         .onboarding-brand-bar {
-            max-width: 860px;
+            max-width: 960px;
             margin: 0 auto 24px auto;
             display: flex;
             justify-content: space-between;
@@ -101,7 +101,7 @@ $csrfToken = generateCSRFToken();
 
         /* Main Container */
         .onboarding-wrapper {
-            max-width: 860px;
+            max-width: 960px;
             width: 100%;
             margin: 0 auto;
         }
@@ -380,10 +380,11 @@ $csrfToken = generateCSRFToken();
         }
 
         .role-card-title {
-            font-size: 1.05rem;
+            font-size: 0.96rem;
             font-weight: 700;
             color: var(--dark);
             margin-bottom: 8px;
+            white-space: nowrap;
             transition: var(--transition);
         }
 
