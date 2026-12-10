@@ -637,6 +637,7 @@ if (empty($btsItems)) {
                                 <option value="Post-Production & Color Grading">Post-Production &amp; Color Grading</option>
                                 <option value="Event Cinema & Live Coverage">Event Cinema &amp; Live Coverage</option>
                                 <option value="Social Media Content Retainer">Social Media Content Retainer</option>
+                                <option value="Other">Other</option>
                             </select>
                         </div>
                     </div>

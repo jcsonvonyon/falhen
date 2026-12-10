@@ -6,7 +6,7 @@ require_once __DIR__ . '/includes/anti_spam.php';
 
 $settings = function_exists('getSiteSettings') ? getSiteSettings() : [];
 
-$rawService = trim((string)($_GET['service'] ?? ''));
+$rawService = trim((string)($_GET['service'] ?? ($_GET['topic'] ?? '')));
 $serviceSlugMap = [
     'video-production'              => 'Commercial Video & Ad Campaign',
     'commercial-video'              => 'Commercial Video & Ad Campaign',
@@ -19,9 +19,15 @@ $serviceSlugMap = [
     'commercial-photography'        => 'Commercial & Editorial Photography',
     'photography'                   => 'Commercial & Editorial Photography',
     'wedding-events'                => 'Event Cinema & Live Coverage',
-    'wedding-and-events'            => 'Event Cinema & Live Coverage'
+    'wedding-and-events'            => 'Event Cinema & Live Coverage',
+    'dpa'                           => 'DPA / Legal Compliance Request',
+    'signed-dpa'                    => 'DPA / Legal Compliance Request',
+    'unsubscribe'                   => 'Unsubscribe / Email Opt-Out',
+    'opt-out'                       => 'Unsubscribe / Email Opt-Out',
+    'other'                         => 'Other'
 ];
 $selectedService = $serviceSlugMap[strtolower($rawService)] ?? $rawService;
+$topicKey = strtolower(trim((string)($_GET['topic'] ?? '')));
 
 $servicesList = [
     'Commercial Video & Ad Campaign',
@@ -31,7 +37,10 @@ $servicesList = [
     'Event Cinema & Live Coverage',
     'Commercial & Editorial Photography',
     'Social Media Content Retainer',
-    'Animation & Motion Graphics'
+    'Animation & Motion Graphics',
+    'DPA / Legal Compliance Request',
+    'Unsubscribe / Email Opt-Out',
+    'Other'
 ];
 
 $contactEmail   = trim((string)($settings['contact_email'] ?? 'mail@falhen.com')) ?: 'mail@falhen.com';
@@ -44,6 +53,19 @@ $availText      = trim((string)($settings['contact_available_text'] ?? '')) ?: t
 $formTitle      = trim((string)($settings['contact_form_title'] ?? '')) ?: trim((string)($settings['discovery_form_title'] ?? 'Request a Discovery Call'));
 $formSubtitle   = trim((string)($settings['contact_form_subtitle'] ?? 'Direct producer response within 2 hours.'));
 $submitBtnLabel = trim((string)($settings['contact_button_text'] ?? '')) ?: trim((string)($settings['discovery_button_text'] ?? 'Schedule Consultation'));
+$defaultBrief   = '';
+
+if ($topicKey === 'dpa' || $topicKey === 'signed-dpa') {
+    $formTitle      = 'Request a Signed DPA';
+    $formSubtitle   = 'Enterprise compliance copy countersigned within 5 business days.';
+    $submitBtnLabel = 'Submit DPA Request';
+    $defaultBrief   = 'Please provide a countersigned copy of the Falhen Productions Data Processing Agreement (GDPR Art. 28) for our organization.';
+} elseif ($topicKey === 'unsubscribe' || $topicKey === 'opt-out') {
+    $formTitle      = 'Unsubscribe & Email Preferences';
+    $formSubtitle   = 'Opt out of studio updates or marketing emails immediately.';
+    $submitBtnLabel = 'Confirm Unsubscribe';
+    $defaultBrief   = 'Please unsubscribe my email address from marketing and studio update communications.';
+}
 
 $headerCfg = getPageHeaderConfig('contact', [
     'bg'       => '/assets/img/contact.jpeg',
@@ -397,12 +419,17 @@ renderSharedPageHero($headerCfg, $rightHeroMeta, false);
                     </select>
                 </div>
 
+                <div class="cnt-field" id="otherTopicFieldWrap" style="<?php echo ($selectedService === 'Other') ? '' : 'display:none;'; ?>">
+                    <label for="otherTopicInput">Please Specify Topic</label>
+                    <input type="text" id="otherTopicInput" placeholder="e.g. Press inquiry, partnership, legal request...">
+                </div>
+
                 <div class="cnt-field" style="margin-bottom: 10px;">
                     <div class="cnt-label-row">
-                        <label for="projectDetailsTextarea" style="margin-bottom: 0;">Project Brief <span class="req-star">*</span></label>
+                        <label for="projectDetailsTextarea" style="margin-bottom: 0;">Project Brief / Message <span class="req-star">*</span></label>
                         <span style="font-size: 0.74rem; color: var(--pf-ink-subtle); font-variant-numeric: tabular-nums;" id="charCounterText">0/500</span>
                     </div>
-                    <textarea name="project_details" id="projectDetailsTextarea" rows="4" maxlength="500" required placeholder="Timeline, shoot location, deliverables, or creative goals..."></textarea>
+                    <textarea name="project_details" id="projectDetailsTextarea" rows="4" maxlength="500" required placeholder="Timeline, shoot location, deliverables, or creative goals..."><?php echo htmlspecialchars($defaultBrief); ?></textarea>
                 </div>
 
                 <?php echo falhenRenderAntiSpamFields('contact', 'dark'); ?>
@@ -426,7 +453,20 @@ document.addEventListener('DOMContentLoaded', function() {
     var submitBtn = document.getElementById('contactSubmitBtn');
     var originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
 
+    var serviceSelect = document.getElementById('serviceTypeSelect');
+    var otherWrap = document.getElementById('otherTopicFieldWrap');
+    var otherInput = document.getElementById('otherTopicInput');
+
+    if (serviceSelect && otherWrap) {
+        var toggleOther = function() {
+            otherWrap.style.display = (serviceSelect.value === 'Other') ? '' : 'none';
+        };
+        serviceSelect.addEventListener('change', toggleOther);
+        toggleOther();
+    }
+
     if (textarea && charCounter) {
+        charCounter.textContent = textarea.value.length + '/500';
         textarea.addEventListener('input', function() {
             charCounter.textContent = textarea.value.length + '/500';
         });
@@ -440,6 +480,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Submitting...';
             }
             var fd = new FormData(form);
+            if (serviceSelect && serviceSelect.value === 'Other' && otherInput && otherInput.value.trim() !== '') {
+                var baseDetails = String(fd.get('project_details') || '');
+                fd.set('project_details', ('[Topic: ' + otherInput.value.trim() + ']\n' + baseDetails).slice(0, 500));
+            }
             fetch('/api/submit_inquiry.php', { method: 'POST', body: fd })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {

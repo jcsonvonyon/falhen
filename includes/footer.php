@@ -42,7 +42,7 @@
                 <a href="/terms">Terms</a>
                 <a href="/cookies" data-open-cookies="true" class="cookie-settings-link">Cookies</a>
                 <a href="/dpa">DPA</a>
-                <a href="/contact">Unsubscribe</a>
+                <a href="/contact?topic=unsubscribe#contactPageForm">Unsubscribe</a>
                 <a href="/dashboard" class="dashboard-link">Dashboard</a>
             </div>
         </div>

@@ -293,7 +293,7 @@ $seo = getSeoConfig('privacy', [
                         <a href="/terms"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Terms of Service</a>
                         <a href="/cookies"><i class="fa-solid fa-cookie" aria-hidden="true"></i> Cookie Policy</a>
                         <a href="/dpa"><i class="fa-solid fa-file-signature" aria-hidden="true"></i> Data Processing Agreement</a>
-                        <a href="/contact"><i class="fa-regular fa-envelope" aria-hidden="true"></i> Contact / Unsubscribe</a>
+                        <a href="/contact?topic=unsubscribe#contactPageForm"><i class="fa-regular fa-envelope" aria-hidden="true"></i> Contact / Unsubscribe</a>
                     </div>
                     <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Back to Home</a>
                 </footer>

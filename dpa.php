@@ -534,7 +534,7 @@ $seo = getSeoConfig('dpa', [
                     <p class="dpa-cta-desc">Enterprise clients can request a countersigned copy for their compliance records within 5 business days.</p>
                 </div>
             </div>
-            <a href="/contact.php" class="btn-dpa-request">
+            <a href="/contact?topic=dpa#contactPageForm" class="btn-dpa-request">
                 <i class="fa-solid fa-file-signature"></i> Request Signed DPA
             </a>
         </div>
@@ -746,7 +746,7 @@ $seo = getSeoConfig('dpa', [
             <div class="dock-icon-box"><i class="fa-solid fa-film"></i></div>
             <span class="dock-label">WORK</span>
         </a>
-        <a href="/contact.php" class="dock-item">
+        <a href="/contact" class="dock-item">
             <div class="dock-icon-box"><i class="fa-solid fa-envelope"></i></div>
             <span class="dock-label">CONTACT</span>
         </a>
