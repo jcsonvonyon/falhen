@@ -327,6 +327,20 @@ function initDatabaseSchema($pdo = null, $force = false)
             INDEX `idx_cookie_created` (`created_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `dsar_requests` (
+            `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            `request_type` VARCHAR(120) NOT NULL,
+            `full_name` VARCHAR(150) NOT NULL,
+            `email` VARCHAR(190) NOT NULL,
+            `verification_info` TEXT NOT NULL,
+            `details` TEXT DEFAULT NULL,
+            `ip_hash` CHAR(64) DEFAULT NULL,
+            `status` VARCHAR(32) NOT NULL DEFAULT 'pending',
+            `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX `idx_dsar_status_created` (`status`, `created_at`),
+            INDEX `idx_dsar_email` (`email`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
         // 4. Run additional project DDL (clean statements without CREATE DATABASE/USE)
         $schemaFile = dirname(__DIR__) . '/database/schema.sql';
         if (file_exists($schemaFile)) {

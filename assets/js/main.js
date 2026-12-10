@@ -960,6 +960,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  window.falhenOpenCookiePreferences = function() {
+    if (!cookieBanner) return;
+    try {
+      const raw = localStorage.getItem('falhen_cookie_prefs');
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (cookieAnalyticsToggle && typeof p.analytics === 'boolean') cookieAnalyticsToggle.checked = p.analytics;
+        if (cookieFunctionalToggle && typeof p.functional === 'boolean') cookieFunctionalToggle.checked = p.functional;
+        if (cookieMarketingToggle && typeof p.marketing === 'boolean') cookieMarketingToggle.checked = p.marketing;
+      }
+    } catch (_) {}
+    if (cookieMainView) cookieMainView.classList.remove('active');
+    if (cookiePrefsView) cookiePrefsView.classList.add('active');
+    cookieBanner.classList.add('active');
+  };
+
   if (cookieBanner) {
     const consentState = localStorage.getItem('falhen_cookie_consent');
     const forceShow = window.location.search.indexOf('cookies') !== -1;

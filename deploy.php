@@ -471,6 +471,7 @@ if ($action === 'lint_client') {
         'api/submit_inquiry.php',
         'api/submit_application.php',
         'api/submit_vendor_onboarding.php',
+        'api/submit_dsar.php',
         'api/verify-download.php',
         'api/download-album.php',
         'api/log_cookie_consent.php',
