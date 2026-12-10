@@ -535,7 +535,7 @@ foreach ($rawMembers as $m) {
 
                 <div class="abt-form-card">
                     <div id="aboutFormAlert" style="display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 6px; font-size: 0.86rem;"></div>
-                    <form id="aboutInquiryForm" action="/api/submit_inquiry.php" method="POST">
+                    <form id="aboutInquiryForm" action="/api/submit_inquiry.php" method="POST" data-clarity-mask="true">
                         <div class="abt-form-row">
                             <div class="abt-field">
                                 <label for="aboutFullName">Full Name *</label>

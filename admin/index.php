@@ -29,6 +29,50 @@ if (isset($_GET['cron_backup']) || (php_sapi_name() === 'cli' && in_array('--cro
 requireAdmin();
 
 // CSV Exports for Super Admin / IT
+if (isset($_GET['export_cookie_consent_csv'])) {
+    if (!hasSectionAccess('cookie_report', $_SESSION['admin_role'] ?? 'Staff', $_SESSION['admin_email'] ?? '', $_SESSION['admin_username'] ?? '')) {
+        http_response_code(403);
+        die('Access Denied: Super Admin or IT Administrator privileges required.');
+    }
+    $decisionFilter = trim((string)($_GET['decision'] ?? 'all'));
+    $allowedDecisions = ['accepted', 'rejected', 'custom'];
+    $rows = [];
+    $pdoExport = function_exists('getDBConnection') ? getDBConnection() : null;
+    if ($pdoExport) {
+        try {
+            if (in_array($decisionFilter, $allowedDecisions, true)) {
+                $stmt = $pdoExport->prepare("SELECT id, decision, analytics_granted, functional_granted, marketing_granted, page_path, device_type, ip_hash, user_agent, created_at FROM cookie_consent_logs WHERE decision = ? ORDER BY created_at DESC, id DESC LIMIT 5000");
+                $stmt->execute([$decisionFilter]);
+            } else {
+                $stmt = $pdoExport->query("SELECT id, decision, analytics_granted, functional_granted, marketing_granted, page_path, device_type, ip_hash, user_agent, created_at FROM cookie_consent_logs ORDER BY created_at DESC, id DESC LIMIT 5000");
+            }
+            $rows = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        } catch (Throwable $e) {
+            $rows = [];
+        }
+    }
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="falhen_cookie_consent_' . date('Ymd_His') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['ID', 'Decision', 'Analytics (Clarity/GA4)', 'Functional', 'Marketing', 'Page Path', 'Device Type', 'Visitor Hash', 'User Agent', 'Recorded At']);
+    foreach ($rows as $r) {
+        fputcsv($out, [
+            $r['id'] ?? '',
+            $r['decision'] ?? '',
+            !empty($r['analytics_granted']) ? 'Granted' : 'Denied',
+            !empty($r['functional_granted']) ? 'Granted' : 'Denied',
+            !empty($r['marketing_granted']) ? 'Granted' : 'Denied',
+            $r['page_path'] ?? '/',
+            $r['device_type'] ?? 'desktop',
+            $r['ip_hash'] ?? '',
+            $r['user_agent'] ?? '',
+            $r['created_at'] ?? ''
+        ]);
+    }
+    fclose($out);
+    exit;
+}
+
 if (isset($_GET['export_download_logs_csv'])) {
     if (!hasSectionAccess('dev_logs', $_SESSION['admin_role'] ?? 'Staff', $_SESSION['admin_email'] ?? '', $_SESSION['admin_username'] ?? '')) {
         http_response_code(403);
@@ -6649,7 +6693,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         $isContentActive = in_array($activeSection, ['portfolio', 'blog', 'about', 'client_galleries'], true);
         $isOperationsActive = in_array($activeSection, ['inquiries', 'contact', 'payment_gateways', 'vendors', 'celebrations', 'email_templates'], true);
         $isEmployeePortalActive = in_array($activeSection, ['dashboard', 'directory', 'team', 'careers', 'payroll', 'hr_portal', 'announcements', 'attendance', 'leaves', 'payslips'], true);
-        $isAccountActive = in_array($activeSection, ['staff_accounts', 'activity_log', 'my_profile', 'profile', 'onboarding', 'dev_logs'], true);
+        $isAccountActive = in_array($activeSection, ['staff_accounts', 'activity_log', 'cookie_report', 'my_profile', 'profile', 'onboarding', 'dev_logs'], true);
         ?>
         <?php if (isAdminUser($userRole, $userEmail, $username)): ?>
             <!-- SIDEBAR QUICK FILTER & 5-COLOR MODULE FILTER PILLS -->
@@ -6891,6 +6935,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <span>Activity Log</span>
                     </a>
                 </li>
+                <li class="nav-item <?php echo ($activeSection === 'cookie_report') ? 'active' : ''; ?>">
+                    <a href="/admin/cookie_report">
+                        <i class="fa-solid fa-cookie-bite nav-icon"></i>
+                        <span>Cookie &amp; Consent</span>
+                    </a>
+                </li>
                 <?php endif; ?>
                 <li class="nav-item <?php echo ($activeSection === 'my_profile' || $activeSection === 'profile') ? 'active' : ''; ?>">
                     <a href="/admin/my_profile">
@@ -7115,6 +7165,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     'client_galleries' => 'Client Galleries',
                     'video_gallery'    => 'Video Gallery',
                     'inquiries'        => 'Inquiries & Quotes',
+                    'cookie_report'    => 'Cookie & Consent Report',
                     'dashboard'        => 'Dashboard',
                     'comms'            => 'Team Comms',
                     'assets'           => 'Brand Assets'
@@ -15293,6 +15344,280 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                 <?php endif; /* close $activeTab === 'logs' */ ?>
             <?php endif; /* close $subAction === 'add' || $editingGalleryId !== null */ ?>
+
+            <!-- SECTION: COOKIE & CONSENT REPORT (ACCOUNT) -->
+            <?php elseif ($activeSection === 'cookie_report'):
+                $canViewCookieReport = hasSectionAccess('cookie_report', $userRole, $userEmail, $username);
+                $decisionFilter = trim((string)($_GET['decision'] ?? 'all'));
+                if (!in_array($decisionFilter, ['all', 'accepted', 'rejected', 'custom'], true)) {
+                    $decisionFilter = 'all';
+                }
+                $ccStats = [
+                    'total' => 0,
+                    'accepted' => 0,
+                    'rejected' => 0,
+                    'custom' => 0,
+                    'analytics_yes' => 0,
+                    'functional_yes' => 0,
+                    'marketing_yes' => 0,
+                    'desktop_cnt' => 0,
+                    'mobile_cnt' => 0,
+                    'tablet_cnt' => 0,
+                ];
+                $ccDaily = [];
+                $ccLogs = [];
+                $ccDbError = '';
+                if ($canViewCookieReport) {
+                    $pdoCc = function_exists('getDBConnection') ? getDBConnection() : null;
+                    if ($pdoCc) {
+                        try {
+                            $sumStmt = $pdoCc->query("SELECT
+                                COUNT(*) AS total,
+                                COALESCE(SUM(decision = 'accepted'), 0) AS accepted,
+                                COALESCE(SUM(decision = 'rejected'), 0) AS rejected,
+                                COALESCE(SUM(decision = 'custom'), 0) AS custom,
+                                COALESCE(SUM(analytics_granted = 1), 0) AS analytics_yes,
+                                COALESCE(SUM(functional_granted = 1), 0) AS functional_yes,
+                                COALESCE(SUM(marketing_granted = 1), 0) AS marketing_yes,
+                                COALESCE(SUM(device_type = 'desktop'), 0) AS desktop_cnt,
+                                COALESCE(SUM(device_type = 'mobile'), 0) AS mobile_cnt,
+                                COALESCE(SUM(device_type = 'tablet'), 0) AS tablet_cnt
+                                FROM cookie_consent_logs");
+                            if ($sumStmt) {
+                                $rowSum = $sumStmt->fetch(PDO::FETCH_ASSOC);
+                                if ($rowSum) {
+                                    foreach ($ccStats as $k => $_v) {
+                                        $ccStats[$k] = (int)($rowSum[$k] ?? 0);
+                                    }
+                                }
+                            }
+                            $dailyStmt = $pdoCc->query("SELECT
+                                DATE(created_at) AS day_date,
+                                COUNT(*) AS total,
+                                COALESCE(SUM(decision = 'accepted'), 0) AS accepted,
+                                COALESCE(SUM(decision = 'rejected'), 0) AS rejected,
+                                COALESCE(SUM(decision = 'custom'), 0) AS custom
+                                FROM cookie_consent_logs
+                                WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+                                GROUP BY DATE(created_at)
+                                ORDER BY day_date DESC");
+                            $ccDaily = $dailyStmt ? $dailyStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+
+                            if ($decisionFilter === 'all') {
+                                $logStmt = $pdoCc->query("SELECT id, decision, analytics_granted, functional_granted, marketing_granted, page_path, device_type, ip_hash, created_at FROM cookie_consent_logs ORDER BY created_at DESC, id DESC LIMIT 100");
+                            } else {
+                                $logStmt = $pdoCc->prepare("SELECT id, decision, analytics_granted, functional_granted, marketing_granted, page_path, device_type, ip_hash, created_at FROM cookie_consent_logs WHERE decision = ? ORDER BY created_at DESC, id DESC LIMIT 100");
+                                $logStmt->execute([$decisionFilter]);
+                            }
+                            $ccLogs = $logStmt ? $logStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+                        } catch (Throwable $e) {
+                            $ccDbError = $e->getMessage();
+                        }
+                    } else {
+                        $ccDbError = 'Database connection unavailable.';
+                    }
+                }
+                $ccTotal = max(0, $ccStats['total']);
+                $pct = static function ($num, $den) {
+                    return $den > 0 ? round(($num / $den) * 100, 1) : 0.0;
+                };
+            ?>
+                <?php if (!$canViewCookieReport): ?>
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; text-align: center;">
+                        <h3 style="margin: 0 0 8px 0; color: #0f172a; font-size: 1.1rem; font-weight: 700;">Access Restricted</h3>
+                        <p style="margin: 0; color: #64748b; font-size: 0.9rem;">Your account does not have permission to view Cookie &amp; Consent telemetry.</p>
+                    </div>
+                <?php else: ?>
+                    <div style="margin-bottom: 20px; display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+                                <h2 style="font-size: 1.65rem; font-weight: 800; color: #0f172a; margin: 0; letter-spacing: -0.02em;">Cookie &amp; Consent Report</h2>
+                                <span style="background: #fffbeb; color: #b45309; font-weight: 700; font-size: 0.74rem; padding: 3px 10px; border-radius: 20px; border: 1px solid #fde68a;">
+                                    Clarity + Consent v2
+                                </span>
+                            </div>
+                            <p style="font-size: 0.88rem; color: #64748b; margin: 0;">Privacy-safe visitor consent decisions, rejection rates, and category opt-ins for Microsoft Clarity and GA4.</p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <a href="index.php?export_cookie_consent_csv=1&amp;decision=<?php echo urlencode($decisionFilter); ?>" style="background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; padding: 9px 14px; border-radius: 8px; text-decoration: none; font-size: 0.84rem; font-weight: 700; display: inline-flex; align-items: center; gap: 7px;">
+                                <i class="fa-solid fa-file-csv" style="color: #b45309;"></i> Export CSV
+                            </a>
+                        </div>
+                    </div>
+
+                    <?php if ($ccDbError !== ''): ?>
+                        <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 0.86rem;">
+                            Unable to load cookie consent logs: <?php echo htmlspecialchars($ccDbError); ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Unified 4-Metric KPI Strip -->
+                    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-bottom: 20px; font-variant-numeric: tabular-nums;">
+                        <div style="padding: 18px 20px; border-right: 1px solid #e2e8f0;">
+                            <div style="font-size: 0.78rem; font-weight: 600; color: #64748b; margin-bottom: 6px;">Total Decisions</div>
+                            <div style="font-size: 1.65rem; font-weight: 800; color: #0f172a; line-height: 1.1;"><?php echo number_format($ccTotal); ?></div>
+                            <div style="font-size: 0.76rem; color: #64748b; margin-top: 6px;">Recorded banner choices</div>
+                        </div>
+                        <div style="padding: 18px 20px; border-right: 1px solid #e2e8f0;">
+                            <div style="font-size: 0.78rem; font-weight: 600; color: #64748b; margin-bottom: 6px;">Accepted All</div>
+                            <div style="font-size: 1.65rem; font-weight: 800; color: #059669; line-height: 1.1;"><?php echo number_format($ccStats['accepted']); ?></div>
+                            <div style="font-size: 0.76rem; color: #059669; font-weight: 600; margin-top: 6px;"><?php echo $pct($ccStats['accepted'], $ccTotal); ?>% of decisions</div>
+                        </div>
+                        <div style="padding: 18px 20px; border-right: 1px solid #e2e8f0;">
+                            <div style="font-size: 0.78rem; font-weight: 600; color: #64748b; margin-bottom: 6px;">Rejected All</div>
+                            <div style="font-size: 1.65rem; font-weight: 800; color: #dc2626; line-height: 1.1;"><?php echo number_format($ccStats['rejected']); ?></div>
+                            <div style="font-size: 0.76rem; color: #dc2626; font-weight: 600; margin-top: 6px;"><?php echo $pct($ccStats['rejected'], $ccTotal); ?>% rejection rate</div>
+                        </div>
+                        <div style="padding: 18px 20px;">
+                            <div style="font-size: 0.78rem; font-weight: 600; color: #64748b; margin-bottom: 6px;">Custom Saved</div>
+                            <div style="font-size: 1.65rem; font-weight: 800; color: #b45309; line-height: 1.1;"><?php echo number_format($ccStats['custom']); ?></div>
+                            <div style="font-size: 0.76rem; color: #64748b; margin-top: 6px;"><?php echo $pct($ccStats['custom'], $ccTotal); ?>% granular</div>
+                        </div>
+                    </div>
+
+                    <!-- Category Opt-Ins & 7-Day Trend -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 20px;">
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; font-variant-numeric: tabular-nums;">
+                            <h3 style="margin: 0 0 14px 0; font-size: 0.98rem; font-weight: 700; color: #0f172a;">Category Opt-In Breakdown</h3>
+                            <?php
+                            $catRows = [
+                                ['label' => 'Analytics (Microsoft Clarity & GA4)', 'count' => $ccStats['analytics_yes'], 'color' => '#059669'],
+                                ['label' => 'Functional Preferences', 'count' => $ccStats['functional_yes'], 'color' => '#2563eb'],
+                                ['label' => 'Marketing Attribution', 'count' => $ccStats['marketing_yes'], 'color' => '#b45309'],
+                            ];
+                            foreach ($catRows as $cr):
+                                $cPct = $pct($cr['count'], $ccTotal);
+                            ?>
+                                <div style="margin-bottom: 14px;">
+                                    <div style="display: flex; justify-content: space-between; font-size: 0.83rem; margin-bottom: 6px;">
+                                        <span style="color: #334155; font-weight: 600;"><?php echo htmlspecialchars($cr['label']); ?></span>
+                                        <span style="color: #0f172a; font-weight: 700;"><?php echo number_format($cr['count']); ?> (<?php echo $cPct; ?>%)</span>
+                                    </div>
+                                    <div style="height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden;">
+                                        <div style="height: 100%; width: <?php echo min(100, max(0, $cPct)); ?>%; background: <?php echo $cr['color']; ?>; border-radius: 999px;"></div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                            <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid #e2e8f0; display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.78rem; color: #475569;">
+                                <span style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 4px 10px; border-radius: 999px;">Desktop: <strong style="color: #0f172a;"><?php echo number_format($ccStats['desktop_cnt']); ?></strong></span>
+                                <span style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 4px 10px; border-radius: 999px;">Mobile: <strong style="color: #0f172a;"><?php echo number_format($ccStats['mobile_cnt']); ?></strong></span>
+                                <span style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 4px 10px; border-radius: 999px;">Tablet: <strong style="color: #0f172a;"><?php echo number_format($ccStats['tablet_cnt']); ?></strong></span>
+                            </div>
+                        </div>
+
+                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; font-variant-numeric: tabular-nums;">
+                            <h3 style="margin: 0 0 14px 0; font-size: 0.98rem; font-weight: 700; color: #0f172a;">7-Day Consent Trend</h3>
+                            <?php if (empty($ccDaily)): ?>
+                                <p style="margin: 0; color: #64748b; font-size: 0.85rem;">No consent decisions recorded in the last 7 days yet.</p>
+                            <?php else: ?>
+                                <div style="overflow-x: auto;">
+                                    <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem;">
+                                        <thead>
+                                            <tr style="border-bottom: 1px solid #e2e8f0; color: #64748b; text-align: left;">
+                                                <th style="padding: 6px 4px; font-weight: 600;">Date</th>
+                                                <th style="padding: 6px 4px; font-weight: 600; text-align: right;">Total</th>
+                                                <th style="padding: 6px 4px; font-weight: 600; text-align: right;">Accepted</th>
+                                                <th style="padding: 6px 4px; font-weight: 600; text-align: right;">Rejected</th>
+                                                <th style="padding: 6px 4px; font-weight: 600; text-align: right;">Custom</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php foreach ($ccDaily as $d): ?>
+                                                <tr style="border-bottom: 1px solid #f1f5f9;">
+                                                    <td style="padding: 7px 4px; color: #0f172a; font-weight: 600;"><?php echo htmlspecialchars($d['day_date']); ?></td>
+                                                    <td style="padding: 7px 4px; text-align: right; color: #0f172a; font-weight: 700;"><?php echo (int)$d['total']; ?></td>
+                                                    <td style="padding: 7px 4px; text-align: right; color: #059669;"><?php echo (int)$d['accepted']; ?></td>
+                                                    <td style="padding: 7px 4px; text-align: right; color: #dc2626;"><?php echo (int)$d['rejected']; ?></td>
+                                                    <td style="padding: 7px 4px; text-align: right; color: #b45309;"><?php echo (int)$d['custom']; ?></td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <!-- Recent Consent Events Table -->
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+                        <div style="padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                            <h3 style="margin: 0; font-size: 0.98rem; font-weight: 700; color: #0f172a;">Recent Consent Events</h3>
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                <?php
+                                $filterTabs = [
+                                    'all' => 'All',
+                                    'accepted' => 'Accepted',
+                                    'rejected' => 'Rejected',
+                                    'custom' => 'Custom',
+                                ];
+                                foreach ($filterTabs as $fKey => $fLabel):
+                                    $isSel = ($decisionFilter === $fKey);
+                                ?>
+                                    <a href="/admin/cookie_report?decision=<?php echo $fKey; ?>" style="padding: 5px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; text-decoration: none; border: 1px solid <?php echo $isSel ? '#0f172a' : '#e2e8f0'; ?>; background: <?php echo $isSel ? '#0f172a' : '#ffffff'; ?>; color: <?php echo $isSel ? '#ffffff' : '#475569'; ?>;">
+                                        <?php echo $fLabel; ?>
+                                    </a>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <?php if (empty($ccLogs)): ?>
+                            <div style="padding: 32px 20px; text-align: center; color: #64748b; font-size: 0.88rem;">
+                                No cookie consent events recorded yet for this filter.
+                            </div>
+                        <?php else: ?>
+                            <div style="overflow-x: auto;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 0.83rem; font-variant-numeric: tabular-nums;">
+                                    <thead>
+                                        <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569; text-align: left;">
+                                            <th style="padding: 10px 16px; font-weight: 600;">Recorded At</th>
+                                            <th style="padding: 10px 12px; font-weight: 600;">Decision</th>
+                                            <th style="padding: 10px 12px; font-weight: 600;">Analytics</th>
+                                            <th style="padding: 10px 12px; font-weight: 600;">Functional</th>
+                                            <th style="padding: 10px 12px; font-weight: 600;">Marketing</th>
+                                            <th style="padding: 10px 12px; font-weight: 600;">Page</th>
+                                            <th style="padding: 10px 12px; font-weight: 600;">Device</th>
+                                            <th style="padding: 10px 16px; font-weight: 600;">Visitor Hash</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($ccLogs as $log):
+                                            $dec = $log['decision'] ?? 'rejected';
+                                            $decStyle = 'background:#fef2f2;color:#dc2626;border:1px solid #fecaca;';
+                                            if ($dec === 'accepted') {
+                                                $decStyle = 'background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;';
+                                            } elseif ($dec === 'custom') {
+                                                $decStyle = 'background:#fffbeb;color:#b45309;border:1px solid #fde68a;';
+                                            }
+                                        ?>
+                                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                                <td style="padding: 10px 16px; color: #334155; white-space: nowrap;"><?php echo htmlspecialchars($log['created_at'] ?? ''); ?></td>
+                                                <td style="padding: 10px 12px;">
+                                                    <span style="display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; text-transform: capitalize; <?php echo $decStyle; ?>">
+                                                        <?php echo htmlspecialchars($dec); ?>
+                                                    </span>
+                                                </td>
+                                                <td style="padding: 10px 12px; color: <?php echo !empty($log['analytics_granted']) ? '#059669' : '#94a3b8'; ?>; font-weight: 600;">
+                                                    <?php echo !empty($log['analytics_granted']) ? 'Granted' : 'Denied'; ?>
+                                                </td>
+                                                <td style="padding: 10px 12px; color: <?php echo !empty($log['functional_granted']) ? '#059669' : '#94a3b8'; ?>; font-weight: 600;">
+                                                    <?php echo !empty($log['functional_granted']) ? 'Granted' : 'Denied'; ?>
+                                                </td>
+                                                <td style="padding: 10px 12px; color: <?php echo !empty($log['marketing_granted']) ? '#059669' : '#94a3b8'; ?>; font-weight: 600;">
+                                                    <?php echo !empty($log['marketing_granted']) ? 'Granted' : 'Denied'; ?>
+                                                </td>
+                                                <td style="padding: 10px 12px; color: #0f172a; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="<?php echo htmlspecialchars($log['page_path'] ?? '/'); ?>">
+                                                    <?php echo htmlspecialchars($log['page_path'] ?? '/'); ?>
+                                                </td>
+                                                <td style="padding: 10px 12px; color: #475569; text-transform: capitalize;"><?php echo htmlspecialchars($log['device_type'] ?? 'desktop'); ?></td>
+                                                <td style="padding: 10px 16px; color: #64748b; font-family: monospace; font-size: 0.76rem;"><?php echo htmlspecialchars(substr((string)($log['ip_hash'] ?? ''), 0, 12)); ?></td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
 
             <!-- SECTION: WEBSITE DEV LOGS & BACKUP HISTORY (IT / SUPER ADMIN / ACCOUNT) -->
             <?php elseif ($activeSection === 'dev_logs'):

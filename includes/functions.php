@@ -5011,6 +5011,14 @@ function getAvailableAdminModules()
             'url' => '/admin/activity_log',
             'description' => 'Studio-wide audit events, logins, and system updates'
         ],
+        'cookie_report' => [
+            'key' => 'cookie_report',
+            'name' => 'Cookie & Consent Report',
+            'icon' => 'fa-solid fa-cookie-bite',
+            'category' => 'Account',
+            'url' => '/admin/cookie_report',
+            'description' => 'Visitor cookie acceptance, rejection rates, category preferences, and Clarity telemetry'
+        ],
         'dev_logs' => [
             'key' => 'dev_logs',
             'name' => 'System & Dev Logs / Backups',

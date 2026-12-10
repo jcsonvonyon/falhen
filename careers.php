@@ -1058,7 +1058,7 @@ $jobOpenings = array_values(array_filter($jobOpeningsMap, function($j) {
             <h3 class="apply-modal-title">Apply for Position</h3>
             <div class="apply-modal-role-name" id="modalRoleName">Senior Video Producer</div>
 
-            <form id="careerApplicationForm" onsubmit="handleApplySubmit(event)">
+            <form id="careerApplicationForm" onsubmit="handleApplySubmit(event)" data-clarity-mask="true">
                 <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
                 <input type="hidden" name="job_title" id="modalPositionInput" value="">
                 

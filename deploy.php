@@ -473,6 +473,8 @@ if ($action === 'lint_client') {
         'api/submit_vendor_onboarding.php',
         'api/verify-download.php',
         'api/download-album.php',
+        'api/log_cookie_consent.php',
+        'includes/analytics.php',
         'includes/functions.php',
         'includes/page_header.php',
         'includes/anti_spam.php',

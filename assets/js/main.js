@@ -970,14 +970,40 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 500);
     }
 
-    const hideBanner = (decision) => {
+    const hideBanner = (decision, prefsObj) => {
       localStorage.setItem('falhen_cookie_consent', decision);
+      if (prefsObj) {
+        try { localStorage.setItem('falhen_cookie_prefs', JSON.stringify(prefsObj)); } catch (_) {}
+      }
       cookieBanner.classList.remove('active');
+
+      // Log anonymized consent / rejection decision for Admin -> Account -> Cookie & Consent Report
+      try {
+        const payload = JSON.stringify({
+          decision: decision,
+          analytics: prefsObj ? !!prefsObj.analytics : (decision === 'accepted'),
+          functional: prefsObj ? !!prefsObj.functional : (decision !== 'rejected'),
+          marketing: prefsObj ? !!prefsObj.marketing : (decision === 'accepted'),
+          page_path: window.location.pathname || '/',
+          device_type: window.innerWidth <= 767 ? 'mobile' : (window.innerWidth <= 1024 ? 'tablet' : 'desktop')
+        });
+        if (navigator.sendBeacon) {
+          const blob = new Blob([payload], { type: 'application/json' });
+          navigator.sendBeacon('/api/log_cookie_consent.php', blob);
+        } else {
+          fetch('/api/log_cookie_consent.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            keepalive: true
+          }).catch(() => {});
+        }
+      } catch (_) {}
     };
 
     if (acceptCookiesBtn) {
       acceptCookiesBtn.addEventListener('click', () => {
-        hideBanner('accepted');
+        hideBanner('accepted', { analytics: true, functional: true, marketing: true });
         if (typeof gtag === 'function') {
           gtag('consent', 'update', {
             'analytics_storage': 'granted',
@@ -985,6 +1011,9 @@ document.addEventListener('DOMContentLoaded', () => {
             'ad_user_data': 'granted',
             'ad_personalization': 'granted'
           });
+        }
+        if (typeof window.falhenSyncClarityConsent === 'function') {
+          window.falhenSyncClarityConsent(true, true);
         }
         if (typeof window.falhenTrack === 'function') {
           window.falhenTrack('cookie_consent_update', { consent_status: 'accepted' });
@@ -994,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (rejectCookiesBtn) {
       rejectCookiesBtn.addEventListener('click', () => {
-        hideBanner('rejected');
+        hideBanner('rejected', { analytics: false, functional: false, marketing: false });
         if (typeof gtag === 'function') {
           gtag('consent', 'update', {
             'analytics_storage': 'denied',
@@ -1002,6 +1031,9 @@ document.addEventListener('DOMContentLoaded', () => {
             'ad_user_data': 'denied',
             'ad_personalization': 'denied'
           });
+        }
+        if (typeof window.falhenSyncClarityConsent === 'function') {
+          window.falhenSyncClarityConsent(false, false);
         }
         if (typeof window.falhenTrack === 'function') {
           window.falhenTrack('cookie_consent_update', { consent_status: 'rejected' });
@@ -1031,8 +1063,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (saveCookiesBtn) {
       saveCookiesBtn.addEventListener('click', () => {
         const analyticsAllowed = document.getElementById('cookieAnalyticsToggle') ? document.getElementById('cookieAnalyticsToggle').checked : true;
+        const functionalAllowed = document.getElementById('cookieFunctionalToggle') ? document.getElementById('cookieFunctionalToggle').checked : true;
         const marketingAllowed = document.getElementById('cookieMarketingToggle') ? document.getElementById('cookieMarketingToggle').checked : false;
-        hideBanner('custom');
+        hideBanner('custom', { analytics: analyticsAllowed, functional: functionalAllowed, marketing: marketingAllowed });
         if (typeof gtag === 'function') {
           gtag('consent', 'update', {
             'analytics_storage': analyticsAllowed ? 'granted' : 'denied',
@@ -1040,6 +1073,9 @@ document.addEventListener('DOMContentLoaded', () => {
             'ad_user_data': marketingAllowed ? 'granted' : 'denied',
             'ad_personalization': marketingAllowed ? 'granted' : 'denied'
           });
+        }
+        if (typeof window.falhenSyncClarityConsent === 'function') {
+          window.falhenSyncClarityConsent(analyticsAllowed, marketingAllowed);
         }
         if (typeof window.falhenTrack === 'function') {
           window.falhenTrack('cookie_consent_update', {

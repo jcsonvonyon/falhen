@@ -610,7 +610,7 @@ if (empty($btsItems)) {
 
                 <div id="formFeedback" class="discovery-feedback" role="status" aria-live="polite" style="display: none;"></div>
 
-                <form id="inquiryForm" class="discovery-form" novalidate>
+                <form id="inquiryForm" class="discovery-form" data-clarity-mask="true" novalidate>
 
                     <div class="discovery-row-2">
                         <div class="form-group">

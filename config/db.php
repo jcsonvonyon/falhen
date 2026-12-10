@@ -312,6 +312,21 @@ function initDatabaseSchema($pdo = null, $force = false)
             INDEX `idx_audit_created` (`created_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `cookie_consent_logs` (
+            `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            `decision` VARCHAR(24) NOT NULL DEFAULT 'accepted',
+            `analytics_granted` TINYINT(1) NOT NULL DEFAULT 0,
+            `functional_granted` TINYINT(1) NOT NULL DEFAULT 1,
+            `marketing_granted` TINYINT(1) NOT NULL DEFAULT 0,
+            `page_path` VARCHAR(255) DEFAULT '/',
+            `device_type` VARCHAR(20) DEFAULT 'desktop',
+            `ip_hash` CHAR(64) DEFAULT NULL,
+            `user_agent` VARCHAR(180) DEFAULT NULL,
+            `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX `idx_cookie_decision_created` (`decision`, `created_at`),
+            INDEX `idx_cookie_created` (`created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
         // 4. Run additional project DDL (clean statements without CREATE DATABASE/USE)
         $schemaFile = dirname(__DIR__) . '/database/schema.sql';
         if (file_exists($schemaFile)) {

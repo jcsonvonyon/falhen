@@ -10,6 +10,7 @@ $csrfToken = generateCSRFToken();
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <?php if (function_exists('renderGoogleAnalyticsTag')) renderGoogleAnalyticsTag(); ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Vendor Onboarding | Falhen Productions</title>
@@ -1073,7 +1074,7 @@ $csrfToken = generateCSRFToken();
                     <p class="step-desc">Securely submit required documentation. All data is encrypted and handled in compliance with applicable privacy regulations.</p>
                 </div>
 
-                <form id="onboardingForm" onsubmit="submitOnboarding(event)">
+                <form id="onboardingForm" onsubmit="submitOnboarding(event)" data-clarity-mask="true">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>">
                     <input type="hidden" name="role" id="formRoleInput" value="photographer_videographer">
 

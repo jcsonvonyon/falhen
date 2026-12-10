@@ -360,7 +360,7 @@ renderSharedPageHero($headerCfg, $rightHeroMeta, false);
 
             <div id="contactFormAlert" style="display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 7px; font-size: 0.88rem; text-align: left;" role="status" aria-live="polite"></div>
 
-            <form id="contactPageForm" action="/api/submit_inquiry.php" method="POST" novalidate>
+            <form id="contactPageForm" action="/api/submit_inquiry.php" method="POST" data-clarity-mask="true" novalidate>
                 <div class="cnt-row-2">
                     <div class="cnt-field">
                         <label for="contactFullName">Full Name <span class="req-star">*</span></label>
