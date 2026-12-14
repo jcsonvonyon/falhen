@@ -26064,11 +26064,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 </div>
                                 <div>
                                     <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Call Time *</label>
-                                    <input type="text" name="call_time" id="editGigCallTime" value="08:00 AM" placeholder="08:00 AM" style="width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
+                                    <input type="time" name="call_time" id="editGigCallTime" value="08:00" required style="width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
                                 </div>
                                 <div>
                                     <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Wrap Time</label>
-                                    <input type="text" name="wrap_time" id="editGigWrapTime" value="06:00 PM" placeholder="06:00 PM" style="width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
+                                    <input type="time" name="wrap_time" id="editGigWrapTime" value="18:00" style="width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
                                 </div>
                             </div>
 
@@ -26170,8 +26170,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             </div>
 
                             <div style="margin-bottom: 14px;">
-                                <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Deliverables Status</label>
-                                <input type="text" name="deliverables_status" id="editGigDeliverables" value="Pending Shoot Execution" placeholder="e.g. Footage Transferred &amp; Verified" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
+                                <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Deliverables</label>
+                                <textarea name="deliverables_status" id="editGigDeliverables" rows="3" placeholder="e.g. Raw 4K footage, edited highlight reel, and selects..." style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; resize: vertical;">Pending Shoot Execution</textarea>
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
@@ -26449,8 +26449,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     document.getElementById('editGigClient').value = 'Falhen Productions Production';
                     if (document.getElementById('editGigAssignedRef')) document.getElementById('editGigAssignedRef').value = '';
                     document.getElementById('editGigDate').value = new Date().toISOString().split('T')[0];
-                    document.getElementById('editGigCallTime').value = '08:00 AM';
-                    document.getElementById('editGigWrapTime').value = '06:00 PM';
+                    document.getElementById('editGigCallTime').value = '08:00';
+                    document.getElementById('editGigWrapTime').value = '18:00';
                     document.getElementById('editGigLocation').value = '';
                     document.getElementById('editGigRole').value = 'Lead Videographer & Director of Photography';
                     if (document.getElementById('editGigRate')) document.getElementById('editGigRate').value = '';
