@@ -5577,6 +5577,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         /* Section Container */
         .content-body {
             padding: 24px 32px 56px 32px;
+            box-sizing: border-box;
             max-width: 1440px;
             margin: 0;
             width: 100%;
@@ -6520,7 +6521,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             }
 
             .content-body {
-                padding: 16px 12px !important;
+                padding: 16px 14px !important;
                 width: 100% !important;
                 box-sizing: border-box;
             }
