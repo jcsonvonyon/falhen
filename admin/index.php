@@ -5578,7 +5578,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         .content-body {
             padding: 24px 32px 56px 32px;
             box-sizing: border-box;
-            max-width: 1440px;
+            max-width: none;
             margin: 0;
             width: 100%;
             overflow-x: visible;
