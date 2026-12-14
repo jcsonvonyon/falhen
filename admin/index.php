@@ -25103,7 +25103,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <?php
                 $allVendors = getVendorsList();
                 $allGigs = getVendorGigsRepository();
-                $activeTab = trim($_GET['tab'] ?? 'directory');
+                $activeTab = trim($_GET['tab'] ?? 'gigs');
                 $filterRole = trim($_GET['role'] ?? 'all');
                 $filterGigStatus = trim($_GET['gig_status'] ?? 'all');
                 $searchQuery = trim(strtolower($_GET['q'] ?? ''));
@@ -25218,14 +25218,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                 <!-- SUB-NAVIGATION TABS -->
                 <div style="display: flex; gap: 10px; border-bottom: 2px solid #e2e8f0; margin-bottom: 20px; padding-bottom: 2px;">
-                    <a href="/admin/index.php?section=vendors&tab=directory" style="padding: 10px 20px; border-radius: 8px 8px 0 0; font-weight: 700; font-size: 0.9rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; <?php echo ($activeTab === 'directory') ? 'background: #ffffff; color: #dc2626; border-bottom: 3px solid #dc2626; margin-bottom: -4px;' : 'color: #64748b; background: transparent;'; ?>">
-                        <i class="fa-solid fa-id-card"></i> Talent Directory <span style="background: <?php echo ($activeTab === 'directory') ? '#fee2e2' : '#f1f5f9'; ?>; color: <?php echo ($activeTab === 'directory') ? '#b91c1c' : '#64748b'; ?>; font-size: 0.75rem; padding: 2px 8px; border-radius: 10px;"><?php echo $totalVendors; ?></span>
-                    </a>
                     <a href="/admin/index.php?section=vendors&tab=gigs" style="padding: 10px 20px; border-radius: 8px 8px 0 0; font-weight: 700; font-size: 0.9rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; <?php echo ($activeTab === 'gigs') ? 'background: #ffffff; color: #dc2626; border-bottom: 3px solid #dc2626; margin-bottom: -4px;' : 'color: #64748b; background: transparent;'; ?>">
                         <i class="fa-solid fa-clapperboard"></i> Production Gigs &amp; Call Sheets <span style="background: <?php echo ($activeTab === 'gigs') ? '#fee2e2' : '#f1f5f9'; ?>; color: <?php echo ($activeTab === 'gigs') ? '#b91c1c' : '#64748b'; ?>; font-size: 0.75rem; padding: 2px 8px; border-radius: 10px;"><?php echo $totalGigs; ?></span>
                     </a>
                     <a href="/admin/index.php?section=vendors&tab=availability" style="padding: 10px 20px; border-radius: 8px 8px 0 0; font-weight: 700; font-size: 0.9rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; <?php echo ($activeTab === 'availability') ? 'background: #ffffff; color: #dc2626; border-bottom: 3px solid #dc2626; margin-bottom: -4px;' : 'color: #64748b; background: transparent;'; ?>">
                         <i class="fa-solid fa-calendar-days"></i> Booking &amp; Availability
+                    </a>
+                    <a href="/admin/index.php?section=vendors&tab=directory" style="padding: 10px 20px; border-radius: 8px 8px 0 0; font-weight: 700; font-size: 0.9rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; <?php echo ($activeTab === 'directory') ? 'background: #ffffff; color: #dc2626; border-bottom: 3px solid #dc2626; margin-bottom: -4px;' : 'color: #64748b; background: transparent;'; ?>">
+                        <i class="fa-solid fa-id-card"></i> Talent Directory <span style="background: <?php echo ($activeTab === 'directory') ? '#fee2e2' : '#f1f5f9'; ?>; color: <?php echo ($activeTab === 'directory') ? '#b91c1c' : '#64748b'; ?>; font-size: 0.75rem; padding: 2px 8px; border-radius: 10px;"><?php echo $totalVendors; ?></span>
                     </a>
                 </div>
 
