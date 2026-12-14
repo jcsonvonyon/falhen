@@ -5490,6 +5490,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         /* 2. MAIN CONTENT AREA */
         .main-wrapper {
             margin-left: 260px;
+            width: calc(100% - 260px);
+            box-sizing: border-box;
             flex-grow: 1;
             display: flex;
             flex-direction: column;
