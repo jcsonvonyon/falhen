@@ -5496,7 +5496,6 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             display: flex;
             flex-direction: column;
             min-height: 100vh;
-            padding-top: 60px;
             min-width: 0;
             overflow-x: clip;
         }
@@ -5510,10 +5509,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             align-items: center;
             justify-content: space-between;
             padding: 0 32px;
-            position: fixed;
+            position: sticky;
             top: 0;
-            left: 260px;
-            right: 0;
+            width: 100%;
+            box-sizing: border-box;
             z-index: 999;
         }
 
