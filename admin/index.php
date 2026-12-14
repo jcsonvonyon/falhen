@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * Admin Dashboard & Site Management
  * Falhen Productions Administration
@@ -194,7 +194,7 @@ if (!empty($_SESSION['saved_message'])) {
     unset($_SESSION['saved_message']);
 } else if (isset($_GET['saved'])) {
     $savedSuccess = true;
-    $savedMessage = '✓ Changes saved and published to live website!';
+    $savedMessage = 'âœ“ Changes saved and published to live website!';
 }
 $adminCsrfToken = generateCSRFToken();
 
@@ -849,9 +849,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $periodMonth = sprintf('%02d', (int)($_POST['period_month'] ?? date('m')));
         $periodYear = trim(strip_tags($_POST['period_year'] ?? date('Y')));
 
-        $rawBase = preg_replace('/^[₦$€£\s]+/u', '', trim($_POST['base_salary'] ?? '0'));
-        $rawAllow = preg_replace('/^[₦$€£\s]+/u', '', trim($_POST['allowances'] ?? '0'));
-        $rawDeduc = preg_replace('/^[₦$€£\s]+/u', '', trim($_POST['deductions'] ?? '0'));
+        $rawBase = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', trim($_POST['base_salary'] ?? '0'));
+        $rawAllow = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', trim($_POST['allowances'] ?? '0'));
+        $rawDeduc = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', trim($_POST['deductions'] ?? '0'));
 
         $baseSalary = (float)str_replace(',', '', $rawBase);
         $allowances = (float)str_replace(',', '', $rawAllow);
@@ -1435,7 +1435,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $department = trim(strip_tags($_POST['department'] ?? 'Media Production & Post Studio'));
         $employmentType = trim(strip_tags($_POST['employment_type'] ?? 'Full-Time'));
         $rawSalary = trim(strip_tags($_POST['salary'] ?? '450,000 / month'));
-        $cleanSalary = preg_replace('/^[₦$€£\s]+/u', '', $rawSalary);
+        $cleanSalary = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', $rawSalary);
         $cleanSalary = formatMoneyWithCommas($cleanSalary);
         $currency = trim(strip_tags($_POST['currency'] ?? 'NGN'));
         $sym = getCurrencySymbol($currency);
@@ -1445,10 +1445,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $expiryDate = trim(strip_tags($_POST['expiry_date'] ?? date('Y-m-d', strtotime('+14 days'))));
         $docUrl = '/assets/docs/Offer_Letter_Falhen.pdf';
 
-        $rawBase = preg_replace('/^[₦$€£\s]+/u', '', trim(strip_tags($_POST['base_salary'] ?? '200,000')));
-        $rawTech = preg_replace('/^[₦$€£\s]+/u', '', trim(strip_tags($_POST['tech_allowance'] ?? '60,000')));
-        $rawWell = preg_replace('/^[₦$€£\s]+/u', '', trim(strip_tags($_POST['wellness_allowance'] ?? '20,000')));
-        $rawTotal = preg_replace('/^[₦$€£\s]+/u', '', trim(strip_tags($_POST['total_earnings'] ?? '250,000')));
+        $rawBase = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', trim(strip_tags($_POST['base_salary'] ?? '200,000')));
+        $rawTech = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', trim(strip_tags($_POST['tech_allowance'] ?? '60,000')));
+        $rawWell = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', trim(strip_tags($_POST['wellness_allowance'] ?? '20,000')));
+        $rawTotal = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', trim(strip_tags($_POST['total_earnings'] ?? '250,000')));
 
         // Ensure Monthly Compensation equals Total Earnings / Package
         $baseSalary = $sym . formatMoneyWithCommas($rawBase);
@@ -1902,7 +1902,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $line1 = trim(strip_tags($_POST['hero_headline_line1'] ?? ($_POST['hero_headline_white'] ?? 'Creating what the')));
         $line2 = trim(strip_tags($_POST['hero_headline_line2'] ?? ($_POST['hero_headline_red'] ?? 'World Watches')));
-        $tagline = trim(strip_tags($_POST['hero_tagline'] ?? ($_POST['hero_subheadline'] ?? "From cinematic campaigns to viral content — we craft the visual stories your audience can't look away from.")));
+        $tagline = trim(strip_tags($_POST['hero_tagline'] ?? ($_POST['hero_subheadline'] ?? "From cinematic campaigns to viral content â€” we craft the visual stories your audience can't look away from.")));
         $primaryCtaText = trim(strip_tags($_POST['hero_primary_cta_text'] ?? 'Explore Our Projects'));
         $secondaryCtaText = trim(strip_tags($_POST['hero_secondary_cta_text'] ?? 'Watch Showreel'));
         $showreelId = trim(strip_tags($_POST['showreel_youtube_id'] ?? 'Tf8rNMZ-Bw0'));
@@ -2101,7 +2101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ],
             'blog' => [
                 'title'    => 'The Falhen Blog',
-                'subtitle' => 'Behind the lens and beyond the frame — production workflows, gear breakdowns, and visual direction.'
+                'subtitle' => 'Behind the lens and beyond the frame â€” production workflows, gear breakdowns, and visual direction.'
             ],
             'about' => [
                 'title'    => 'About Falhen Productions',
@@ -2223,7 +2223,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($stageImg !== '' && !preg_match('#^(https?://|/[a-zA-Z0-9_\-\./]+)#i', $stageImg)) {
             $stageImg = '';
         }
-        $availText  = trim(strip_tags((string)($_POST['contact_available_text'] ?? 'Available — Book your slot now')));
+        $availText  = trim(strip_tags((string)($_POST['contact_available_text'] ?? 'Available â€” Book your slot now')));
         $formTitle  = trim(strip_tags((string)($_POST['contact_form_title'] ?? 'Request a Discovery Call')));
         $formSub    = trim(strip_tags((string)($_POST['contact_form_subtitle'] ?? 'Direct producer response within 2 hours.')));
         $btnText    = trim(strip_tags((string)($_POST['contact_button_text'] ?? 'Schedule Consultation')));
@@ -2245,7 +2245,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'contact_phone'                 => $phone !== '' ? $phone : '+1 (331) 465-1119',
             'contact_address'               => $address !== '' ? $address : '611 Enterprise Dr. Suite 4, Oakbrook IL 60523',
             'contact_stage_image'           => $stageImg,
-            'contact_available_text'        => $availText !== '' ? $availText : 'Available — Book your slot now',
+            'contact_available_text'        => $availText !== '' ? $availText : 'Available â€” Book your slot now',
             'contact_form_title'            => $formTitle !== '' ? $formTitle : 'Request a Discovery Call',
             'contact_form_subtitle'         => $formSub !== '' ? $formSub : 'Direct producer response within 2 hours.',
             'contact_button_text'           => $btnText !== '' ? $btnText : 'Schedule Consultation',
@@ -2276,7 +2276,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'bts_badge_label'    => trim(strip_tags($_POST['bts_badge_label'] ?? 'PRODUCTION BTS')),
             'bts_headline_white' => trim(strip_tags($_POST['bts_headline_white'] ?? 'Every Frame')),
             'bts_headline_red'   => trim(strip_tags($_POST['bts_headline_red'] ?? 'Speaks')),
-            'bts_description'    => trim(strip_tags($_POST['bts_description'] ?? 'A raw look at what it takes to create world-class content — from location scouts to post-production suites.'))
+            'bts_description'    => trim(strip_tags($_POST['bts_description'] ?? 'A raw look at what it takes to create world-class content â€” from location scouts to post-production suites.'))
         ];
         saveSiteSettings($btsSettings);
         $_SESSION['saved_message'] = 'Production BTS section header updated successfully!';
@@ -2329,7 +2329,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $discoverySettings = [
             'discovery_hero_image'          => $heroImg,
-            'discovery_available_text'      => trim(strip_tags($_POST['discovery_available_text'] ?? 'Available — Book your slot now')),
+            'discovery_available_text'      => trim(strip_tags($_POST['discovery_available_text'] ?? 'Available â€” Book your slot now')),
             'discovery_badge_label'         => trim(strip_tags($_POST['discovery_badge_label'] ?? 'GET IN TOUCH')),
             'discovery_headline_white'      => trim(strip_tags($_POST['discovery_headline_white'] ?? 'Book a')),
             'discovery_headline_red'        => trim(strip_tags($_POST['discovery_headline_red'] ?? 'Discovery Call')),
@@ -2413,7 +2413,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'bts_badge_label'    => trim(strip_tags($_POST['bts_badge_label'] ?? 'Production BTS')),
             'bts_headline_white' => trim(strip_tags($_POST['bts_headline_white'] ?? 'Every Frame')),
             'bts_headline_red'   => trim(strip_tags($_POST['bts_headline_red'] ?? 'Speaks')),
-            'bts_description'    => trim(strip_tags($_POST['bts_description'] ?? 'A raw look at what it takes to create world-class content — from location scouts to post-production suites.')),
+            'bts_description'    => trim(strip_tags($_POST['bts_description'] ?? 'A raw look at what it takes to create world-class content â€” from location scouts to post-production suites.')),
             'bts_items'          => $btsItems
         ];
         saveSiteSettings($btsSettings);
@@ -2449,7 +2449,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
             saveSiteSettings(['bts_items' => $items]);
             $savedSuccess = true;
-            $savedMessage = '✓ New BTS Photo added successfully!';
+            $savedMessage = 'âœ“ New BTS Photo added successfully!';
         }
     } else if ($action === 'save_single_featured_item') {
         $itemId = (int)($_POST['item_id'] ?? 0);
@@ -2531,7 +2531,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         saveSiteSettings(['featured_work_items' => $items]);
         $savedSuccess = true;
-        $savedMessage = "✓ Featured video '$projectName' saved & published to live!";
+        $savedMessage = "âœ“ Featured video '$projectName' saved & published to live!";
     } else if ($action === 'delete_featured_item') {
         $itemId = (int)($_POST['item_id'] ?? 0);
         $currentSettings = getSiteSettings();
@@ -2541,7 +2541,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }));
         saveSiteSettings(['featured_work_items' => $newItems]);
         $savedSuccess = true;
-        $savedMessage = "✓ Video deleted successfully!";
+        $savedMessage = "âœ“ Video deleted successfully!";
     } else if ($action === 'save_service_item') {
         $serviceId = (int)($_POST['service_id'] ?? 0);
         $title = trim(strip_tags($_POST['title'] ?? ''));
@@ -2644,7 +2644,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         saveSiteSettings(['services_items' => $services]);
         $savedSuccess = true;
-        $savedMessage = "✓ Service '$title' saved & published to live!";
+        $savedMessage = "âœ“ Service '$title' saved & published to live!";
     } else if ($action === 'delete_service_item') {
         $serviceId = (int)($_POST['service_id'] ?? 0);
         $currentSettings = getSiteSettings();
@@ -2654,7 +2654,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }));
         saveSiteSettings(['services_items' => $newServices]);
         $savedSuccess = true;
-        $savedMessage = "✓ Service deleted successfully!";
+        $savedMessage = "âœ“ Service deleted successfully!";
     } else if ($action === 'toggle_service_visibility') {
         $serviceId = (int)($_POST['service_id'] ?? ($_POST['id'] ?? 0));
         $currentSettings = getSiteSettings();
@@ -2678,7 +2678,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         $savedSuccess = true;
-        $savedMessage = "✓ Service visibility updated!";
+        $savedMessage = "âœ“ Service visibility updated!";
         header('Location: /admin/index.php?section=services');
         exit;
     } else if ($action === 'reorder_services') {
@@ -2720,7 +2720,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         $savedSuccess = true;
-        $savedMessage = "✓ Services reordered successfully!";
+        $savedMessage = "âœ“ Services reordered successfully!";
         header('Location: /admin/index.php?section=services');
         exit;
     } else if ($action === 'save_testimonial_item') {
@@ -4448,7 +4448,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $employeeAvatar = trim($_POST['employee_avatar'] ?? '');
         $customMessage = trim($_POST['message'] ?? '');
         $authorTitle = trim(strip_tags($_POST['author_title'] ?? 'Falhen HR & Culture Team'));
-        $shoutoutTitle = trim(strip_tags($_POST['shoutout_title'] ?? ('🎉 Celebrating ' . $employeeName . '! 🌟')));
+        $shoutoutTitle = trim(strip_tags($_POST['shoutout_title'] ?? ('ðŸŽ‰ Celebrating ' . $employeeName . '! ðŸŒŸ')));
 
         $settings = getSiteSettings();
         $announcements = $settings['site_announcements'] ?? [];
@@ -5606,7 +5606,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             background: #94a3b8;
         }
 
-        /* Main Section Header (Clean Static Flow — Prevents Topbar Gap & Card Clipping) */
+        /* Main Section Header (Clean Static Flow â€” Prevents Topbar Gap & Card Clipping) */
         .section-header-bar {
             display: flex;
             align-items: center;
@@ -7521,7 +7521,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                     <div class="form-field" style="margin-bottom: 14px;">
                                         <label class="form-label-title">Badge</label>
-                                        <input type="text" id="hero_badge_label_input" name="hero_badge_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['hero_badge_label'] ?? 'EST. 2020 • PRODUCTION STUDIO'); ?>" oninput="updateHeroPreview()">
+                                        <input type="text" id="hero_badge_label_input" name="hero_badge_label" class="form-text-input" value="<?php echo htmlspecialchars($settings['hero_badge_label'] ?? 'EST. 2020 â€¢ PRODUCTION STUDIO'); ?>" oninput="updateHeroPreview()">
                                     </div>
 
                                     <div class="studio-split-2" style="margin-bottom: 14px;">
@@ -7540,7 +7540,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <label class="form-label-title" style="margin: 0;">Tagline</label>
                                             <span id="heroSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
-                                        <textarea id="hero_tagline_input" name="hero_tagline" class="form-text-input" rows="2" oninput="document.getElementById('heroSubCounter').textContent = this.value.length; updateHeroPreview();"><?php echo htmlspecialchars($settings['hero_tagline'] ?? ($settings['hero_subheadline'] ?? "From cinematic campaigns to viral content — we craft the visual stories your audience can't look away from.")); ?></textarea>
+                                        <textarea id="hero_tagline_input" name="hero_tagline" class="form-text-input" rows="2" oninput="document.getElementById('heroSubCounter').textContent = this.value.length; updateHeroPreview();"><?php echo htmlspecialchars($settings['hero_tagline'] ?? ($settings['hero_subheadline'] ?? "From cinematic campaigns to viral content â€” we craft the visual stories your audience can't look away from.")); ?></textarea>
                                     </div>
 
                                     <div class="studio-split-2" style="margin-bottom: 14px;">
@@ -7567,14 +7567,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                     <div style="background: #09090b; border-radius: 10px; padding: 16px; color: #fff; text-align: center;">
                                         <div id="previewBadge" style="display: inline-block; padding: 2px 9px; border-radius: 20px; background: rgba(255,255,255,0.1); font-size: 0.65rem; font-weight: 700; color: #e4e4e7; margin-bottom: 8px;">
-                                            <?php echo htmlspecialchars($settings['hero_badge_label'] ?? 'EST. 2020 • PRODUCTION STUDIO'); ?>
+                                            <?php echo htmlspecialchars($settings['hero_badge_label'] ?? 'EST. 2020 â€¢ PRODUCTION STUDIO'); ?>
                                         </div>
                                         <h3 style="font-size: 1.05rem; font-weight: 800; line-height: 1.2; margin: 0 0 6px 0; color: #fff;">
                                             <span id="previewLine1"><?php echo htmlspecialchars($settings['hero_headline_line1'] ?? ($settings['hero_headline_white'] ?? 'Creating what the')); ?></span>
                                             <span id="previewLine2" style="color: #ef4444;"><?php echo htmlspecialchars($settings['hero_headline_line2'] ?? ($settings['hero_headline_red'] ?? 'World Watches')); ?></span>
                                         </h3>
                                         <p id="previewTagline" style="font-size: 0.72rem; color: #94a3b8; margin: 0 auto 12px auto; line-height: 1.4;">
-                                            <?php echo htmlspecialchars($settings['hero_tagline'] ?? ($settings['hero_subheadline'] ?? "From cinematic campaigns to viral content — we craft the visual stories your audience can't look away from.")); ?>
+                                            <?php echo htmlspecialchars($settings['hero_tagline'] ?? ($settings['hero_subheadline'] ?? "From cinematic campaigns to viral content â€” we craft the visual stories your audience can't look away from.")); ?>
                                         </p>
                                         <div style="display: flex; gap: 8px; justify-content: center;">
                                             <span id="previewPrimaryCta" style="background: #dc2626; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 0.7rem; font-weight: 700;">
@@ -7631,7 +7631,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     <?php endif; ?>
                                                     <span style="font-size: 0.7rem; font-weight: 600; color: #f8fafc; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 95%;"><?php echo htmlspecialchars($bLogo['name'] ?? 'Brand #' . ($bIdx + 1)); ?></span>
                                                     <span style="font-size: 0.62rem; color: <?php echo !empty($bLogo['visible']) ? '#22c55e' : '#94a3b8'; ?>; font-weight: 600;">
-                                                        ● <?php echo !empty($bLogo['visible']) ? 'Visible' : 'Hidden'; ?>
+                                                        â— <?php echo !empty($bLogo['visible']) ? 'Visible' : 'Hidden'; ?>
                                                     </span>
                                                 </a>
                                             <?php endforeach; ?>
@@ -7986,7 +7986,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                             </div>
                                                         </div>
                                                         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-                                                            <span style="color: #d97706; font-size: 0.7rem; letter-spacing: 1px;"><?php echo str_repeat('★', $tStars); ?></span>
+                                                            <span style="color: #d97706; font-size: 0.7rem; letter-spacing: 1px;"><?php echo str_repeat('â˜…', $tStars); ?></span>
                                                             <?php if (!empty($tItem['id'])): ?>
                                                             <a href="/admin/index.php?section=testimonials&edit_id=<?php echo (int)$tItem['id']; ?>" class="card-action-btn" style="padding: 4px 10px; min-height: 28px; font-size: 0.74rem;">Edit</a>
                                                             <?php endif; ?>
@@ -8114,7 +8114,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <label class="form-label-title" style="margin: 0;">Description</label>
                                             <span id="btsSubCounter" style="font-size: 0.72rem; color: #64748b;"></span>
                                         </div>
-                                        <textarea name="bts_description" id="btsSubTextarea" class="form-text-input" rows="3" oninput="document.getElementById('btsSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['bts_description'] ?? 'A raw look at what it takes to create world-class content — from location scouts to post-production suites.'); ?></textarea>
+                                        <textarea name="bts_description" id="btsSubTextarea" class="form-text-input" rows="3" oninput="document.getElementById('btsSubCounter').textContent = this.value.length;"><?php echo htmlspecialchars($settings['bts_description'] ?? 'A raw look at what it takes to create world-class content â€” from location scouts to post-production suites.'); ?></textarea>
                                     </div>
                                 </div>
                             </div>
@@ -8148,7 +8148,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <div style="aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #0f172a; border: 1px solid #cbd5e1; position: relative; margin-bottom: 12px;">
                                         <img id="discHeroPreview" src="<?php echo htmlspecialchars($settings['discovery_hero_image'] ?? '/assets/img/discovery_call.jpg'); ?>" alt="Preview" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.src='/assets/img/hero.jpg';">
                                         <div id="discAvailPreview" style="position: absolute; top: 10px; left: 10px; background: rgba(5,150,105,0.92); padding: 4px 11px; border-radius: 20px; color: #ffffff; font-size: 0.72rem; font-weight: 700;">
-                                            <?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>
+                                            <?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available â€” Book your slot now'); ?>
                                         </div>
                                     </div>
 
@@ -8159,7 +8159,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                     <div class="form-field" style="margin-bottom: 14px;">
                                         <label class="form-label-title">Availability Pill</label>
-                                        <input type="text" name="discovery_available_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available — Book your slot now'); ?>" oninput="document.getElementById('discAvailPreview').textContent=this.value;">
+                                        <input type="text" name="discovery_available_text" class="form-text-input" value="<?php echo htmlspecialchars($settings['discovery_available_text'] ?? 'Available â€” Book your slot now'); ?>" oninput="document.getElementById('discAvailPreview').textContent=this.value;">
                                     </div>
 
                                     <div class="studio-split-2" style="margin-bottom: 14px;">
@@ -8392,7 +8392,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     ['id' => 3, 'project_name' => 'Wedding Celebration', 'client' => 'Kailey and William', 'category' => 'Wedding Trailer', 'year' => '2024', 'duration' => '1:28', 'youtube_id' => 'z56VNoHV1Ic', 'video_source' => 'youtube', 'thumbnail' => 'https://res.cloudinary.com/pnabfi91/image/upload/v1791222750/falhen/portfolio/blpzc2fznaqr0czm3ji8.jpg', 'is_hero_featured' => false, 'status' => 'live'],
                     ['id' => 4, 'project_name' => 'Gala Award Night', 'client' => 'Ibadan College of Medicine', 'category' => 'Award Night Documentary', 'year' => '2024', 'duration' => '1:53', 'youtube_id' => 'Tf8rNMZ-Bw0', 'video_source' => 'youtube', 'thumbnail' => 'https://res.cloudinary.com/pnabfi91/image/upload/v1791226024/falhen/portfolio/ldtm77cjygkwcgijkdqq.jpg', 'is_hero_featured' => false, 'status' => 'live'],
                     ['id' => 5, 'project_name' => 'Black History Month', 'client' => 'BMRC', 'category' => 'Commercial Documentary', 'year' => '2024', 'duration' => '2:25', 'youtube_id' => 'Z84AOc_t2Sk', 'video_source' => 'youtube', 'thumbnail' => 'https://res.cloudinary.com/pnabfi91/image/upload/v1791222920/falhen/portfolio/c5k5xwoa1misejie2oxy.jpg', 'is_hero_featured' => false, 'status' => 'live'],
-                    ['id' => 6, 'project_name' => 'Wedding Celebration', 'client' => 'Diané & Max', 'category' => 'Wedding Film', 'year' => '2024', 'duration' => '1:49', 'youtube_id' => 'AXqylP5AENQ', 'video_source' => 'youtube', 'thumbnail' => 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg', 'is_hero_featured' => false, 'status' => 'live'],
+                    ['id' => 6, 'project_name' => 'Wedding Celebration', 'client' => 'DianÃ© & Max', 'category' => 'Wedding Film', 'year' => '2024', 'duration' => '1:49', 'youtube_id' => 'AXqylP5AENQ', 'video_source' => 'youtube', 'thumbnail' => 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg', 'is_hero_featured' => false, 'status' => 'live'],
                     ['id' => 7, 'project_name' => 'Wedding Celebration', 'client' => 'Ernie & Emily', 'category' => 'Wedding Film', 'year' => '2024', 'duration' => '1:30', 'youtube_id' => 'zidrFg1ikBc', 'video_source' => 'youtube', 'thumbnail' => 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg', 'is_hero_featured' => false, 'status' => 'live'],
                     ['id' => 8, 'project_name' => 'Wedding Reels', 'client' => 'Wedding', 'category' => 'Wedding Film', 'year' => '2024', 'duration' => '1:28', 'youtube_id' => 'ezAGweXeQOw', 'video_source' => 'youtube', 'thumbnail' => 'https://res.cloudinary.com/pnabfi91/image/upload/v1791222750/falhen/portfolio/blpzc2fznaqr0czm3ji8.jpg', 'is_hero_featured' => false, 'status' => 'live']
                 ];
@@ -8831,10 +8831,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 $focalMobile = $editingService['focal_point_mobile'] ?? 'center center';
                                 ?>
 
-                                <!-- Banner Focal Point — Desktop -->
+                                <!-- Banner Focal Point â€” Desktop -->
                                 <div class="form-field" style="margin-bottom: 24px;">
                                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                                        <label class="form-label-title" style="margin: 0;">Banner Focal Point — Desktop</label>
+                                        <label class="form-label-title" style="margin: 0;">Banner Focal Point â€” Desktop</label>
                                         <button type="button" onclick="resetFocalPoint('desktop')" style="background: none; border: none; color: #94a3b8; font-size: 0.8rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 0;" onmouseover="this.style.color='#0f172a'" onmouseout="this.style.color='#94a3b8'">
                                             <i class="fa-solid fa-rotate-left"></i> Reset to center
                                         </button>
@@ -8869,10 +8869,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <p style="font-size: 0.78rem; color: #94a3b8; margin-top: 6px; margin-bottom: 0;">Which part of the photo stays in frame on the wide desktop banner, cards, and backdrop.</p>
                                 </div>
 
-                                <!-- Banner Focal Point — Mobile -->
+                                <!-- Banner Focal Point â€” Mobile -->
                                 <div class="form-field" style="margin-bottom: 24px;">
                                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                                        <label class="form-label-title" style="margin: 0;">Banner Focal Point — Mobile</label>
+                                        <label class="form-label-title" style="margin: 0;">Banner Focal Point â€” Mobile</label>
                                         <button type="button" onclick="resetFocalPoint('mobile')" style="background: none; border: none; color: #94a3b8; font-size: 0.8rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 0;" onmouseover="this.style.color='#0f172a'" onmouseout="this.style.color='#94a3b8'">
                                             <i class="fa-solid fa-rotate-left"></i> Reset to center
                                         </button>
@@ -9153,12 +9153,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         'assigned_to_email'    => trim((string)($rawInq['assigned_to_email'] ?? '')),
                         'assigned_by'          => trim($decFn($rawInq['assigned_by'] ?? '')),
                         'assigned_at'          => (string)($rawInq['assigned_at'] ?? ''),
-                        'assigned_at_label'    => !empty($rawInq['assigned_at']) ? date('M j, Y · g:i A', strtotime($rawInq['assigned_at'])) : '',
+                        'assigned_at_label'    => !empty($rawInq['assigned_at']) ? date('M j, Y Â· g:i A', strtotime($rawInq['assigned_at'])) : '',
                         'assignment_note'      => trim($decFn($rawInq['assignment_note'] ?? '')),
                         'internal_notes'       => trim($decFn($rawInq['internal_notes'] ?? '')),
                         'created_at'           => (string)($rawInq['created_at'] ?? ''),
                         'created_short'        => !empty($rawInq['created_at']) ? date('M j, Y', strtotime($rawInq['created_at'])) : '',
-                        'created_label'        => !empty($rawInq['created_at']) ? date('M j, Y · g:i A', strtotime($rawInq['created_at'])) : '',
+                        'created_label'        => !empty($rawInq['created_at']) ? date('M j, Y Â· g:i A', strtotime($rawInq['created_at'])) : '',
                     ];
                 }
 
@@ -9192,7 +9192,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 'note'                 => (string)($hr['note'] ?? ''),
                                 'email_sent'           => (int)($hr['email_sent'] ?? 0) === 1,
                                 'created_at'           => (string)$hr['created_at'],
-                                'created_label'        => !empty($hr['created_at']) ? date('M j, Y · g:i A', strtotime($hr['created_at'])) : 'Just now',
+                                'created_label'        => !empty($hr['created_at']) ? date('M j, Y Â· g:i A', strtotime($hr['created_at'])) : 'Just now',
                             ];
                         }
                     } catch (Exception $e) {}
@@ -9619,7 +9619,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                         const hdr = document.getElementById('inq_header_summary');
                         if (hdr && IS_MANAGER) {
-                            hdr.textContent = `${total} total · ` + (unassCnt > 0 ? `${unassCnt} waiting for team assignment` : 'All active inquiries assigned');
+                            hdr.textContent = `${total} total Â· ` + (unassCnt > 0 ? `${unassCnt} waiting for team assignment` : 'All active inquiries assigned');
                         }
                     }
 
@@ -9761,7 +9761,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                         const cleanDigits = (item.phone || '').replace(/[^0-9+]/g, '');
                         const waDigits    = (item.phone || '').replace(/[^0-9]/g, '');
-                        const replyHref   = item.email ? `mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent('Re: Your Falhen Inquiry — ' + item.service_type)}` : '';
+                        const replyHref   = item.email ? `mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent('Re: Your Falhen Inquiry â€” ' + item.service_type)}` : '';
 
                         let assignmentHtml = '';
                         if (IS_MANAGER) {
@@ -9775,10 +9775,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 `<option value="">Select team member...</option>`,
                                 ...TEAM_MEMBERS.map(tm => {
                                     const isSel = matchedTeamMember && matchedTeamMember.username === tm.username;
-                                    return `<option value="${esc(tm.username)}" ${isSel ? 'selected' : ''}>${esc(tm.full_name)} — ${esc(tm.designation || tm.role)} (${esc(tm.email)})</option>`;
+                                    return `<option value="${esc(tm.username)}" ${isSel ? 'selected' : ''}>${esc(tm.full_name)} â€” ${esc(tm.designation || tm.role)} (${esc(tm.email)})</option>`;
                                 }),
                                 `<option value="__custom__" ${isCustomAssignee ? 'selected' : ''}>Other team email address...</option>`,
-                                (!isUnassigned(item) ? `<option value="__unassign__">— Unassign inquiry —</option>` : '')
+                                (!isUnassigned(item) ? `<option value="__unassign__">â€” Unassign inquiry â€”</option>` : '')
                             ].join('');
 
                             assignmentHtml = `
@@ -9865,7 +9865,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 </div>
                                 <div>
                                     <div class="inq-kv-label">Service requested</div>
-                                    <div class="inq-kv-val">${esc(item.service_type || '—')}</div>
+                                    <div class="inq-kv-val">${esc(item.service_type || 'â€”')}</div>
                                 </div>
                                 <div>
                                     <div class="inq-kv-label">Budget</div>
@@ -9945,7 +9945,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             const span = btn.querySelector('span');
                             if (span) {
                                 const orig = span.textContent;
-                                span.textContent = 'Copied ✓';
+                                span.textContent = 'Copied âœ“';
                                 setTimeout(() => { span.textContent = orig; }, 1800);
                             }
                         });
@@ -10006,7 +10006,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     newFb.style.display = 'block';
                                     newFb.style.background = '#dcfae5';
                                     newFb.style.color = '#04250e';
-                                    newFb.textContent = '✓ ' + (data.message || 'Assignment saved.');
+                                    newFb.textContent = 'âœ“ ' + (data.message || 'Assignment saved.');
                                 }
                             } else {
                                 if (fb) {
@@ -10280,12 +10280,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <?php echo htmlspecialchars($tItem['name']); ?>
                                         </div>
                                         <div style="font-size: 0.78rem; font-weight: 500; color: #475569; margin-top: 2px;">
-                                            <?php echo htmlspecialchars(($tItem['role'] ?? '') . (!empty($tItem['company']) ? ' · ' . $tItem['company'] : '')); ?>
+                                            <?php echo htmlspecialchars(($tItem['role'] ?? '') . (!empty($tItem['company']) ? ' Â· ' . $tItem['company'] : '')); ?>
                                         </div>
                                         <div style="color: #d97706; font-size: 0.74rem; margin-top: 3px; letter-spacing: 1px;">
                                             <?php 
                                             $stars = max(1, min(5, (int)($tItem['rating'] ?? 5)));
-                                            echo str_repeat('★', $stars);
+                                            echo str_repeat('â˜…', $stars);
                                             ?>
                                         </div>
                                     </div>
@@ -10677,7 +10677,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div style="display: flex; align-items: center; gap: 12px; font-size: 0.78rem; color: #64748b; margin-bottom: 12px; background: #f8fafc; padding: 6px 12px; border-radius: 8px;">
                                     <span><i class="fa-solid fa-location-dot" style="color: #dc2626;"></i> <?php echo htmlspecialchars($tmItem['location'] ?? 'Lagos'); ?></span>
                                     <?php if (!empty($tmItem['experience'])): ?>
-                                        <span>•</span>
+                                        <span>â€¢</span>
                                         <span><i class="fa-solid fa-award" style="color: #eab308;"></i> <?php echo htmlspecialchars($tmItem['experience']); ?></span>
                                     <?php endif; ?>
                                 </div>
@@ -10751,7 +10751,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     'defaults'    => [
                         'bg'       => '/assets/img/about.jpg',
                         'title'    => 'The Falhen Blog',
-                        'subtitle' => 'Behind the lens and beyond the frame — production workflows, gear breakdowns, and visual direction.'
+                        'subtitle' => 'Behind the lens and beyond the frame â€” production workflows, gear breakdowns, and visual direction.'
                     ],
                     'quick_picks' => array_values($blogPostsList)
                 ]);
@@ -10974,7 +10974,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <div style="margin-bottom: 24px; display: flex; align-items: center; gap: 10px; background: #fef2f2; padding: 12px 16px; border-radius: 10px; border: 1px solid #fecaca;">
                                 <input type="checkbox" name="featured" id="blog_featured_chk" value="1" <?php echo !empty($editingBlog['featured']) ? 'checked' : ''; ?> style="width: 18px; height: 18px; accent-color: #dc2626; cursor: pointer;">
                                 <label for="blog_featured_chk" style="font-size: 0.88rem; font-weight: 700; color: #991b1b; cursor: pointer; margin: 0;">
-                                    ★ Spotlight Hero Featured Article (Displays prominently at the top of the blog page)
+                                    â˜… Spotlight Hero Featured Article (Displays prominently at the top of the blog page)
                                 </label>
                             </div>
 
@@ -11071,7 +11071,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <?php echo htmlspecialchars($bItem['title'] ?? ''); ?>
                                     </h3>
                                     <div style="font-size: 0.74rem; color: #64748b; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                        <?php echo htmlspecialchars(($bItem['date'] ?? '') . ' · ' . ($bItem['author'] ?? 'Falhen Team')); ?>
+                                        <?php echo htmlspecialchars(($bItem['date'] ?? '') . ' Â· ' . ($bItem['author'] ?? 'Falhen Team')); ?>
                                     </div>
                                 </div>
                             </div>
@@ -11117,7 +11117,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 $aboutStoryImgRaw = trim((string)($settings['about_story_image'] ?? ''));
                 $aboutStoryImgPrev = falhenFormatMediaUrl($aboutStoryImgRaw !== '' ? $aboutStoryImgRaw : '/assets/img/team/team.jpeg', 640);
                 $defaultAboutPillars = [
-                    ['title' => 'Vision-First Direction', 'desc' => 'Every production starts with story architecture — listening closely before a single lens goes up.'],
+                    ['title' => 'Vision-First Direction', 'desc' => 'Every production starts with story architecture â€” listening closely before a single lens goes up.'],
                     ['title' => 'Cinema-Grade Craft', 'desc' => '4K/8K cinema optics, multi-cam broadcast switching, precision lighting, and calibrated color pipelines.'],
                     ['title' => 'True Collaboration', 'desc' => 'We work beside agencies, founders, and event producers as an extension of their creative team.'],
                     ['title' => 'Dependable Delivery', 'desc' => 'Structured call sheets, clear milestone reviews, and on-schedule turnaround without surprises.']
@@ -11264,7 +11264,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 $cntAddress   = trim((string)($settings['contact_address'] ?? '611 Enterprise Dr. Suite 4, Oakbrook IL 60523')) ?: '611 Enterprise Dr. Suite 4, Oakbrook IL 60523';
                 $cntStageRaw  = trim((string)($settings['contact_stage_image'] ?? '')) ?: trim((string)($settings['discovery_hero_image'] ?? '/assets/img/discovery_call.jpg'));
                 $cntStagePrev = falhenFormatMediaUrl($cntStageRaw, 960);
-                $cntAvailTxt  = trim((string)($settings['contact_available_text'] ?? '')) ?: trim((string)($settings['discovery_available_text'] ?? 'Available — Book your slot now'));
+                $cntAvailTxt  = trim((string)($settings['contact_available_text'] ?? '')) ?: trim((string)($settings['discovery_available_text'] ?? 'Available â€” Book your slot now'));
                 $cntFormTitle = trim((string)($settings['contact_form_title'] ?? '')) ?: trim((string)($settings['discovery_form_title'] ?? 'Request a Discovery Call'));
                 $cntFormSub   = trim((string)($settings['contact_form_subtitle'] ?? 'Direct producer response within 2 hours.'));
                 $cntBtnText   = trim((string)($settings['contact_button_text'] ?? '')) ?: trim((string)($settings['discovery_button_text'] ?? 'Schedule Consultation'));
@@ -11794,7 +11794,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 if ($pickImg === '' || strpos($pickImg, 'ytimg.com') !== false) continue;
                                             ?>
                                                 <option value="<?php echo htmlspecialchars($pickImg); ?>" <?php echo ($pfHeaderBgRaw === $pickImg) ? 'selected' : ''; ?>>
-                                                    <?php echo htmlspecialchars(mb_strimwidth((string)($pickItem['title'] ?? 'Untitled'), 0, 48, '…')); ?>
+                                                    <?php echo htmlspecialchars(mb_strimwidth((string)($pickItem['title'] ?? 'Untitled'), 0, 48, 'â€¦')); ?>
                                                 </option>
                                             <?php endforeach; ?>
                                         </select>
@@ -12681,10 +12681,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             $pCatLbl  = trim((string)($pItem['category'] ?? 'General'));
                             $pSubInfo = trim((string)($pItem['client'] ?? '')) ?: trim((string)($pItem['location'] ?? ''));
                             $pMetaTxt = ($pSubInfo !== '' && strcasecmp($pSubInfo, (string)($pItem['title'] ?? '')) !== 0)
-                                ? ($pCatLbl . ' · ' . $pSubInfo)
+                                ? ($pCatLbl . ' Â· ' . $pSubInfo)
                                 : $pCatLbl;
                             $pTypeLbl = $pType === 'video'
-                                ? ('Video' . (!empty($pItem['duration']) ? ' · ' . $pItem['duration'] : ''))
+                                ? ('Video' . (!empty($pItem['duration']) ? ' Â· ' . $pItem['duration'] : ''))
                                 : ($pType === 'project' ? 'Project' : 'Photo');
                             $pSearchBlob = strtolower(trim(($pItem['title'] ?? '') . ' ' . $pCatLbl . ' ' . ($pItem['client'] ?? '') . ' ' . ($pItem['location'] ?? '')));
                         ?>
@@ -13002,7 +13002,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <div class="cg-editor-head">
                             <div>
                                 <h2 style="font-size: 18px; font-weight: 600; color: #111111; margin: 0;">
-                                    <?php echo ($editingGalleryId !== null) ? 'Edit Gallery — ' . htmlspecialchars($editingGallery['title'] ?? '') : 'Create New Client Gallery'; ?>
+                                    <?php echo ($editingGalleryId !== null) ? 'Edit Gallery â€” ' . htmlspecialchars($editingGallery['title'] ?? '') : 'Create New Client Gallery'; ?>
                                 </h2>
                                 <p style="font-size: 13px; color: #5f6368; margin: 3px 0 0 0;">
                                     Fill in the client's name, upload their photo folder, and click Publish.
@@ -13407,7 +13407,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                         if (footStatus) {
                             if (isGallerySyncRunning) {
-                                footStatus.textContent = 'Uploading photos — please wait a moment before publishing...';
+                                footStatus.textContent = 'Uploading photos â€” please wait a moment before publishing...';
                             } else if (infoOk && photosOk) {
                                 footStatus.innerHTML = `<strong style="color:#247b50;font-weight:600;">Ready to publish</strong> &middot; ${count} photo${count === 1 ? '' : 's'} in gallery`;
                             } else if (!infoOk && !photosOk) {
@@ -13778,7 +13778,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 } else {
                                     progressBar.style.width = '100%';
                                     percentLabel.textContent = '100%';
-                                    statusLabel.textContent = `✓ All ${currentPhotosList.length} photos imported and ready to publish.`;
+                                    statusLabel.textContent = `âœ“ All ${currentPhotosList.length} photos imported and ready to publish.`;
                                 }
                             } else {
                                 if (progressCard) progressCard.style.display = 'none';
@@ -13847,7 +13847,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                         const totalBytes = pendingPcFiles.reduce((acc, f) => acc + (f.size || 0), 0);
                         const mb = (totalBytes / (1024 * 1024)).toFixed(1);
-                        const folderDisp = pendingPcFolderName ? `"${pendingPcFolderName}" · ` : '';
+                        const folderDisp = pendingPcFolderName ? `"${pendingPcFolderName}" Â· ` : '';
                         lbl.textContent = `${folderDisp}${pendingPcFiles.length} photo(s) (${mb} MB)`;
                         banner.style.display = 'flex';
                         updateVerifiedFolderBadge(pendingPcFolderKey, pendingPcFiles.length);
@@ -14123,7 +14123,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             Object.keys(signed.params).forEach(k => upFd.append(k, signed.params[k]));
                                             upFd.append('file', payloadFile, payloadFile.name);
 
-                                            // Direct upload to Cloudinary (external origin — no X-CSRF-Token header injected)
+                                            // Direct upload to Cloudinary (external origin â€” no X-CSRF-Token header injected)
                                             const upResp = await fetch(signed.upload_url, { method: 'POST', body: upFd });
                                             const upData = await upResp.json();
 
@@ -14167,7 +14167,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     const pct = Math.min(100, Math.round((completedCount / total) * 100));
                                     progressBar.style.width = pct + '%';
                                     percentLabel.textContent = pct + '%';
-                                    statusLabel.textContent = `Uploading PC folder: ${completedCount} of ${total} (${pct}%) — ${freshCount} uploaded, ${cachedCount} already synced...`;
+                                    statusLabel.textContent = `Uploading PC folder: ${completedCount} of ${total} (${pct}%) â€” ${freshCount} uploaded, ${cachedCount} already synced...`;
                                 }
                             }
 
@@ -14224,7 +14224,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                         isGallerySyncRunning = false;
                         updateVerifiedFolderBadge(pcFolderKey, currentPhotosList.length);
-                        let summary = `✓ Upload complete — ${currentPhotosList.length} photo${currentPhotosList.length === 1 ? '' : 's'} ready`;
+                        let summary = `âœ“ Upload complete â€” ${currentPhotosList.length} photo${currentPhotosList.length === 1 ? '' : 's'} ready`;
                         if (failedCount > 0) summary += ` (${failedCount} could not upload)`;
                         statusLabel.textContent = summary;
                         updateGalleryReadinessUI();
@@ -14359,7 +14359,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         renderPhotosGrid(currentPhotosList);
 
                         isGallerySyncRunning = false;
-                        statusLabel.textContent = `✓ Import complete — ${currentPhotosList.length} photos ready to publish.`;
+                        statusLabel.textContent = `âœ“ Import complete â€” ${currentPhotosList.length} photos ready to publish.`;
                         updateGalleryReadinessUI();
 
                         if (btn) {
@@ -14374,7 +14374,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             const runLive = confirm(
                                 `You have ${pendingPcFiles.length} local PC photo(s) queued.\n\n` +
                                 `Local PC files must stream directly from your computer using "Live Sync Now" (Server Background Queue only runs on remote Google Drive links).\n\n` +
-                                `Click OK to start Direct PC → Cloudinary Live Sync right now!`
+                                `Click OK to start Direct PC â†’ Cloudinary Live Sync right now!`
                             );
                             if (runLive) {
                                 await syncPendingPcFolderToCloudinary();
@@ -14430,7 +14430,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                             if (data.success && data.job_id) {
                                 const jobId = data.job_id;
-                                statusLabel.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Server Job [${jobId}] queued (${data.total} verified photos). ${albumId > 0 ? 'Auto-saves to DB — safe to close this tab!' : 'Keep tab open to apply results.'}`;
+                                statusLabel.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Server Job [${jobId}] queued (${data.total} verified photos). ${albumId > 0 ? 'Auto-saves to DB â€” safe to close this tab!' : 'Keep tab open to apply results.'}`;
                                 
                                 const pollTimer = setInterval(async () => {
                                     try {
@@ -14444,7 +14444,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                             if (pData.status === 'completed' || pct >= 100) {
                                                 clearInterval(pollTimer);
-                                                statusLabel.textContent = `✓ Server background sync complete! ${pData.total} verified photos uploaded${albumId > 0 ? ' and saved to database.' : '.'}`;
+                                                statusLabel.textContent = `âœ“ Server background sync complete! ${pData.total} verified photos uploaded${albumId > 0 ? ' and saved to database.' : '.'}`;
                                                 if (pData.synced_photos && pData.synced_photos.length > 0) {
                                                     currentPhotosList = pData.synced_photos;
                                                     document.getElementById('gallery_photos_json').value = JSON.stringify(currentPhotosList);
@@ -14453,7 +14453,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 }
                                                 if (btn) {
                                                     btn.disabled = false;
-                                                    btn.textContent = '✓ Background sync complete';
+                                                    btn.textContent = 'âœ“ Background sync complete';
                                                 }
                                                 if (btnSync) btnSync.disabled = false;
                                                 updateGalleryReadinessUI();
@@ -14989,7 +14989,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <?php else: ?>
                     <?php if ($activeTab === 'logs'): ?>
                         <!-- CLIENT DOWNLOAD HISTORY VIEW -->
-                        <!-- Divided Flat KPI Strip (app-screens.md §5) -->
+                        <!-- Divided Flat KPI Strip (app-screens.md Â§5) -->
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); background: #ffffff; border: 1px solid #e8e8e8; border-radius: 10px; margin-bottom: 20px; overflow: hidden;">
                             <div style="padding: 16px 20px; border-right: 1px solid #f0f0f0;">
                                 <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Total downloads</div>
@@ -15148,7 +15148,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                         <?php endif; ?>
                                                     </td>
                                                     <td style="padding: 14px 18px; white-space: nowrap; font-family: monospace; font-size: 0.78rem; color: #64748b;">
-                                                        <?php echo htmlspecialchars($log['ip_address'] ?: '—'); ?>
+                                                        <?php echo htmlspecialchars($log['ip_address'] ?: 'â€”'); ?>
                                                     </td>
                                                 </tr>
                                             <?php endforeach; ?>
@@ -15233,7 +15233,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 <?php echo htmlspecialchars($cg['title']); ?>
                                             </h3>
 
-                                            <!-- Joined Share Link + Copy Button (app-screens.md §8.1) -->
+                                            <!-- Joined Share Link + Copy Button (app-screens.md Â§8.1) -->
                                             <div style="display: flex; align-items: stretch; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; margin-bottom: 10px; background: #f9fafb;">
                                                 <span style="flex: 1; padding: 5px 9px; font-family: monospace; font-size: 12px; color: #374151; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">client.falhen.com/album/<?php echo htmlspecialchars($cgSlug); ?></span>
                                                 <button type="button" onclick="copyGalleryShareLink('https://client.falhen.com/album/<?php echo htmlspecialchars($cgSlug, ENT_QUOTES); ?>', this)" style="background: #ffffff; border: none; border-left: 1px solid #e5e7eb; color: #111111; font-size: 12px; font-weight: 600; padding: 0 10px; cursor: pointer; white-space: nowrap;">
@@ -15301,7 +15301,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         function copyGalleryShareLink(url, btn) {
                             navigator.clipboard.writeText(url).then(function() {
                                 const orig = btn.textContent;
-                                btn.textContent = 'Copied ✓';
+                                btn.textContent = 'Copied âœ“';
                                 btn.style.color = '#247b50';
                                 setTimeout(function() {
                                     btn.textContent = orig;
@@ -15324,7 +15324,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     btn.disabled = false;
                                     btn.innerHTML = originalHtml;
                                     if (data.success) {
-                                        alert('✓ ' + data.message + '\nTotal photos now: ' + data.photos_count);
+                                        alert('âœ“ ' + data.message + '\nTotal photos now: ' + data.photos_count);
                                         window.location.reload();
                                     } else {
                                         alert('Error: ' + (data.message || 'Failed to sync folder.'));
@@ -15857,7 +15857,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         </div>
                         <div style="display: flex; gap: 8px; align-items: center;">
                             <span style="background: #ecfdf5; color: #059669; font-weight: 700; font-size: 0.78rem; padding: 4px 10px; border-radius: 20px; border: 1px solid #a7f3d0;">
-                                <i class="fa-solid fa-shield-halved"></i> Active • Rolling 30 Snapshots
+                                <i class="fa-solid fa-shield-halved"></i> Active â€¢ Rolling 30 Snapshots
                             </span>
                             <button type="button" onclick="triggerScheduledBackupNow(this)" style="background: #2563eb; color: #ffffff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s;">
                                 <i class="fa-solid fa-play"></i> Run Scheduled Backup Now
@@ -16139,14 +16139,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     resBox.style.background = 'rgba(16, 185, 129, 0.15)';
                                     resBox.style.border = '1px solid #10b981';
                                     resBox.style.color = '#34d399';
-                                    resBox.innerHTML = `<strong>✓ Connection Verified!</strong> Round-trip latency: ${data.latency_ms} ms &bull; Engine: ${data.version} &bull; DSN: ${data.dsn}`;
+                                    resBox.innerHTML = `<strong>âœ“ Connection Verified!</strong> Round-trip latency: ${data.latency_ms} ms &bull; Engine: ${data.version} &bull; DSN: ${data.dsn}`;
                                     showAdminToast(`MySQL Connected successfully (${data.latency_ms} ms)`, 'success');
                                     updateLivePill(true, data.latency_ms);
                                 } else {
                                     resBox.style.background = 'rgba(239, 68, 68, 0.15)';
                                     resBox.style.border = '1px solid #ef4444';
                                     resBox.style.color = '#f87171';
-                                    resBox.innerHTML = `<strong>✕ Connection Failed:</strong> ${data.error || 'Authentication rejected'}`;
+                                    resBox.innerHTML = `<strong>âœ• Connection Failed:</strong> ${data.error || 'Authentication rejected'}`;
                                     showAdminToast(data.error || 'Connection failed', 'error');
                                     updateLivePill(false, data.error);
                                 }
@@ -16185,7 +16185,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 btn.disabled = false;
                                 btn.innerHTML = origText;
                                 if (data.success) {
-                                    showAdminToast('✓ Database credentials saved and verified!', 'success');
+                                    showAdminToast('âœ“ Database credentials saved and verified!', 'success');
                                     setTimeout(() => window.location.reload(), 1200);
                                 } else {
                                     if (data.can_force) {
@@ -16226,7 +16226,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 btn.disabled = false;
                                 btn.innerHTML = orig;
                                 if (data.success) {
-                                    showAdminToast('✓ Scheduled Backup Complete! Codebase ZIP & Database SQL created.', 'success', 5000);
+                                    showAdminToast('âœ“ Scheduled Backup Complete! Codebase ZIP & Database SQL created.', 'success', 5000);
                                     setTimeout(() => window.location.reload(), 1500);
                                 } else {
                                     showAdminToast('Backup Notice: ' + (data.error || 'Failed to trigger backup.'), 'warning');
@@ -16395,7 +16395,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <h1 class="section-header-title" style="font-size: 1.75rem; font-weight: 700; color: #0f172a; margin-bottom: 4px;">Careers &amp; Hiring</h1>
                         <p class="section-header-desc" style="font-size: 0.88rem; color: #64748b; margin: 0; display: flex; align-items: center; gap: 8px;">
                             <strong style="color: #0f172a;"><?php echo count($jobListings); ?> Job Positions</strong>
-                            <span>•</span>
+                            <span>â€¢</span>
                             <strong style="color: #dc2626;"><?php echo count($jobApplications); ?> Candidate Applications</strong>
                         </p>
                     </div>
@@ -16644,9 +16644,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <input type="hidden" name="id" value="<?php echo $jItem['id']; ?>">
                                             <button type="submit" style="border: none; background: none; cursor: pointer; padding: 0;">
                                                 <?php if (($jItem['status'] ?? 'open') === 'open'): ?>
-                                                    <span style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 12px;">● Open</span>
+                                                    <span style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 12px;">â— Open</span>
                                                 <?php else: ?>
-                                                    <span style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 12px;">● Closed</span>
+                                                    <span style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 12px;">â— Closed</span>
                                                 <?php endif; ?>
                                             </button>
                                         </form>
@@ -16938,9 +16938,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <!-- Visibility Toggle -->
                                             <button type="button" onclick="toggleBrandVisibilityDirect(<?php echo (int)$bItem['id']; ?>, this)" title="Toggle visibility in ticker" style="border: none; background: none; cursor: pointer; padding: 0; margin-left: 4px;">
                                                 <?php if (!empty($bItem['visible'])): ?>
-                                                    <span class="badge-brand-status" style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 12px; display: inline-block;">● Visible</span>
+                                                    <span class="badge-brand-status" style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 12px; display: inline-block;">â— Visible</span>
                                                 <?php else: ?>
-                                                    <span class="badge-brand-status" style="background: #f8fafc; color: #64748b; border: 1px solid #cbd5e1; font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 12px; display: inline-block;">● Hidden</span>
+                                                    <span class="badge-brand-status" style="background: #f8fafc; color: #64748b; border: 1px solid #cbd5e1; font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 12px; display: inline-block;">â— Hidden</span>
                                                 <?php endif; ?>
                                             </button>
                                         </div>
@@ -17124,12 +17124,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 if (badge) {
                                     const isNowVisible = badge.textContent.includes('Hidden');
                                     if (isNowVisible) {
-                                        badge.textContent = '● Visible';
+                                        badge.textContent = 'â— Visible';
                                         badge.style.background = '#f0fdf4';
                                         badge.style.color = '#166534';
                                         badge.style.borderColor = '#bbf7d0';
                                     } else {
-                                        badge.textContent = '● Hidden';
+                                        badge.textContent = 'â— Hidden';
                                         badge.style.background = '#f8fafc';
                                         badge.style.color = '#64748b';
                                         badge.style.borderColor = '#cbd5e1';
@@ -18184,9 +18184,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div class="form-field">
                                     <label class="form-label-title">Account Status</label>
                                     <select name="status" class="form-text-input">
-                                        <option value="pending_activation" <?php echo (($editingStaff['status'] ?? 'pending_activation') === 'pending_activation') ? 'selected' : ''; ?>>● Pending Activation (Code Required)</option>
-                                        <option value="active" <?php echo (($editingStaff['status'] ?? '') === 'active') ? 'selected' : ''; ?>>● Active Access</option>
-                                        <option value="suspended" <?php echo (($editingStaff['status'] ?? '') === 'suspended') ? 'selected' : ''; ?>>● Suspended Access</option>
+                                        <option value="pending_activation" <?php echo (($editingStaff['status'] ?? 'pending_activation') === 'pending_activation') ? 'selected' : ''; ?>>â— Pending Activation (Code Required)</option>
+                                        <option value="active" <?php echo (($editingStaff['status'] ?? '') === 'active') ? 'selected' : ''; ?>>â— Active Access</option>
+                                        <option value="suspended" <?php echo (($editingStaff['status'] ?? '') === 'suspended') ? 'selected' : ''; ?>>â— Suspended Access</option>
                                     </select>
                                 </div>
 
@@ -18329,11 +18329,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 $stStatus = $stItem['status'] ?? 'active';
                                                 if ($stStatus === 'pending_activation'): 
                                                 ?>
-                                                    <span style="background: #fffbeb; color: #b45309; border: 1px solid #fde68a; font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 12px;" title="Account requires 6-digit code activation">● Pending Activation</span>
+                                                    <span style="background: #fffbeb; color: #b45309; border: 1px solid #fde68a; font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 12px;" title="Account requires 6-digit code activation">â— Pending Activation</span>
                                                 <?php elseif ($stStatus === 'active'): ?>
-                                                    <span style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 12px;">● Active</span>
+                                                    <span style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 12px;">â— Active</span>
                                                 <?php else: ?>
-                                                    <span style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 12px;">● Suspended</span>
+                                                    <span style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 12px;">â— Suspended</span>
                                                 <?php endif; ?>
                                             </button>
                                         </form>
@@ -18669,7 +18669,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <div>
                             <div style="font-size: 0.95rem; font-weight: 700; color: #0f172a;">My Attendance</div>
                             <div style="font-size: 0.76rem; color: <?php echo !empty($todayAttendance['clock_in']) ? '#15803d' : '#64748b'; ?>; font-weight: 700; margin-top: 2px;">
-                                <?php echo !empty($todayAttendance['clock_in']) ? '● Clocked In: ' . date('h:i A', strtotime($todayAttendance['clock_in'])) : 'Log shift & view history'; ?>
+                                <?php echo !empty($todayAttendance['clock_in']) ? 'â— Clocked In: ' . date('h:i A', strtotime($todayAttendance['clock_in'])) : 'Log shift & view history'; ?>
                             </div>
                         </div>
                     </a>
@@ -18787,19 +18787,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         $textColor = $isBdayItem ? '#be185d' : (($catStr === 'important') ? '#991b1b' : (($catStr === 'events') ? '#86198f' : '#075985'));
 
                                         $badgeIcon = 'fa-solid fa-cake-candles';
-                                        $badgeEmoji = '🎈';
+                                        $badgeEmoji = 'ðŸŽˆ';
                                         if ($celebType === 'milestone_45d') {
                                             $badgeIcon = 'fa-solid fa-rocket';
-                                            $badgeEmoji = '🚀';
+                                            $badgeEmoji = 'ðŸš€';
                                         } elseif ($celebType === 'milestone_90d') {
                                             $badgeIcon = 'fa-solid fa-trophy';
-                                            $badgeEmoji = '🏆';
+                                            $badgeEmoji = 'ðŸ†';
                                         } elseif ($celebType === 'milestone_6m') {
                                             $badgeIcon = 'fa-solid fa-star';
-                                            $badgeEmoji = '💫';
+                                            $badgeEmoji = 'ðŸ’«';
                                         } elseif ($celebType === 'work_anniversary') {
                                             $badgeIcon = 'fa-solid fa-champagne-glasses';
-                                            $badgeEmoji = '🥂';
+                                            $badgeEmoji = 'ðŸ¥‚';
                                         }
                                         ?>
                                         <?php if ($isBdayItem): ?>
@@ -18947,7 +18947,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a;"><?php echo htmlspecialchars($cItem['name']); ?></div>
                                                 <div style="font-size: 0.72rem; color: #64748b; font-weight: 600; margin-bottom: 2px;"><i class="fa-solid fa-briefcase" style="font-size: 0.65rem;"></i> <?php echo htmlspecialchars($cItem['designation'] ?? ($cItem['role'] ?? 'Creative Specialist')); ?></div>
                                                 <div style="font-size: 0.76rem; color: <?php echo !empty($cItem['is_today']) ? '#15803d' : '#be185d'; ?>; font-weight: 700;">
-                                                    <?php echo !empty($cItem['is_today']) ? '🎂 Birthday Today!' : 'Birthday on ' . $cItem['date_str']; ?>
+                                                    <?php echo !empty($cItem['is_today']) ? 'ðŸŽ‚ Birthday Today!' : 'Birthday on ' . $cItem['date_str']; ?>
                                                 </div>
                                             </div>
                                         </div>
@@ -19265,7 +19265,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div style="font-size: 0.82rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 12px;">
                                     <div style="font-weight: 700; color: #0f172a;"><?php echo htmlspecialchars($offerInfo['job_title']); ?></div>
                                     <div style="color: #64748b; font-size: 0.78rem; margin-top: 2px;">
-                                        <?php echo htmlspecialchars($offerInfo['department'] ?? 'Media Production Studio'); ?> • <?php echo htmlspecialchars($offerInfo['employment_type'] ?? 'Full-Time'); ?>
+                                        <?php echo htmlspecialchars($offerInfo['department'] ?? 'Media Production Studio'); ?> â€¢ <?php echo htmlspecialchars($offerInfo['employment_type'] ?? 'Full-Time'); ?>
                                     </div>
                                     <?php if (!empty($offerInfo['salary'])): ?>
                                         <div style="font-weight: 700; color: #166534; font-size: 0.8rem; margin-top: 4px;">
@@ -19916,10 +19916,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <?php 
                                                 $currSelected = $onboardingData['offer_letter']['currency'] ?? ($activeTargetObj['currency'] ?? 'NGN');
                                                 $currencies = [
-                                                    'NGN' => '₦ (NGN)',
+                                                    'NGN' => 'â‚¦ (NGN)',
                                                     'USD' => '$ (USD)',
-                                                    'EUR' => '€ (EUR)',
-                                                    'GBP' => '£ (GBP)',
+                                                    'EUR' => 'â‚¬ (EUR)',
+                                                    'GBP' => 'Â£ (GBP)',
                                                     'CAD' => 'CA$ (CAD)',
                                                     'AUD' => 'AU$ (AUD)'
                                                 ];
@@ -19930,7 +19930,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         </select>
                                         <?php 
                                             $rawSalaryVal = $onboardingData['offer_letter']['salary'] ?? '450,000 / month';
-                                            $cleanSalaryVal = preg_replace('/^[₦$€£\s]+/u', '', $rawSalaryVal);
+                                            $cleanSalaryVal = preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', $rawSalaryVal);
                                         ?>
                                         <input type="text" id="offer_monthly_comp" name="salary" value="<?php echo htmlspecialchars($cleanSalaryVal); ?>" placeholder="e.g. 250,000" oninput="calcOfferTotals('monthly')" required style="flex: 1; padding: 10px 12px; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; font-weight: 700; color: #166534;">
                                     </div>
@@ -19969,19 +19969,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                     <div>
                                         <label style="display: block; font-size: 0.76rem; font-weight: 700; color: #475569; margin-bottom: 4px;">Base Salary</label>
-                                        <input type="text" id="offer_base_salary" name="base_salary" value="<?php echo htmlspecialchars(preg_replace('/^[₦$€£\s]+/u', '', $onboardingData['offer_letter']['base_salary'] ?? '200,000')); ?>" placeholder="e.g. 200,000" oninput="calcOfferTotals('breakdown')" style="width: 100%; padding: 8px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
+                                        <input type="text" id="offer_base_salary" name="base_salary" value="<?php echo htmlspecialchars(preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', $onboardingData['offer_letter']['base_salary'] ?? '200,000')); ?>" placeholder="e.g. 200,000" oninput="calcOfferTotals('breakdown')" style="width: 100%; padding: 8px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
                                     </div>
                                     <div>
                                         <label style="display: block; font-size: 0.76rem; font-weight: 700; color: #475569; margin-bottom: 4px;">Technical / Data Allowance</label>
-                                        <input type="text" id="offer_tech_allowance" name="tech_allowance" value="<?php echo htmlspecialchars(preg_replace('/^[₦$€£\s]+/u', '', $onboardingData['offer_letter']['tech_allowance'] ?? '30,000')); ?>" placeholder="e.g. 30,000" oninput="calcOfferTotals('breakdown')" style="width: 100%; padding: 8px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
+                                        <input type="text" id="offer_tech_allowance" name="tech_allowance" value="<?php echo htmlspecialchars(preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', $onboardingData['offer_letter']['tech_allowance'] ?? '30,000')); ?>" placeholder="e.g. 30,000" oninput="calcOfferTotals('breakdown')" style="width: 100%; padding: 8px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
                                     </div>
                                     <div>
                                         <label style="display: block; font-size: 0.76rem; font-weight: 700; color: #475569; margin-bottom: 4px;">Wellness / Pension Equivalent</label>
-                                        <input type="text" id="offer_wellness_allowance" name="wellness_allowance" value="<?php echo htmlspecialchars(preg_replace('/^[₦$€£\s]+/u', '', $onboardingData['offer_letter']['wellness_allowance'] ?? '20,000')); ?>" placeholder="e.g. 20,000" oninput="calcOfferTotals('breakdown')" style="width: 100%; padding: 8px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
+                                        <input type="text" id="offer_wellness_allowance" name="wellness_allowance" value="<?php echo htmlspecialchars(preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', $onboardingData['offer_letter']['wellness_allowance'] ?? '20,000')); ?>" placeholder="e.g. 20,000" oninput="calcOfferTotals('breakdown')" style="width: 100%; padding: 8px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
                                     </div>
                                     <div>
                                         <label style="display: block; font-size: 0.76rem; font-weight: 700; color: #475569; margin-bottom: 4px;">Total Earnings / Package</label>
-                                        <input type="text" id="offer_total_earnings" name="total_earnings" value="<?php echo htmlspecialchars(preg_replace('/^[₦$€£\s]+/u', '', $onboardingData['offer_letter']['total_earnings'] ?? '250,000')); ?>" placeholder="e.g. 250,000" oninput="calcOfferTotals('total')" style="width: 100%; padding: 8px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; font-weight: 700; color: #166534; background: #f0fdf4;">
+                                        <input type="text" id="offer_total_earnings" name="total_earnings" value="<?php echo htmlspecialchars(preg_replace('/^[â‚¦$â‚¬Â£\s]+/u', '', $onboardingData['offer_letter']['total_earnings'] ?? '250,000')); ?>" placeholder="e.g. 250,000" oninput="calcOfferTotals('total')" style="width: 100%; padding: 8px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; font-weight: 700; color: #166534; background: #f0fdf4;">
                                     </div>
                                 </div>
                             </div>
@@ -20066,7 +20066,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: #ffffff; padding: 14px; border-radius: 10px; border: 1px solid #cbd5e1;">
                                     <div>
                                         <span style="display: block; font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Monthly Compensation</span>
-                                        <strong style="font-size: 1rem; color: #166534; font-weight: 700;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['salary'] ?? '₦450,000 / month')); ?></strong>
+                                        <strong style="font-size: 1rem; color: #166534; font-weight: 700;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['salary'] ?? 'â‚¦450,000 / month')); ?></strong>
                                     </div>
                                     <div>
                                         <span style="display: block; font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Start Date</span>
@@ -20093,22 +20093,22 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div style="display: flex; flex-direction: column; gap: 8px;">
                                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #f8fafc; border-radius: 8px; font-size: 0.84rem;">
                                         <span style="color: #475569; font-weight: 600;">Base Salary</span>
-                                        <strong style="color: #0f172a; font-weight: 700;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['base_salary'] ?? '₦200,000')); ?></strong>
+                                        <strong style="color: #0f172a; font-weight: 700;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['base_salary'] ?? 'â‚¦200,000')); ?></strong>
                                     </div>
                                     
                                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #f8fafc; border-radius: 8px; font-size: 0.84rem;">
                                         <span style="color: #475569; font-weight: 600;">Technical / Data Allowance</span>
-                                        <strong style="color: #0f172a; font-weight: 700;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['tech_allowance'] ?? '₦80,000')); ?></strong>
+                                        <strong style="color: #0f172a; font-weight: 700;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['tech_allowance'] ?? 'â‚¦80,000')); ?></strong>
                                     </div>
 
                                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #f8fafc; border-radius: 8px; font-size: 0.84rem;">
                                         <span style="color: #475569; font-weight: 600;">Wellness / Pension Equivalent</span>
-                                        <strong style="color: #0f172a; font-weight: 700;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['wellness_allowance'] ?? '₦20,000')); ?></strong>
+                                        <strong style="color: #0f172a; font-weight: 700;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['wellness_allowance'] ?? 'â‚¦20,000')); ?></strong>
                                     </div>
 
                                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; font-size: 0.9rem; margin-top: 4px;">
                                         <span style="color: #166534; font-weight: 700;">Total Annual / Monthly Earnings</span>
-                                        <strong style="color: #15803d; font-weight: 900; font-size: 1rem;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['total_earnings'] ?? '₦300,000')); ?></strong>
+                                        <strong style="color: #15803d; font-weight: 900; font-size: 1rem;"><?php echo htmlspecialchars(formatMoneyWithCommas($onboardingData['offer_letter']['total_earnings'] ?? 'â‚¦300,000')); ?></strong>
                                     </div>
                                 </div>
                             </div>
@@ -20129,7 +20129,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     </div>
                                     <div>
                                         <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a;">Official Offer Document</div>
-                                        <div style="font-size: 0.76rem; color: #64748b; font-weight: 600;">Verified Studio Document • Official Falhen Productions Terms</div>
+                                        <div style="font-size: 0.76rem; color: #64748b; font-weight: 600;">Verified Studio Document â€¢ Official Falhen Productions Terms</div>
                                     </div>
                                 </div>
                                 <div style="display: flex; gap: 8px;">
@@ -20280,7 +20280,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                 <div>
                                     <h4 style="font-size: 0.95rem; font-weight: 700; color: #0f172a; margin: 0 0 6px 0; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">7. Salary and Compensation</h4>
-                                    <p style="margin: 0;">The Employee shall be paid a gross salary of: <strong><?php echo htmlspecialchars(formatMoneyWithCommas($offerInfo['salary'] ?? '₦300,000 / month')); ?></strong></p>
+                                    <p style="margin: 0;">The Employee shall be paid a gross salary of: <strong><?php echo htmlspecialchars(formatMoneyWithCommas($offerInfo['salary'] ?? 'â‚¦300,000 / month')); ?></strong></p>
                                 </div>
 
                                 <div>
@@ -20290,7 +20290,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                 <div>
                                     <h4 style="font-size: 0.95rem; font-weight: 700; color: #0f172a; margin: 0 0 6px 0; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">9. Leave Entitlement</h4>
-                                    <p style="margin: 0;">The Employee shall be entitled to leave in accordance with the Company’s leave policy. All leave requests must be submitted through the approved HR portal.</p>
+                                    <p style="margin: 0;">The Employee shall be entitled to leave in accordance with the Companyâ€™s leave policy. All leave requests must be submitted through the approved HR portal.</p>
                                 </div>
 
                                 <div>
@@ -20300,7 +20300,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                 <div>
                                     <h4 style="font-size: 0.95rem; font-weight: 700; color: #0f172a; margin: 0 0 6px 0; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">11. Performance Review</h4>
-                                    <p style="margin: 0;">The Employee’s performance shall be reviewed periodically based on quality of work, productivity, communication, teamwork, initiative, and achievement of targets.</p>
+                                    <p style="margin: 0;">The Employeeâ€™s performance shall be reviewed periodically based on quality of work, productivity, communication, teamwork, initiative, and achievement of targets.</p>
                                 </div>
 
                                 <div>
@@ -21047,7 +21047,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <div style="padding: 24px; overflow-y: auto; flex: 1; font-size: 0.88rem; color: #1e293b; line-height: 1.6;">
                             <h3 style="font-size: 0.98rem; font-weight: 700; color: #0f172a; margin-top: 0; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">1. Welcome Message</h3>
                             <p style="margin: 0 0 10px 0;">Welcome to Falhen.</p>
-                            <p style="margin: 0 0 10px 0;">We are pleased to have you as part of our team. At Falhen, we believe that our people are our greatest asset. This Staff Handbook has been created to guide employees on the company’s expectations, policies, procedures, benefits, code of conduct, and workplace culture.</p>
+                            <p style="margin: 0 0 10px 0;">We are pleased to have you as part of our team. At Falhen, we believe that our people are our greatest asset. This Staff Handbook has been created to guide employees on the companyâ€™s expectations, policies, procedures, benefits, code of conduct, and workplace culture.</p>
                             <p style="margin: 0 0 10px 0;">This handbook is designed to help every employee understand how we work, what we stand for, and how we can collectively build a productive, respectful, and excellent organization.</p>
                             <p style="margin: 0 0 16px 0;">All employees are expected to read, understand, and comply with the policies contained in this handbook.</p>
 
@@ -21088,7 +21088,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <li>Interns</li>
                                 <li>Consultants</li>
                             </ul>
-                            <p style="margin: 0 0 16px 0;">Each employee’s employment status, role, compensation, and benefits shall be stated in their appointment letter or employment contract.</p>
+                            <p style="margin: 0 0 16px 0;">Each employeeâ€™s employment status, role, compensation, and benefits shall be stated in their appointment letter or employment contract.</p>
 
                             <h3 style="font-size: 0.98rem; font-weight: 700; color: #0f172a; margin-top: 20px; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">7. Equal Opportunity Policy</h3>
                             <p style="margin: 0 0 10px 0;">Falhen is committed to maintaining a fair and inclusive workplace.</p>
@@ -21108,7 +21108,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <p style="margin: 0 0 16px 0;">Any changes to working hours, shifts, or work arrangements must be approved by management.</p>
 
                             <h3 style="font-size: 0.98rem; font-weight: 700; color: #0f172a; margin-top: 20px; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">9. Attendance and Punctuality</h3>
-                            <p style="margin: 0 0 10px 0;">Regular attendance and punctuality are important to Falhen’s operations.</p>
+                            <p style="margin: 0 0 10px 0;">Regular attendance and punctuality are important to Falhenâ€™s operations.</p>
                             <p style="margin: 0 0 10px 0;">Employees are required to record their attendance through the approved attendance system or HR portal.</p>
                             <h4 style="font-size: 0.9rem; font-weight: 700; color: #334155; margin-top: 10px; margin-bottom: 4px;">Check-In</h4>
                             <p style="margin: 0 0 10px 0;">Employees must check in when they resume work.</p>
@@ -21116,7 +21116,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <p style="margin: 0 0 10px 0;">Employees should observe approved break periods responsibly and return to work on time.</p>
                             <h4 style="font-size: 0.9rem; font-weight: 700; color: #334155; margin-top: 10px; margin-bottom: 4px;">Check-Out</h4>
                             <p style="margin: 0 0 10px 0;">Employees must check out at the close of work or after completing their approved schedule.</p>
-                            <p style="margin: 0 0 10px 0;">Failure to check in or check out may affect attendance records unless reported and approved by HR or the employee’s supervisor.</p>
+                            <p style="margin: 0 0 10px 0;">Failure to check in or check out may affect attendance records unless reported and approved by HR or the employeeâ€™s supervisor.</p>
                             <p style="margin: 0 0 16px 0;">Repeated lateness, absenteeism, or poor attendance may result in disciplinary action.</p>
 
                             <h3 style="font-size: 0.98rem; font-weight: 700; color: #0f172a; margin-top: 20px; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">10. Remote Work and Flexible Work</h3>
@@ -21155,7 +21155,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                             <h3 style="font-size: 0.98rem; font-weight: 700; color: #0f172a; margin-top: 20px; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">13. Compensation and Salary</h3>
                             <p style="margin: 0 0 10px 0;">Employees shall be paid based on the terms stated in their employment letter or contract.</p>
-                            <p style="margin: 0 0 10px 0;">Salary payment shall be made through approved payment channels and within the company’s scheduled payroll period.</p>
+                            <p style="margin: 0 0 10px 0;">Salary payment shall be made through approved payment channels and within the companyâ€™s scheduled payroll period.</p>
                             <p style="margin: 0 0 10px 0;">Employees are expected to keep their bank and personal information updated with HR.</p>
                             <p style="margin: 0 0 16px 0;">Salary details are confidential and should not be disclosed or discussed inappropriately within the workplace.</p>
 
@@ -21218,7 +21218,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <li>Represent Falhen positively</li>
                                 <li>Comply with company policies and procedures</li>
                             </ul>
-                            <p style="margin: 0 0 16px 0;">Any conduct that damages the company’s reputation, disrupts operations, or affects workplace harmony may result in disciplinary action.</p>
+                            <p style="margin: 0 0 16px 0;">Any conduct that damages the companyâ€™s reputation, disrupts operations, or affects workplace harmony may result in disciplinary action.</p>
 
                             <h3 style="font-size: 0.98rem; font-weight: 700; color: #0f172a; margin-top: 20px; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">18. Dress Code and Appearance</h3>
                             <p style="margin: 0 0 10px 0;">Employees are expected to dress neatly, modestly, and appropriately for their roles and work environment.</p>
@@ -21375,7 +21375,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <p style="margin: 0 0 16px 0;">Final clearance must be completed before final payment or release of employment documents, where applicable.</p>
 
                             <h3 style="font-size: 0.98rem; font-weight: 700; color: #0f172a; margin-top: 20px; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">29. Termination of Employment</h3>
-                            <p style="margin: 0 0 10px 0;">Falhen may terminate employment in accordance with the employee’s contract, company policy, and applicable law.</p>
+                            <p style="margin: 0 0 10px 0;">Falhen may terminate employment in accordance with the employeeâ€™s contract, company policy, and applicable law.</p>
                             <p style="margin: 0 0 6px 0;">Reasons for termination may include:</p>
                             <ul style="margin: 0 0 10px 0; padding-left: 20px;">
                                 <li>Poor performance</li>
@@ -21911,7 +21911,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     }
 
                     if (document.getElementById('payModalBankDisplay')) {
-                        document.getElementById('payModalBankDisplay').textContent = (data.bank_name || 'Zenith Bank PLC') + ' • ' + (data.account_number || 'N/A') + ' (' + (data.account_name || data.full_name) + ')';
+                        document.getElementById('payModalBankDisplay').textContent = (data.bank_name || 'Zenith Bank PLC') + ' â€¢ ' + (data.account_number || 'N/A') + ' (' + (data.account_name || data.full_name) + ')';
                     }
                     if (document.getElementById('payModalRaenestDisplay')) {
                         document.getElementById('payModalRaenestDisplay').textContent = (data.raenest_email || data.email) + ' [' + (data.raenest_id || 'RAE-GLOBAL') + ']';
@@ -21947,7 +21947,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     var deduc = parseFloat(rawDeduc) || 0;
 
                     var net = (base + allow) - deduc;
-                    document.getElementById('payModalNetPayDisplay').textContent = '₦' + net.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                    document.getElementById('payModalNetPayDisplay').textContent = 'â‚¦' + net.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
                 }
 
                 function updatePayModalTxRefPrefix(method) {
@@ -22018,7 +22018,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             statusBadge.style.background = '#f0fdf4';
                             statusBadge.style.color = '#166534';
                             statusBadge.style.border = '1px solid #bbf7d0';
-                            statusBadge.innerHTML = '● Online Session Active';
+                            statusBadge.innerHTML = 'â— Online Session Active';
                         }
                     } else {
                         if (statusDot) {
@@ -22029,7 +22029,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             statusBadge.style.background = '#f1f5f9';
                             statusBadge.style.color = '#64748b';
                             statusBadge.style.border = '1px solid #cbd5e1';
-                            statusBadge.innerHTML = '● Offline';
+                            statusBadge.innerHTML = 'â— Offline';
                         }
                     }
 
@@ -22084,7 +22084,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         All Updates
                     </a>
                     <a href="/admin/index.php?section=announcements&cat=celebration" style="padding: 8px 18px; border-radius: 12px; font-size: 0.86rem; font-weight: 700; text-decoration: none; transition: all 0.15s ease; <?php echo ($activeFilter === 'celebration') ? 'background: #16a34a; color: #ffffff; box-shadow: 0 2px 6px rgba(22, 163, 74, 0.25);' : 'background: #ffffff; color: #475569; border: 1px solid #cbd5e1;'; ?>">
-                        🎂 Birthdays &amp; Celebrations
+                        ðŸŽ‚ Birthdays &amp; Celebrations
                     </a>
                     <a href="/admin/index.php?section=announcements&cat=general" style="padding: 8px 18px; border-radius: 12px; font-size: 0.86rem; font-weight: 700; text-decoration: none; transition: all 0.15s ease; <?php echo ($activeFilter === 'general') ? 'background: #dc2626; color: #ffffff; box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);' : 'background: #ffffff; color: #475569; border: 1px solid #cbd5e1;'; ?>">
                         General
@@ -22118,19 +22118,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             $cardBg = $isBdayItem ? 'linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)' : '#ffffff';
 
                             $badgeIcon = 'fa-solid fa-cake-candles';
-                            $badgeEmoji = '🎈';
+                            $badgeEmoji = 'ðŸŽˆ';
                             if ($celebType === 'milestone_45d') {
                                 $badgeIcon = 'fa-solid fa-rocket';
-                                $badgeEmoji = '🚀';
+                                $badgeEmoji = 'ðŸš€';
                             } elseif ($celebType === 'milestone_90d') {
                                 $badgeIcon = 'fa-solid fa-trophy';
-                                $badgeEmoji = '🏆';
+                                $badgeEmoji = 'ðŸ†';
                             } elseif ($celebType === 'milestone_6m') {
                                 $badgeIcon = 'fa-solid fa-star';
-                                $badgeEmoji = '💫';
+                                $badgeEmoji = 'ðŸ’«';
                             } elseif ($celebType === 'work_anniversary') {
                                 $badgeIcon = 'fa-solid fa-champagne-glasses';
-                                $badgeEmoji = '🥂';
+                                $badgeEmoji = 'ðŸ¥‚';
                             }
                             ?>
                             <div class="dashboard-card" style="margin-bottom: 0; background: <?php echo $cardBg; ?>; border-left: 4px solid <?php echo $borderColor; ?>; padding: 24px; <?php echo $isBdayItem ? 'border: 1px solid #fbcfe8; border-left: 5px solid #ec4899; box-shadow: 0 4px 14px rgba(236,72,153,0.08);' : ''; ?>">
@@ -22537,9 +22537,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         <td style="padding: 12px 10px; color: #0f172a; font-weight: 700;"><?php echo htmlspecialchars($log['duration'] ?? '--'); ?></td>
                                         <td style="padding: 12px 10px;">
                                             <?php if (($log['status'] ?? '') === 'Clocked In'): ?>
-                                                <span style="background: #eff6ff; color: #1d4ed8; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700;">● Clocked In</span>
+                                                <span style="background: #eff6ff; color: #1d4ed8; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700;">â— Clocked In</span>
                                             <?php else: ?>
-                                                <span style="background: #f0fdf4; color: #166534; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700;">● <?php echo htmlspecialchars($log['status'] ?? 'Present'); ?></span>
+                                                <span style="background: #f0fdf4; color: #166534; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700;">â— <?php echo htmlspecialchars($log['status'] ?? 'Present'); ?></span>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
@@ -22770,11 +22770,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             </div>
                                             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                                 <?php if ($req['status_type'] === 'pending'): ?>
-                                                    <span style="font-size: 0.72rem; font-weight: 700; background: #fffbe6; color: #b45309; border: 1px solid #fef08a; padding: 3px 10px; border-radius: 12px;">● <?php echo htmlspecialchars($req['status']); ?></span>
+                                                    <span style="font-size: 0.72rem; font-weight: 700; background: #fffbe6; color: #b45309; border: 1px solid #fef08a; padding: 3px 10px; border-radius: 12px;">â— <?php echo htmlspecialchars($req['status']); ?></span>
                                                 <?php elseif ($req['status_type'] === 'approved'): ?>
-                                                    <span style="font-size: 0.72rem; font-weight: 700; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; padding: 3px 10px; border-radius: 12px;">✔ Approved</span>
+                                                    <span style="font-size: 0.72rem; font-weight: 700; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; padding: 3px 10px; border-radius: 12px;">âœ” Approved</span>
                                                 <?php else: ?>
-                                                    <span style="font-size: 0.72rem; font-weight: 700; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 3px 10px; border-radius: 12px;">✖ Rejected</span>
+                                                    <span style="font-size: 0.72rem; font-weight: 700; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 3px 10px; border-radius: 12px;">âœ– Rejected</span>
                                                 <?php endif; ?>
 
                                                 <?php if (canViewAllAttendanceLogs($userRole, $userEmail, $username) && $req['status_type'] === 'pending'): ?>
@@ -23934,12 +23934,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 $enableAnniversaries = !empty($celebSettings['enable_anniversaries']);
                 $authorTitle = $celebSettings['author_title'] ?? 'Falhen HR & Culture Team';
 
-                $defaultTemplate = $celebSettings['default_template'] ?? "Wishing our fantastic {name} ({role}) a very Happy Birthday! 🎂🎉 May your year ahead be filled with boundless creativity, joy, and incredible milestones. We celebrate you today and appreciate everything you bring to the Falhen family! 🥳✨";
-                $template45d = $celebSettings['template_45d'] ?? "Congratulations to {name} ({role}) on completing your first 45 days at Falhen Productions! 🚀🌟 We love having your creativity, dedication, and positive energy on the team. Keep shining and reaching higher! 👏✨";
-                $template90d = $celebSettings['template_90d'] ?? "Huge congratulations to {name} ({role}) on reaching your 90-day milestone and successfully completing probation at Falhen Productions! 🏆🎉 Thank you for your hard work, impact, and brilliance. We are proud to have you on board! 🌟🚀";
-                $template6m = $celebSettings['template_6m'] ?? "Happy 6-Month Anniversary to {name} ({role})! 💫🎊 Celebrating half a year of memorable moments, creative excellence, and great teamwork. Thank you for everything you bring to Falhen Productions! 🥂✨";
-                $template1y = $celebSettings['template_1y'] ?? "Happy 1st Work Anniversary to our exceptional {name} ({role})! 🥂🎉 A whole year of remarkable achievements, inspiring teamwork, and dedication. We appreciate all you do for the Falhen family! 🥳🌟";
-                $templateMultiYear = $celebSettings['template_multi_year'] ?? "Happy {years}-Year Work Anniversary to {name} ({role})! 🎖️🌟 Thank you for your continued loyalty, leadership, and outstanding contributions to Falhen Productions over the past {years} years! 🥂🎉";
+                $defaultTemplate = $celebSettings['default_template'] ?? "Wishing our fantastic {name} ({role}) a very Happy Birthday! ðŸŽ‚ðŸŽ‰ May your year ahead be filled with boundless creativity, joy, and incredible milestones. We celebrate you today and appreciate everything you bring to the Falhen family! ðŸ¥³âœ¨";
+                $template45d = $celebSettings['template_45d'] ?? "Congratulations to {name} ({role}) on completing your first 45 days at Falhen Productions! ðŸš€ðŸŒŸ We love having your creativity, dedication, and positive energy on the team. Keep shining and reaching higher! ðŸ‘âœ¨";
+                $template90d = $celebSettings['template_90d'] ?? "Huge congratulations to {name} ({role}) on reaching your 90-day milestone and successfully completing probation at Falhen Productions! ðŸ†ðŸŽ‰ Thank you for your hard work, impact, and brilliance. We are proud to have you on board! ðŸŒŸðŸš€";
+                $template6m = $celebSettings['template_6m'] ?? "Happy 6-Month Anniversary to {name} ({role})! ðŸ’«ðŸŽŠ Celebrating half a year of memorable moments, creative excellence, and great teamwork. Thank you for everything you bring to Falhen Productions! ðŸ¥‚âœ¨";
+                $template1y = $celebSettings['template_1y'] ?? "Happy 1st Work Anniversary to our exceptional {name} ({role})! ðŸ¥‚ðŸŽ‰ A whole year of remarkable achievements, inspiring teamwork, and dedication. We appreciate all you do for the Falhen family! ðŸ¥³ðŸŒŸ";
+                $templateMultiYear = $celebSettings['template_multi_year'] ?? "Happy {years}-Year Work Anniversary to {name} ({role})! ðŸŽ–ï¸ðŸŒŸ Thank you for your continued loyalty, leadership, and outstanding contributions to Falhen Productions over the past {years} years! ðŸ¥‚ðŸŽ‰";
 
                 $customWishes = $celebSettings['custom_wishes'] ?? [];
 
@@ -24085,7 +24085,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 $celebrationsTodayList[] = [
                                     'name' => $pName,
                                     'type' => 'Birthday',
-                                    'badge' => '🎂 Birthday'
+                                    'badge' => 'ðŸŽ‚ Birthday'
                                 ];
                             } else {
                                 $nextBdayYear = $todayYear;
@@ -24132,20 +24132,20 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             if ($daysEmployed === 45) {
                                 $isMilestoneToday = true;
                                 $milestoneTodayType = '45-Day Milestone';
-                                $celebrationsTodayList[] = ['name' => $pName, 'type' => '45-Day Milestone', 'badge' => '🚀 45-Day Milestone'];
+                                $celebrationsTodayList[] = ['name' => $pName, 'type' => '45-Day Milestone', 'badge' => 'ðŸš€ 45-Day Milestone'];
                             } elseif ($daysEmployed === 90) {
                                 $isMilestoneToday = true;
                                 $milestoneTodayType = '90-Day Milestone';
-                                $celebrationsTodayList[] = ['name' => $pName, 'type' => '90-Day Milestone', 'badge' => '🏆 90-Day Milestone'];
+                                $celebrationsTodayList[] = ['name' => $pName, 'type' => '90-Day Milestone', 'badge' => 'ðŸ† 90-Day Milestone'];
                             } elseif ($daysEmployed === 182) {
                                 $isMilestoneToday = true;
                                 $milestoneTodayType = '6-Month Anniversary';
-                                $celebrationsTodayList[] = ['name' => $pName, 'type' => '6-Month Anniversary', 'badge' => '💫 6-Month Anniversary'];
+                                $celebrationsTodayList[] = ['name' => $pName, 'type' => '6-Month Anniversary', 'badge' => 'ðŸ’« 6-Month Anniversary'];
                             } elseif (date('m-d', $hireTs) === $todayMonthDay && $todayYear > (int)date('Y', $hireTs)) {
                                 $annivYears = $todayYear - (int)date('Y', $hireTs);
                                 $isMilestoneToday = true;
                                 $milestoneTodayType = $annivYears . '-Year Anniversary';
-                                $celebrationsTodayList[] = ['name' => $pName, 'type' => $annivYears . '-Year Anniversary', 'badge' => '🥂 ' . $annivYears . '-Year Anniversary'];
+                                $celebrationsTodayList[] = ['name' => $pName, 'type' => $annivYears . '-Year Anniversary', 'badge' => 'ðŸ¥‚ ' . $annivYears . '-Year Anniversary'];
                             }
 
                             // Next upcoming milestone calculation
@@ -24364,23 +24364,23 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                     <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; color: #1e293b; cursor: pointer;">
                                         <input type="checkbox" name="enable_birthdays" value="1" <?php echo $enableBirthdays ? 'checked' : ''; ?>>
-                                        <span>🎂 Birthdays</span>
+                                        <span>ðŸŽ‚ Birthdays</span>
                                     </label>
                                     <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; color: #1e293b; cursor: pointer;">
                                         <input type="checkbox" name="enable_45d" value="1" <?php echo $enable45d ? 'checked' : ''; ?>>
-                                        <span>🚀 45-Day Milestone</span>
+                                        <span>ðŸš€ 45-Day Milestone</span>
                                     </label>
                                     <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; color: #1e293b; cursor: pointer;">
                                         <input type="checkbox" name="enable_90d" value="1" <?php echo $enable90d ? 'checked' : ''; ?>>
-                                        <span>🏆 90-Day Milestone</span>
+                                        <span>ðŸ† 90-Day Milestone</span>
                                     </label>
                                     <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; color: #1e293b; cursor: pointer;">
                                         <input type="checkbox" name="enable_6m" value="1" <?php echo $enable6m ? 'checked' : ''; ?>>
-                                        <span>💫 6-Month Mark</span>
+                                        <span>ðŸ’« 6-Month Mark</span>
                                     </label>
                                     <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; color: #1e293b; cursor: pointer; grid-column: span 2;">
                                         <input type="checkbox" name="enable_anniversaries" value="1" <?php echo $enableAnniversaries ? 'checked' : ''; ?>>
-                                        <span>🥂 1-Year &amp; Multi-Year Work Anniversaries</span>
+                                        <span>ðŸ¥‚ 1-Year &amp; Multi-Year Work Anniversaries</span>
                                     </label>
                                 </div>
                             </div>
@@ -24398,22 +24398,22 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <!-- Tab Buttons -->
                                 <div style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none;">
                                     <button type="button" class="celeb-tab-btn active-celeb-tab" onclick="switchCelebTemplateTab('birthday')" id="tab_btn_birthday" style="padding: 5px 10px; font-size: 0.74rem; font-weight: 700; border-radius: 6px; border: 1px solid #cbd5e1; background: #0f172a; color: #ffffff; cursor: pointer; white-space: nowrap;">
-                                        🎂 Birthday
+                                        ðŸŽ‚ Birthday
                                     </button>
                                     <button type="button" class="celeb-tab-btn" onclick="switchCelebTemplateTab('45d')" id="tab_btn_45d" style="padding: 5px 10px; font-size: 0.74rem; font-weight: 700; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; cursor: pointer; white-space: nowrap;">
-                                        🚀 45 Days
+                                        ðŸš€ 45 Days
                                     </button>
                                     <button type="button" class="celeb-tab-btn" onclick="switchCelebTemplateTab('90d')" id="tab_btn_90d" style="padding: 5px 10px; font-size: 0.74rem; font-weight: 700; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; cursor: pointer; white-space: nowrap;">
-                                        🏆 90 Days
+                                        ðŸ† 90 Days
                                     </button>
                                     <button type="button" class="celeb-tab-btn" onclick="switchCelebTemplateTab('6m')" id="tab_btn_6m" style="padding: 5px 10px; font-size: 0.74rem; font-weight: 700; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; cursor: pointer; white-space: nowrap;">
-                                        💫 6 Months
+                                        ðŸ’« 6 Months
                                     </button>
                                     <button type="button" class="celeb-tab-btn" onclick="switchCelebTemplateTab('1y')" id="tab_btn_1y" style="padding: 5px 10px; font-size: 0.74rem; font-weight: 700; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; cursor: pointer; white-space: nowrap;">
-                                        🥂 1 Year
+                                        ðŸ¥‚ 1 Year
                                     </button>
                                     <button type="button" class="celeb-tab-btn" onclick="switchCelebTemplateTab('multi_year')" id="tab_btn_multi_year" style="padding: 5px 10px; font-size: 0.74rem; font-weight: 700; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; cursor: pointer; white-space: nowrap;">
-                                        🎖️ Multi-Year
+                                        ðŸŽ–ï¸ Multi-Year
                                     </button>
                                 </div>
                             </div>
@@ -24485,16 +24485,16 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                                     <div style="font-weight: 700; color: #be185d; font-size: 0.92rem; display: flex; align-items: center; gap: 6px;">
                                         <i class="fa-solid fa-cake-candles" id="preview_card_icon" style="color: #ec4899;"></i>
-                                        <span id="preview_celeb_title">🎉 Happy Birthday, Sample Member! 🎂</span>
+                                        <span id="preview_celeb_title">ðŸŽ‰ Happy Birthday, Sample Member! ðŸŽ‚</span>
                                     </div>
                                     <span style="font-size: 0.68rem; font-weight: 700; color: #be185d; background: #ffffff; padding: 2px 8px; border-radius: 12px; border: 1px solid #fbcfe8; text-transform: uppercase;">
-                                        🎉 CELEBRATION
+                                        ðŸŽ‰ CELEBRATION
                                     </span>
                                 </div>
                                 <div style="display: flex; gap: 12px; align-items: flex-start;">
                                     <div style="position: relative; flex-shrink: 0;">
                                         <img src="<?php echo htmlspecialchars(getCloudinaryUrl($adminProfileItem['avatar'] ?? '/assets/img/team/team_henry.png')); ?>" alt="Celebrant" style="width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2.5px solid #ec4899; box-shadow: 0 3px 8px rgba(236,72,153,0.25);">
-                                        <span id="preview_badge_emoji" style="position: absolute; bottom: -3px; right: -3px; background: #facc15; font-size: 0.65rem; line-height: 1; padding: 2px; border-radius: 50%; border: 1.5px solid #ffffff;">🎈</span>
+                                        <span id="preview_badge_emoji" style="position: absolute; bottom: -3px; right: -3px; background: #facc15; font-size: 0.65rem; line-height: 1; padding: 2px; border-radius: 50%; border: 1.5px solid #ffffff;">ðŸŽˆ</span>
                                     </div>
                                     <div style="flex: 1;">
                                         <div id="preview_celeb_content" style="font-size: 0.82rem; color: #334155; line-height: 1.45; font-weight: 500;">
@@ -24550,7 +24550,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     </div>
                                                 <?php endif; ?>
                                                 <?php if ($hasEventToday): ?>
-                                                    <span style="position: absolute; bottom: -2px; right: -2px; background: #facc15; font-size: 0.65rem; line-height: 1; padding: 2px; border-radius: 50%; border: 1.5px solid #ffffff;">🎉</span>
+                                                    <span style="position: absolute; bottom: -2px; right: -2px; background: #facc15; font-size: 0.65rem; line-height: 1; padding: 2px; border-radius: 50%; border: 1.5px solid #ffffff;">ðŸŽ‰</span>
                                                 <?php endif; ?>
                                             </div>
 
@@ -24559,12 +24559,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     <span><?php echo htmlspecialchars($pData['name']); ?></span>
                                                     <?php if ($pData['is_birthday_today']): ?>
                                                         <span style="background: #dc2626; color: #ffffff; font-size: 0.65rem; font-weight: 700; padding: 2px 7px; border-radius: 6px;">
-                                                            🎂 BIRTHDAY TODAY!
+                                                            ðŸŽ‚ BIRTHDAY TODAY!
                                                         </span>
                                                     <?php endif; ?>
                                                     <?php if ($pData['is_milestone_today']): ?>
                                                         <span style="background: #16a34a; color: #ffffff; font-size: 0.65rem; font-weight: 700; padding: 2px 7px; border-radius: 6px;">
-                                                            🌟 <?php echo strtoupper(htmlspecialchars($pData['milestone_today_type'])); ?> TODAY!
+                                                            ðŸŒŸ <?php echo strtoupper(htmlspecialchars($pData['milestone_today_type'])); ?> TODAY!
                                                         </span>
                                                     <?php endif; ?>
                                                 </div>
@@ -24618,7 +24618,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 <input type="hidden" name="employee_role" value="<?php echo htmlspecialchars($pData['role']); ?>">
                                                 <input type="hidden" name="employee_avatar" value="<?php echo htmlspecialchars($pData['avatar']); ?>">
                                                 <input type="hidden" name="author_title" value="<?php echo htmlspecialchars($authorTitle); ?>">
-                                                <input type="hidden" name="shoutout_title" value="🎉 Celebrating <?php echo htmlspecialchars($pData['name']); ?>! 🌟">
+                                                <input type="hidden" name="shoutout_title" value="ðŸŽ‰ Celebrating <?php echo htmlspecialchars($pData['name']); ?>! ðŸŒŸ">
                                                 <input type="hidden" name="message" value="<?php echo htmlspecialchars(!empty($pData['custom_wish']) ? $pData['custom_wish'] : str_replace(['{name}', '{role}', '{first_name}'], [$pData['name'], $pData['role'], explode(' ', $pData['name'])[0]], $defaultTemplate)); ?>">
                                                 
                                                 <button type="submit" style="padding: 6px 12px; font-size: 0.78rem; font-weight: 700; background: #dc2626; border: 1px solid #dc2626; border-radius: 8px; color: #ffffff; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s ease;" onmouseover="this.style.background='#b91c1c'" onmouseout="this.style.background='#dc2626'" title="Broadcast celebration to feed immediately">
@@ -24638,13 +24638,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                                                 <div>
                                                     <label style="font-size: 0.74rem; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">
-                                                        🎂 Date of Birth:
+                                                        ðŸŽ‚ Date of Birth:
                                                     </label>
                                                     <input type="date" name="dob" value="<?php echo htmlspecialchars($pData['dob']); ?>" class="form-text-input" style="font-size: 0.8rem; padding: 6px 10px;">
                                                 </div>
                                                 <div>
                                                     <label style="font-size: 0.74rem; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">
-                                                        🚀 Hire / Start Date:
+                                                        ðŸš€ Hire / Start Date:
                                                     </label>
                                                     <input type="date" name="hire_date" value="<?php echo htmlspecialchars(!empty($pData['hire_date']) ? date('Y-m-d', strtotime($pData['hire_date'])) : ''); ?>" class="form-text-input" style="font-size: 0.8rem; padding: 6px 10px;">
                                                 </div>
@@ -24720,30 +24720,30 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     var authorInput = document.getElementById('author_title_input')?.value || 'Falhen HR & Culture Team';
                     
                     var titleMap = {
-                        'birthday': '🎉 Happy Birthday, Sample Member! 🎂',
-                        '45d': '🌟 45-Day Milestone: Congratulations Sample Member! 🚀',
-                        '90d': '🏆 90-Day Milestone: Congratulations Sample Member! 🎉',
-                        '6m': '💫 Happy 6-Month Anniversary, Sample Member! 🎊',
-                        '1y': '🥂 Happy 1st Work Anniversary, Sample Member! 🎉',
-                        'multi_year': '🎖️ Happy 3-Year Work Anniversary, Sample Member! 🌟'
+                        'birthday': 'ðŸŽ‰ Happy Birthday, Sample Member! ðŸŽ‚',
+                        '45d': 'ðŸŒŸ 45-Day Milestone: Congratulations Sample Member! ðŸš€',
+                        '90d': 'ðŸ† 90-Day Milestone: Congratulations Sample Member! ðŸŽ‰',
+                        '6m': 'ðŸ’« Happy 6-Month Anniversary, Sample Member! ðŸŽŠ',
+                        '1y': 'ðŸ¥‚ Happy 1st Work Anniversary, Sample Member! ðŸŽ‰',
+                        'multi_year': 'ðŸŽ–ï¸ Happy 3-Year Work Anniversary, Sample Member! ðŸŒŸ'
                     };
 
                     var pillMap = {
-                        'birthday': '🎂 Birthday Preview',
-                        '45d': '🚀 45-Day Milestone Preview',
-                        '90d': '🏆 90-Day Milestone Preview',
-                        '6m': '💫 6-Month Anniversary Preview',
-                        '1y': '🥂 1-Year Anniversary Preview',
-                        'multi_year': '🎖️ Multi-Year Preview'
+                        'birthday': 'ðŸŽ‚ Birthday Preview',
+                        '45d': 'ðŸš€ 45-Day Milestone Preview',
+                        '90d': 'ðŸ† 90-Day Milestone Preview',
+                        '6m': 'ðŸ’« 6-Month Anniversary Preview',
+                        '1y': 'ðŸ¥‚ 1-Year Anniversary Preview',
+                        'multi_year': 'ðŸŽ–ï¸ Multi-Year Preview'
                     };
 
                     var emojiMap = {
-                        'birthday': '🎈',
-                        '45d': '🚀',
-                        '90d': '🏆',
-                        '6m': '💫',
-                        '1y': '🥂',
-                        'multi_year': '🎖️'
+                        'birthday': 'ðŸŽˆ',
+                        '45d': 'ðŸš€',
+                        '90d': 'ðŸ†',
+                        '6m': 'ðŸ’«',
+                        '1y': 'ðŸ¥‚',
+                        'multi_year': 'ðŸŽ–ï¸'
                     };
 
                     var rendered = template.replace(/{name}/g, 'Sample Member')
@@ -24758,7 +24758,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     if (pillElem) pillElem.textContent = pillMap[currentActiveCelebTab] || pillMap['birthday'];
 
                     var emojiElem = document.getElementById('preview_badge_emoji');
-                    if (emojiElem) emojiElem.textContent = emojiMap[currentActiveCelebTab] || '🎉';
+                    if (emojiElem) emojiElem.textContent = emojiMap[currentActiveCelebTab] || 'ðŸŽ‰';
 
                     var contentElem = document.getElementById('preview_celeb_content');
                     if (contentElem) contentElem.textContent = rendered;
@@ -24853,8 +24853,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         Enable Raenest
                                     </label>
                                     <select name="raenest_mode" style="padding: 6px 12px; font-size: 0.8rem; font-weight: 700; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc;">
-                                        <option value="sandbox" <?php echo (($rae['mode'] ?? 'sandbox') === 'sandbox') ? 'selected' : ''; ?>>🧪 Sandbox / Test Mode</option>
-                                        <option value="live" <?php echo (($rae['mode'] ?? '') === 'live') ? 'selected' : ''; ?>>🟢 Live Production</option>
+                                        <option value="sandbox" <?php echo (($rae['mode'] ?? 'sandbox') === 'sandbox') ? 'selected' : ''; ?>>ðŸ§ª Sandbox / Test Mode</option>
+                                        <option value="live" <?php echo (($rae['mode'] ?? '') === 'live') ? 'selected' : ''; ?>>ðŸŸ¢ Live Production</option>
                                     </select>
                                 </div>
                             </div>
@@ -24890,7 +24890,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
                                 <!-- USD Account -->
                                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
-                                    <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 10px;">🇺🇸 USD Virtual Account (ACH/Wire)</div>
+                                    <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 10px;">ðŸ‡ºðŸ‡¸ USD Virtual Account (ACH/Wire)</div>
                                     <div style="margin-bottom: 8px;">
                                         <label style="font-size: 0.72rem; font-weight: 700; color: #64748b; display: block;">Bank Name</label>
                                         <input type="text" name="raenest_usd_bank_name" value="<?php echo htmlspecialchars($rae['usd_bank_name'] ?? ''); ?>" style="width: 100%; padding: 7px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 6px;">
@@ -24907,7 +24907,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                 <!-- GBP Account -->
                                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
-                                    <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 10px;">🇬🇧 GBP Account (UK Faster Payments)</div>
+                                    <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 10px;">ðŸ‡¬ðŸ‡§ GBP Account (UK Faster Payments)</div>
                                     <div style="margin-bottom: 8px;">
                                         <label style="font-size: 0.72rem; font-weight: 700; color: #64748b; display: block;">Bank Name</label>
                                         <input type="text" name="raenest_gbp_bank_name" value="<?php echo htmlspecialchars($rae['gbp_bank_name'] ?? ''); ?>" style="width: 100%; padding: 7px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 6px;">
@@ -24924,7 +24924,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                 <!-- EUR Account -->
                                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
-                                    <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 10px;">🇪🇺 EUR Account (SEPA Transfer)</div>
+                                    <div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 10px;">ðŸ‡ªðŸ‡º EUR Account (SEPA Transfer)</div>
                                     <div style="margin-bottom: 8px;">
                                         <label style="font-size: 0.72rem; font-weight: 700; color: #64748b; display: block;">Bank Name</label>
                                         <input type="text" name="raenest_eur_bank_name" value="<?php echo htmlspecialchars($rae['eur_bank_name'] ?? ''); ?>" style="width: 100%; padding: 7px 10px; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 6px;">
@@ -25405,10 +25405,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     <input type="hidden" name="vendor_id" value="<?php echo htmlspecialchars($vId); ?>">
                                                     <input type="hidden" name="redirect_tab" value="directory">
                                                     <select name="status" onchange="this.form.submit()" style="width: 100px; padding: 4px 6px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; border: 1px solid #cbd5e1; background: #ffffff; cursor: pointer; color: <?php echo ($vStatus === 'active') ? '#15803d' : (($vStatus === 'suspended') ? '#b91c1c' : '#b45309'); ?>;">
-                                                        <option value="active" <?php echo ($vStatus === 'active') ? 'selected' : ''; ?>>🟢 Active</option>
-                                                        <option value="under_review" <?php echo ($vStatus === 'under_review') ? 'selected' : ''; ?>>🟡 Under Review</option>
-                                                        <option value="completed" <?php echo ($vStatus === 'completed') ? 'selected' : ''; ?>>🔵 Completed</option>
-                                                        <option value="suspended" <?php echo ($vStatus === 'suspended') ? 'selected' : ''; ?>>🔴 Suspended</option>
+                                                        <option value="active" <?php echo ($vStatus === 'active') ? 'selected' : ''; ?>>ðŸŸ¢ Active</option>
+                                                        <option value="under_review" <?php echo ($vStatus === 'under_review') ? 'selected' : ''; ?>>ðŸŸ¡ Under Review</option>
+                                                        <option value="completed" <?php echo ($vStatus === 'completed') ? 'selected' : ''; ?>>ðŸ”µ Completed</option>
+                                                        <option value="suspended" <?php echo ($vStatus === 'suspended') ? 'selected' : ''; ?>>ðŸ”´ Suspended</option>
                                                     </select>
                                                 </form>
                                             </td>
@@ -25553,7 +25553,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             $gWrapTime = $gig['wrap_time'] ?? '06:00 PM';
                                             $gLoc = $gig['location'] ?? 'Falhen Soundstage, Lagos';
                                             $gRole = $gig['role'] ?? 'Lead Videographer';
-                                            $gRate = $gig['day_rate'] ?? '₦150,000 / day';
+                                            $gRate = $gig['day_rate'] ?? 'â‚¦150,000 / day';
                                             $gStatus = $gig['status'] ?? 'assigned';
                                             $gAssignedRef = $gig['assigned_to_ref'] ?? '';
                                             $gAssignedName = $gig['assigned_to_name'] ?? '';
@@ -25619,9 +25619,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     <input type="hidden" name="gig_id" value="<?php echo htmlspecialchars($gId); ?>">
                                                     <input type="hidden" name="redirect_tab" value="gigs">
                                                     <select name="status" onchange="this.form.submit()" style="width: 100px; padding: 4px 6px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; border: 1px solid #cbd5e1; background: #ffffff; cursor: pointer; color: <?php echo ($gStatus === 'done') ? '#15803d' : (($gStatus === 'confirmed') ? '#0284c7' : '#b45309'); ?>;">
-                                                        <option value="assigned" <?php echo ($gStatus === 'assigned') ? 'selected' : ''; ?>>🟡 Assigned</option>
-                                                        <option value="confirmed" <?php echo ($gStatus === 'confirmed') ? 'selected' : ''; ?>>🔵 Confirmed</option>
-                                                        <option value="done" <?php echo ($gStatus === 'done') ? 'selected' : ''; ?>>🟢 Done</option>
+                                                        <option value="assigned" <?php echo ($gStatus === 'assigned') ? 'selected' : ''; ?>>ðŸŸ¡ Assigned</option>
+                                                        <option value="confirmed" <?php echo ($gStatus === 'confirmed') ? 'selected' : ''; ?>>ðŸ”µ Confirmed</option>
+                                                        <option value="done" <?php echo ($gStatus === 'done') ? 'selected' : ''; ?>>ðŸŸ¢ Done</option>
                                                     </select>
                                                 </form>
                                             </td>
@@ -25961,10 +25961,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     <div>
                                         <label style="display: block; font-size: 0.74rem; font-weight: 700; color: #64748b; margin-bottom: 4px;">Currency</label>
                                         <select name="currency" id="editVendorCurr" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.84rem; background: #ffffff;">
-                                            <option value="NGN">NGN (₦)</option>
+                                            <option value="NGN">NGN (â‚¦)</option>
                                             <option value="USD">USD ($)</option>
-                                            <option value="GBP">GBP (£)</option>
-                                            <option value="EUR">EUR (€)</option>
+                                            <option value="GBP">GBP (Â£)</option>
+                                            <option value="EUR">EUR (â‚¬)</option>
                                         </select>
                                     </div>
                                 </div>
@@ -26700,7 +26700,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         + encodeURIComponent(ytId) + '&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0';
                     wrap.innerHTML = '<iframe src="' + src + '" allow="autoplay; encrypted-media" tabindex="-1" aria-hidden="true"></iframe>';
                     if (tag) {
-                        tag.textContent = 'YouTube Iframe · Chromeless (' + ytId + ')';
+                        tag.textContent = 'YouTube Iframe Â· Chromeless (' + ytId + ')';
                         tag.style.backgroundColor = '#16a34a';
                     }
                 } else if (vmId) {
@@ -26708,13 +26708,13 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         + '?background=1&autoplay=1&muted=1&loop=1&byline=0&title=0&portrait=0&dnt=1&playsinline=1';
                     wrap.innerHTML = '<iframe src="' + src + '" allow="autoplay; encrypted-media" tabindex="-1" aria-hidden="true"></iframe>';
                     if (tag) {
-                        tag.textContent = 'Vimeo Iframe · Chromeless (' + vmId + ')';
+                        tag.textContent = 'Vimeo Iframe Â· Chromeless (' + vmId + ')';
                         tag.style.backgroundColor = '#0284c7';
                     }
                 } else if (directInputVal) {
                     wrap.innerHTML = '<video src="' + directInputVal.replace(/"/g, '&quot;') + '" autoplay muted loop playsinline></video>';
                     if (tag) {
-                        tag.textContent = 'Direct Video Stream · Muted';
+                        tag.textContent = 'Direct Video Stream Â· Muted';
                         tag.style.backgroundColor = '#0d9488';
                     }
                 } else {
@@ -26814,14 +26814,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         function handlePosterPreviewLoad(img) {
             const resEl = document.getElementById('posterResolutionText');
             if (resEl && img && img.naturalWidth && img.naturalHeight) {
-                resEl.textContent = `${img.naturalWidth}×${img.naturalHeight}px · Desktop 1920w · Mobile 780w Eco`;
+                resEl.textContent = `${img.naturalWidth}Ã—${img.naturalHeight}px Â· Desktop 1920w Â· Mobile 780w Eco`;
             }
         }
 
         function handlePosterPreviewError(img) {
             const resEl = document.getElementById('posterResolutionText');
             if (resEl) {
-                resEl.textContent = 'Preview unavailable · Fallback asset will be used';
+                resEl.textContent = 'Preview unavailable Â· Fallback asset will be used';
             }
         }
 
@@ -26908,7 +26908,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     if (input) input.value = data.url;
                     updatePosterPreview(data.url);
                     if (typeof showAdminToast === 'function') {
-                        showAdminToast('✓ Poster synced to Cloudinary CDN & saved to database!', 'success');
+                        showAdminToast('âœ“ Poster synced to Cloudinary CDN & saved to database!', 'success');
                     }
                 } else {
                     if (typeof showAdminToast === 'function') {
@@ -26960,7 +26960,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         updatePosterPreview(data.url);
                     }
                     if (typeof showAdminToast === 'function') {
-                        showAdminToast(`✓ ${kind === 'video' ? 'Video' : 'Poster'} uploaded to Cloudinary & verified!`, 'success');
+                        showAdminToast(`âœ“ ${kind === 'video' ? 'Video' : 'Poster'} uploaded to Cloudinary & verified!`, 'success');
                     }
                 } else if (typeof showAdminToast === 'function') {
                     showAdminToast((data && data.message) || 'Cloudinary upload failed.', 'error');
@@ -26991,7 +26991,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             }
             const iframeBgInput = document.getElementById('hero_video_iframe_input');
             if (iframeBgInput && !iframeBgInput.value.trim()) {
-                iframeBgInput.placeholder = 'Paste YouTube/Vimeo URL or ID — leave blank to use Showreel (' + (videoId || 'Tf8rNMZ-Bw0') + ')';
+                iframeBgInput.placeholder = 'Paste YouTube/Vimeo URL or ID â€” leave blank to use Showreel (' + (videoId || 'Tf8rNMZ-Bw0') + ')';
             }
             syncHeroStageMedia();
         }
@@ -27028,7 +27028,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             if (pPrimaryCta) pPrimaryCta.innerText = primaryCtaVal;
 
             const pSecondaryCta = document.getElementById('previewSecondaryCta');
-            if (pSecondaryCta) pSecondaryCta.innerText = '▶ ' + secondaryCtaVal;
+            if (pSecondaryCta) pSecondaryCta.innerText = 'â–¶ ' + secondaryCtaVal;
 
             const taglineCounter = document.getElementById('taglineCounter');
             if (taglineCounter) taglineCounter.innerText = taglineVal.length + '/200';
@@ -27970,12 +27970,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     method: 'POST',
                     body: formData
                 }).then(r => r.json()).then(() => {
-                    showBtsToast('✓ Production BTS photos auto-saved to database!');
+                    showBtsToast('âœ“ Production BTS photos auto-saved to database!');
                 }).catch(() => {
-                    showBtsToast('✓ Production BTS gallery synchronized!');
+                    showBtsToast('âœ“ Production BTS gallery synchronized!');
                 });
             } else {
-                showBtsToast('✓ Production BTS gallery synchronized!');
+                showBtsToast('âœ“ Production BTS gallery synchronized!');
             }
         }
 
@@ -30291,7 +30291,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     <span id="callTypeTitle">Studio Audio Call</span>
                 </div>
                 <div id="callTimerContainer" style="display: none; background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3); font-size: 0.76rem; font-weight: 700; padding: 3px 10px; border-radius: 20px; font-family: monospace;">
-                    ● <span id="callTimerText">00:00</span>
+                    â— <span id="callTimerText">00:00</span>
                 </div>
             </div>
 
@@ -30473,7 +30473,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
             if (st.role === 'caller' && st.call && st.call.call_id === currentCallId) {
                 if (st.call.status === 'accepted' && activeCallSeconds === 0 && !activeCallTimer) {
                     stopRingtone();
-                    document.getElementById('callStatusText').innerText = 'Connected • Studio ' + (activeCallType === 'video' ? '1080p Video Feed' : 'Audio Stream') + ' Live';
+                    document.getElementById('callStatusText').innerText = 'Connected â€¢ Studio ' + (activeCallType === 'video' ? '1080p Video Feed' : 'Audio Stream') + ' Live';
                     document.getElementById('callTimerContainer').style.display = 'inline-flex';
                     document.getElementById('callAudioWave').style.display = 'flex';
                     if (activeCallType === 'video') {
@@ -30513,7 +30513,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         document.getElementById('callTypeTitle').innerText = (activeCallType === 'video') ? 'Studio Video Call' : 'Studio Audio Call';
         document.getElementById('callTypeBadgeIcon').innerHTML = (activeCallType === 'video') ? '<i class="fa-solid fa-video" style="color: #ef4444;"></i>' : '<i class="fa-solid fa-phone" style="color: #22c55e;"></i>';
         document.getElementById('callTargetName').innerText = activeCallTargetName;
-        document.getElementById('callStatusText').innerText = 'Connected • Studio Audio Stream Live';
+        document.getElementById('callStatusText').innerText = 'Connected â€¢ Studio Audio Stream Live';
 
         var fallbackImg = '/assets/img/team/team_henry.png';
         var finalAvatar = (activeCallTargetAvatar && activeCallTargetAvatar.length > 5) ? activeCallTargetAvatar : fallbackImg;
@@ -30529,7 +30529,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
         if (activeCallType === 'video') {
             document.getElementById('callVideoFrame').style.display = 'block';
             document.getElementById('callAvatarSection').style.display = 'none';
-            document.getElementById('callStatusText').innerText = 'Connected • 1080p Studio Video Feed Live';
+            document.getElementById('callStatusText').innerText = 'Connected â€¢ 1080p Studio Video Feed Live';
         }
 
         var modal = document.getElementById('studioCallModal');
@@ -30582,7 +30582,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 var msgInput = document.querySelector('#commsChatContainer + div form input[name="message"]');
                 var form = document.querySelector('#commsChatContainer + div form');
                 if (msgInput && form) {
-                    msgInput.value = '📞 Studio ' + (activeCallType === 'video' ? 'Video' : 'Audio') + ' Call ended • ' + timeFormatted;
+                    msgInput.value = 'ðŸ“ž Studio ' + (activeCallType === 'video' ? 'Video' : 'Audio') + ' Call ended â€¢ ' + timeFormatted;
                     form.submit();
                 }
             }
@@ -30712,10 +30712,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <div>
                     <label style="font-size: 0.74rem; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Payment Currency *</label>
                     <select name="currency" id="pay_modal_currency" style="width: 100%; padding: 9px 10px; font-size: 0.86rem; font-weight: 700; border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff;" onchange="recalculateModalNetPay()">
-                        <option value="NGN">NGN (₦) - Nigerian Naira</option>
+                        <option value="NGN">NGN (â‚¦) - Nigerian Naira</option>
                         <option value="USD">USD ($) - US Dollar</option>
-                        <option value="GBP">GBP (£) - British Pound</option>
-                        <option value="EUR">EUR (€) - Euro</option>
+                        <option value="GBP">GBP (Â£) - British Pound</option>
+                        <option value="EUR">EUR (â‚¬) - Euro</option>
                         <option value="CAD">CAD (CA$) - Canadian Dollar</option>
                         <option value="AUD">AUD (AU$) - Australian Dollar</option>
                     </select>
@@ -30750,10 +30750,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <div>
                     <label style="font-size: 0.76rem; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Disbursement Channel / Rail *</label>
                     <select name="payment_method" id="pay_modal_payment_method" style="width: 100%; padding: 10px; font-size: 0.86rem; font-weight: 700; border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff;" onchange="updateModalPaymentMethodDetails()">
-                        <option value="Direct Bank Transfer">🏦 Direct Bank Transfer (Nigeria NGN Account)</option>
-                        <option value="Raenest Multi-Currency (USD/GBP/EUR/NGN)">🌐 Raenest Multi-Currency (USD / GBP / EUR / NGN)</option>
-                        <option value="LemFi Diaspora Remittance">🍋 LemFi Diaspora Remittance</option>
-                        <option value="Taptap Send Global Remit">✈️ Taptap Send Global Remit</option>
+                        <option value="Direct Bank Transfer">ðŸ¦ Direct Bank Transfer (Nigeria NGN Account)</option>
+                        <option value="Raenest Multi-Currency (USD/GBP/EUR/NGN)">ðŸŒ Raenest Multi-Currency (USD / GBP / EUR / NGN)</option>
+                        <option value="LemFi Diaspora Remittance">ðŸ‹ LemFi Diaspora Remittance</option>
+                        <option value="Taptap Send Global Remit">âœˆï¸ Taptap Send Global Remit</option>
                     </select>
                 </div>
 
@@ -30807,10 +30807,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                 <div>
                     <label style="font-size: 0.76rem; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Primary Disbursement Rail</label>
                     <select name="bulk_payment_method" style="width: 100%; padding: 10px; font-size: 0.86rem; font-weight: 700; border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff;">
-                        <option value="Direct Bank Transfer">🏦 Direct Bank Transfer (Staff Registered NGN Accounts)</option>
-                        <option value="Raenest Multi-Currency">🌐 Raenest Multi-Currency Virtual Wallets</option>
-                        <option value="LemFi Diaspora Remittance">🍋 LemFi Diaspora Direct</option>
-                        <option value="Taptap Send Global Remit">✈️ Taptap Send Global</option>
+                        <option value="Direct Bank Transfer">ðŸ¦ Direct Bank Transfer (Staff Registered NGN Accounts)</option>
+                        <option value="Raenest Multi-Currency">ðŸŒ Raenest Multi-Currency Virtual Wallets</option>
+                        <option value="LemFi Diaspora Remittance">ðŸ‹ LemFi Diaspora Direct</option>
+                        <option value="Taptap Send Global Remit">âœˆï¸ Taptap Send Global</option>
                     </select>
                 </div>
 
@@ -30844,17 +30844,17 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
     function getCurrencySymbolJs(curr) {
         var c = (curr || 'NGN').toUpperCase();
         var map = {
-            'NGN': '₦',
+            'NGN': 'â‚¦',
             'USD': '$',
-            'GBP': '£',
-            'EUR': '€',
+            'GBP': 'Â£',
+            'EUR': 'â‚¬',
             'CAD': 'CA$',
             'AUD': 'AU$',
-            'GHS': 'GH₵',
+            'GHS': 'GHâ‚µ',
             'KES': 'KSh',
             'ZAR': 'R'
         };
-        return map[c] || '₦';
+        return map[c] || 'â‚¦';
     }
 
     function openProcessPaymentModal(data) {
@@ -31001,13 +31001,6 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     inp.value = token;
                     f.appendChild(inp);
                 }
-            });
-        }
-    });
-    </script>
-</body>
-</html>
-         }
             });
         }
     });
