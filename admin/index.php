@@ -4730,6 +4730,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $assignedRef = trim($_POST['assigned_to_ref'] ?? '');
         $vendor = !empty($assignedRef) ? getVendorById($assignedRef) : null;
 
+        $existingGig = getVendorGigById($gigId);
+        $isNewGig = !$existingGig;
+
         $gigData = [
             'id'                  => $gigId,
             'title'               => trim($_POST['title'] ?? 'Production Shoot'),
@@ -4741,19 +4744,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'location'            => trim($_POST['location'] ?? 'Falhen Soundstage, Lagos'),
             'role'                => trim($_POST['role'] ?? 'Lead Videographer'),
             'day_rate'            => trim($_POST['day_rate'] ?? ''),
-            'status'              => trim($_POST['status'] ?? 'assigned'),
-            'assigned_to_ref'     => $vendor['reference_code'] ?? $assignedRef,
-            'assigned_to_email'   => $vendor['email'] ?? '',
-            'assigned_to_name'    => $vendor['full_name'] ?? '',
+            'status'              => $isNewGig ? 'open' : ($existingGig['status'] ?? 'open'),
+            'assigned_to_ref'     => $isNewGig ? '' : ($existingGig['assigned_to_ref'] ?? ''),
+            'assigned_to_email'   => $isNewGig ? '' : ($existingGig['assigned_to_email'] ?? ''),
+            'assigned_to_name'    => $isNewGig ? '' : ($existingGig['assigned_to_name'] ?? ''),
+            'applicants'          => $isNewGig ? [] : ($existingGig['applicants'] ?? []),
             'director'            => trim($_POST['director'] ?? 'Oluwatosin Ligali (Executive Producer)'),
             'director_phone'      => trim($_POST['director_phone'] ?? '08027487449'),
             'deliverables_status' => trim($_POST['deliverables_status'] ?? 'Pending Shoot Execution'),
             'payment_status'      => trim($_POST['payment_status'] ?? ''),
             'notes'               => trim($_POST['notes'] ?? '')
         ];
-
-        // Preserve existing call sheet URLs & schedule CSV if not replaced
-        $existingGig = getVendorGigById($gigId);
         if ($existingGig) {
             $gigData['call_sheet_name'] = $existingGig['call_sheet_name'] ?? ('CallSheet_' . $gigId . '.pdf');
             $gigData['call_sheet_url'] = $existingGig['call_sheet_url'] ?? ('/download_call_sheet.php?gig_id=' . urlencode($gigId));
@@ -26152,19 +26153,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             })();
                             </script>
 
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
-                                <div>
-                                    <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Required Role *</label>
-                                    <input type="text" name="role" id="editGigRole" required value="Lead Videographer & Director of Photography" placeholder="e.g. Lead Videographer" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
-                                </div>
-                                <div>
-                                    <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Status *</label>
-                                    <select name="status" id="editGigStatus" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; background: #ffffff;">
-                                        <option value="assigned">Assigned</option>
-                                        <option value="confirmed">Confirmed by Talent</option>
-                                        <option value="done">Done / Wrapped</option>
-                                    </select>
-                                </div>
+                            <div style="margin-bottom: 14px;">
+                                <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Required Role *</label>
+                                <input type="text" name="role" id="editGigRole" required value="Lead Videographer & Director of Photography" placeholder="e.g. Lead Videographer" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
@@ -26456,14 +26447,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     document.getElementById('editGigId').value = '';
                     document.getElementById('editGigTitle').value = '';
                     document.getElementById('editGigClient').value = 'Falhen Productions Production';
-                    document.getElementById('editGigAssignedRef').value = '';
+                    if (document.getElementById('editGigAssignedRef')) document.getElementById('editGigAssignedRef').value = '';
                     document.getElementById('editGigDate').value = new Date().toISOString().split('T')[0];
                     document.getElementById('editGigCallTime').value = '08:00 AM';
                     document.getElementById('editGigWrapTime').value = '06:00 PM';
                     document.getElementById('editGigLocation').value = '';
                     document.getElementById('editGigRole').value = 'Lead Videographer & Director of Photography';
                     if (document.getElementById('editGigRate')) document.getElementById('editGigRate').value = '';
-                    document.getElementById('editGigStatus').value = 'assigned';
+                    if (document.getElementById('editGigStatus')) document.getElementById('editGigStatus').value = 'assigned';
                     document.getElementById('editGigDirector').value = 'Oluwatosin Ligali (Executive Producer)';
                     document.getElementById('editGigDirectorPhone').value = '08027487449';
                     document.getElementById('editGigDeliverables').value = 'Pending Shoot Execution';
@@ -26489,14 +26480,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     document.getElementById('editGigId').value = g.id || '';
                     document.getElementById('editGigTitle').value = g.title || '';
                     document.getElementById('editGigClient').value = g.client || '';
-                    document.getElementById('editGigAssignedRef').value = g.assigned_to_ref || '';
+                    if (document.getElementById('editGigAssignedRef')) document.getElementById('editGigAssignedRef').value = g.assigned_to_ref || '';
                     document.getElementById('editGigDate').value = g.shoot_date || '';
                     document.getElementById('editGigCallTime').value = g.call_time || '08:00 AM';
                     document.getElementById('editGigWrapTime').value = g.wrap_time || '06:00 PM';
                     document.getElementById('editGigLocation').value = g.location || '';
                     document.getElementById('editGigRole').value = g.role || '';
                     if (document.getElementById('editGigRate')) document.getElementById('editGigRate').value = g.day_rate || '';
-                    document.getElementById('editGigStatus').value = g.status || 'assigned';
+                    if (document.getElementById('editGigStatus')) document.getElementById('editGigStatus').value = g.status || 'assigned';
                     document.getElementById('editGigDirector').value = g.director || '';
                     document.getElementById('editGigDirectorPhone').value = g.director_phone || '';
                     document.getElementById('editGigDeliverables').value = g.deliverables_status || 'Pending Shoot Execution';

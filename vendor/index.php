@@ -255,6 +255,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $successMsg = 'Your personal portal password has been saved successfully!';
             }
         }
+
+        // 7. Apply for Open Gig
+        else if ($action === 'apply_for_gig') {
+            $gigId = trim(strip_tags($_POST['gig_id'] ?? ''));
+            $gig = getVendorGigById($gigId);
+            if (!$gig) {
+                $errorMsg = 'Production gig not found.';
+            } else {
+                $applicants = is_array($gig['applicants'] ?? null) ? $gig['applicants'] : [];
+                $alreadyApplied = false;
+                foreach ($applicants as $app) {
+                    if (strcasecmp((string)($app['ref'] ?? ''), $vendorRef) === 0) {
+                        $alreadyApplied = true;
+                        break;
+                    }
+                }
+                if (!$alreadyApplied) {
+                    $applicants[] = [
+                        'ref'        => $vendorRef,
+                        'name'       => $vendor['full_name'] ?? 'Vendor',
+                        'email'      => $vendorEmail,
+                        'applied_at' => date('Y-m-d H:i:s'),
+                    ];
+                    $gig['applicants'] = $applicants;
+                    saveVendorGig($gig);
+                }
+                $successMsg = 'Application submitted for "' . htmlspecialchars($gig['title'] ?? 'Production Shoot') . '"!';
+            }
+        }
     }
 }
 
@@ -281,11 +310,19 @@ $monthName = date('F Y', $firstDayOfMonth);
 $vendorAvailability = getVendorAvailability($vendorRef);
 $savedAvailDates = $vendorAvailability['available_dates'] ?? [];
 
-// Map gigs to dates for calendar
+// Map gigs to dates for calendar (include vendor's gigs + all open gigs)
 $gigsByDate = [];
 foreach ($allVendorGigs as $g) {
     if (!empty($g['shoot_date'])) {
         $gigsByDate[$g['shoot_date']][] = $g;
+    }
+}
+$seenGigIds = array_flip(array_map(fn($g) => $g['id'] ?? '', $allVendorGigs));
+foreach (getVendorGigsRepository() as $og) {
+    $ogId = $og['id'] ?? '';
+    $isOpenGig = (($og['status'] ?? '') === 'open') || empty($og['assigned_to_ref']);
+    if ($isOpenGig && !empty($og['shoot_date']) && !isset($seenGigIds[$ogId])) {
+        $gigsByDate[$og['shoot_date']][] = $og;
     }
 }
 
@@ -3358,6 +3395,8 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
 
         // Calendar Inspector
         const gigsByDateMap = <?php echo json_encode($gigsByDate); ?>;
+        const currentVendorRef = <?php echo json_encode($vendorRef); ?>;
+        const vendorCsrfToken = <?php echo json_encode($csrfToken); ?>;
         function inspectDateGigs(dateStr) {
             const inspector = document.getElementById('dateInspectorCard');
             const titleEl = document.getElementById('inspectorDateTitle');
@@ -3373,15 +3412,21 @@ $displayBreadcrumb = $sectionTitles[$activeSection] ?? 'Dashboard';
             } else {
                 let html = '<div style="display: flex; flex-direction: column; gap: 12px;">';
                 gigs.forEach(g => {
+                    const isOpen = (g.status === 'open' || !g.assigned_to_ref);
+                    const applicants = Array.isArray(g.applicants) ? g.applicants : [];
+                    const hasApplied = applicants.some(a => (a.ref || '').toLowerCase() === currentVendorRef.toLowerCase());
+                    const actionHtml = isOpen
+                        ? (hasApplied
+                            ? '<span style="background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0;padding:6px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;"><i class="fa-solid fa-circle-check"></i> Applied</span>'
+                            : `<form method="POST" action="/vendor/index.php?section=calendar" style="margin:0;"><input type="hidden" name="action" value="apply_for_gig"><input type="hidden" name="gig_id" value="${g.id}"><input type="hidden" name="csrf_token" value="${vendorCsrfToken}"><button type="submit" class="btn-save-primary" style="padding:7px 14px;font-size:0.8rem;"><i class="fa-solid fa-hand-pointer"></i> Apply for Gig</button></form>`)
+                        : `<a href="/download_call_sheet.php?gig_id=${encodeURIComponent(g.id)}" target="_blank" class="btn-save-primary" style="padding: 6px 12px; font-size: 0.78rem;">Call Sheet</a>`;
                     html += `
-                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center;">
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
                             <div>
                                 <div style="font-weight: 700; font-size: 0.95rem; color: #0f172a;">${g.title}</div>
                                 <div style="font-size: 0.8rem; color: #64748b; margin-top: 2px;">Call Time: <strong style="color: #dc2626;">${g.call_time}</strong> &bull; Location: ${g.location}</div>
                             </div>
-                            <a href="/download_call_sheet.php?gig_id=${encodeURIComponent(g.id)}" target="_blank" class="btn-save-primary" style="padding: 6px 12px; font-size: 0.78rem;">
-                                Call Sheet
-                            </a>
+                            ${actionHtml}
                         </div>
                     `;
                 });
