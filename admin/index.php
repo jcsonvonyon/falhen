@@ -26071,10 +26071,86 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 </div>
                             </div>
 
-                            <div style="margin-bottom: 14px;">
-                                <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Production Location *</label>
-                                <input type="text" name="location" id="editGigLocation" required style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
+                            <div style="margin-bottom: 14px; position: relative;">
+                                <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Production Location * <span style="font-weight: 500; color: #64748b;">(USA Address Autocomplete)</span></label>
+                                <input type="text" name="location" id="editGigLocation" required autocomplete="off" placeholder="Start typing a USA street, city, or venue..." style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
+                                <div id="gigLocationSuggestions" style="display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14); z-index: 100010; max-height: 220px; overflow-y: auto;"></div>
                             </div>
+                            <?php $gMapsKey = trim((string)(getenv('GOOGLE_MAPS_API_KEY') ?: '')); ?>
+                            <?php if ($gMapsKey !== ''): ?>
+                            <script src="https://maps.googleapis.com/maps/api/js?key=<?php echo urlencode($gMapsKey); ?>&libraries=places" async defer></script>
+                            <?php endif; ?>
+                            <script>
+                            (function() {
+                                const locInput = document.getElementById('editGigLocation');
+                                const suggBox = document.getElementById('gigLocationSuggestions');
+                                if (!locInput || !suggBox) return;
+
+                                let googleBound = false;
+                                function tryBindGooglePlaces() {
+                                    if (googleBound || !window.google || !window.google.maps || !window.google.maps.places) return false;
+                                    const ac = new window.google.maps.places.Autocomplete(locInput, {
+                                        componentRestrictions: { country: 'us' },
+                                        fields: ['formatted_address', 'name']
+                                    });
+                                    ac.addListener('place_changed', function() {
+                                        const place = ac.getPlace();
+                                        if (place && place.formatted_address) {
+                                            locInput.value = place.formatted_address;
+                                        }
+                                        suggBox.style.display = 'none';
+                                    });
+                                    googleBound = true;
+                                    return true;
+                                }
+
+                                let debounceTimer = null;
+                                locInput.addEventListener('input', function() {
+                                    if (tryBindGooglePlaces()) return;
+                                    const q = locInput.value.trim();
+                                    clearTimeout(debounceTimer);
+                                    if (q.length < 3) {
+                                        suggBox.style.display = 'none';
+                                        suggBox.innerHTML = '';
+                                        return;
+                                    }
+                                    debounceTimer = setTimeout(async function() {
+                                        try {
+                                            const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=us&limit=6&q=' + encodeURIComponent(q);
+                                            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                                            const items = await res.json();
+                                            if (!Array.isArray(items) || items.length === 0) {
+                                                suggBox.style.display = 'none';
+                                                return;
+                                            }
+                                            suggBox.innerHTML = '';
+                                            items.forEach(function(item) {
+                                                const btn = document.createElement('button');
+                                                btn.type = 'button';
+                                                btn.style.cssText = 'display:block;width:100%;text-align:left;padding:9px 12px;border:none;border-bottom:1px solid #f1f5f9;background:#ffffff;color:#0f172a;font-size:0.83rem;cursor:pointer;';
+                                                btn.textContent = item.display_name || '';
+                                                btn.onmouseenter = function() { btn.style.background = '#f8fafc'; };
+                                                btn.onmouseleave = function() { btn.style.background = '#ffffff'; };
+                                                btn.onclick = function() {
+                                                    locInput.value = item.display_name || '';
+                                                    suggBox.style.display = 'none';
+                                                };
+                                                suggBox.appendChild(btn);
+                                            });
+                                            suggBox.style.display = 'block';
+                                        } catch (e) {
+                                            suggBox.style.display = 'none';
+                                        }
+                                    }, 280);
+                                });
+
+                                document.addEventListener('click', function(ev) {
+                                    if (ev.target !== locInput && !suggBox.contains(ev.target)) {
+                                        suggBox.style.display = 'none';
+                                    }
+                                });
+                            })();
+                            </script>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
                                 <div>
