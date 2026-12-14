@@ -26038,23 +26038,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Shoot / Production Title *</label>
                                 <input type="text" name="title" id="editGigTitle" required style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
                             </div>
-
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
-                                <div>
-                                    <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Client / Project Series *</label>
-                                    <input type="text" name="client" id="editGigClient" required placeholder="e.g. Vogue West Africa / Falhen Productions" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
-                                </div>
-                                <div>
-                                    <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Assign To Talent / Contractor</label>
-                                    <select name="assigned_to_ref" id="editGigAssignedRef" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; background: #ffffff;">
-                                        <option value="">-- Unassigned (TBD) --</option>
-                                        <?php foreach ($allVendors as $vOption): ?>
-                                            <option value="<?php echo htmlspecialchars($vOption['reference_code'] ?? ''); ?>">
-                                                <?php echo htmlspecialchars($vOption['full_name'] ?? ''); ?> (<?php echo htmlspecialchars($vOption['role_label'] ?? 'Talent'); ?> &bull; <?php echo htmlspecialchars($vOption['reference_code'] ?? ''); ?>)
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
+                            <div style="margin-bottom: 14px;">
+                                <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px;">Client / Project Series *</label>
+                                <input type="text" name="client" id="editGigClient" required value="Falhen Productions Production" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem;">
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px;">
