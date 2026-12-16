@@ -4848,7 +4848,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $gig['assigned_to_ref'] = $vendor ? $vendor['reference_code'] : '';
             $gig['assigned_to_email'] = $vendor ? $vendor['email'] : '';
             $gig['assigned_to_name'] = $vendor ? $vendor['full_name'] : '';
-            if ($vendor && ($gig['status'] ?? '') === '') {
+            if ($vendor && in_array(($gig['status'] ?? ''), ['', 'open', 'unassigned'], true)) {
                 $gig['status'] = 'assigned';
             }
             saveVendorGig($gig);
@@ -25611,6 +25611,22 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     <button type="button" onclick="openAssignTalentToGig('<?php echo htmlspecialchars($gId); ?>', '<?php echo htmlspecialchars(addslashes($gTitle)); ?>')" style="display: block; margin-top: 4px; background: none; border: none; color: #2563eb; font-size: 0.75rem; font-weight: 700; cursor: pointer; padding: 0;">
                                                         + Assign Talent
                                                     </button>
+                                                    <?php $gApplicants = is_array($gig['applicants'] ?? null) ? $gig['applicants'] : []; ?>
+                                                    <?php if (!empty($gApplicants)): ?>
+                                                        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e2e8f0;">
+                                                            <div style="font-size: 0.7rem; font-weight: 700; color: #475569; margin-bottom: 4px;">Applicants (<?php echo count($gApplicants); ?>):</div>
+                                                            <?php foreach ($gApplicants as $app): ?>
+                                                                <form method="POST" action="/admin/index.php?section=vendors" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px;">
+                                                                    <input type="hidden" name="action" value="assign_gig_to_vendor">
+                                                                    <input type="hidden" name="gig_id" value="<?php echo htmlspecialchars($gId); ?>">
+                                                                    <input type="hidden" name="vendor_ref" value="<?php echo htmlspecialchars($app['ref'] ?? ''); ?>">
+                                                                    <input type="hidden" name="redirect_tab" value="gigs">
+                                                                    <span style="font-size: 0.72rem; color: #0f172a; font-weight: 600;"><?php echo htmlspecialchars($app['name'] ?? $app['ref'] ?? 'Vendor'); ?></span>
+                                                                    <button type="submit" style="padding: 2px 7px; border-radius: 4px; border: none; background: #16a34a; color: #fff; font-size: 0.68rem; font-weight: 700; cursor: pointer;">Accept</button>
+                                                                </form>
+                                                            <?php endforeach; ?>
+                                                        </div>
+                                                    <?php endif; ?>
                                                 <?php endif; ?>
                                             </td>
                                             <td style="padding: 14px 14px;">
@@ -25618,7 +25634,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                     <input type="hidden" name="action" value="update_gig_status">
                                                     <input type="hidden" name="gig_id" value="<?php echo htmlspecialchars($gId); ?>">
                                                     <input type="hidden" name="redirect_tab" value="gigs">
-                                                    <select name="status" onchange="this.form.submit()" style="width: 100px; padding: 4px 6px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; border: 1px solid #cbd5e1; background: #ffffff; cursor: pointer; color: <?php echo ($gStatus === 'done') ? '#15803d' : (($gStatus === 'confirmed') ? '#0284c7' : '#b45309'); ?>;">
+                                                    <select name="status" onchange="this.form.submit()" style="width: 112px; padding: 4px 6px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; border: 1px solid #cbd5e1; background: #ffffff; cursor: pointer; color: <?php echo ($gStatus === 'done') ? '#15803d' : (($gStatus === 'confirmed') ? '#0284c7' : (($gStatus === 'open' || $gStatus === 'unassigned' || empty($gStatus)) ? '#64748b' : '#b45309')); ?>;">
+                                                        <option value="open" <?php echo ($gStatus === 'open' || $gStatus === 'unassigned' || empty($gStatus)) ? 'selected' : ''; ?>>⚪ Unassigned</option>
                                                         <option value="assigned" <?php echo ($gStatus === 'assigned') ? 'selected' : ''; ?>>🟡 Assigned</option>
                                                         <option value="confirmed" <?php echo ($gStatus === 'confirmed') ? 'selected' : ''; ?>>🔵 Confirmed</option>
                                                         <option value="done" <?php echo ($gStatus === 'done') ? 'selected' : ''; ?>>🟢 Done</option>
