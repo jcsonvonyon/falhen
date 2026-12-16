@@ -4857,6 +4857,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $redirectTab = $_POST['redirect_tab'] ?? 'gigs';
         header('Location: /admin/index.php?section=vendors&tab=' . urlencode($redirectTab) . '&saved=1');
         exit;
+    } else if ($action === 'deny_gig_applicant') {
+        $gigId = trim($_POST['gig_id'] ?? '');
+        $vendorRef = trim($_POST['vendor_ref'] ?? '');
+        $gig = getVendorGigById($gigId);
+        if ($gig && $vendorRef !== '') {
+            $applicants = is_array($gig['applicants'] ?? null) ? $gig['applicants'] : [];
+            $gig['applicants'] = array_values(array_filter($applicants, function ($app) use ($vendorRef) {
+                return strcasecmp((string)($app['ref'] ?? ''), $vendorRef) !== 0;
+            }));
+            saveVendorGig($gig);
+            $_SESSION['saved_message'] = 'Applicant ' . htmlspecialchars($vendorRef) . ' declined for Gig #' . htmlspecialchars($gigId) . '.';
+        }
+        $redirectTab = $_POST['redirect_tab'] ?? 'gigs';
+        header('Location: /admin/index.php?section=vendors&tab=' . urlencode($redirectTab) . '&saved=1');
+        exit;
     } else if ($action === 'update_gig_status') {
         $gigId = trim($_POST['gig_id'] ?? '');
         $newStatus = trim($_POST['status'] ?? 'assigned');
@@ -4866,6 +4881,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $gig = getVendorGigById($gigId);
         if ($gig) {
             $gig['status'] = $newStatus;
+            if (in_array($newStatus, ['open', 'unassigned'], true)) {
+                $gig['assigned_to_ref'] = '';
+                $gig['assigned_to_email'] = '';
+                $gig['assigned_to_name'] = '';
+            }
             if (!empty($delivStatus)) {
                 $gig['deliverables_status'] = $delivStatus;
             }
@@ -25594,7 +25614,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                 </div>
                                             </td>
                                             <td style="padding: 14px 20px;">
-                                                <?php if (!empty($gAssignedName)): ?>
+                                                <?php if (!empty($gAssignedName) && !in_array($gStatus, ['open', 'unassigned', ''], true)): ?>
                                                     <div style="font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 6px;">
                                                         <?php echo htmlspecialchars($gAssignedName); ?>
                                                     </div>
@@ -25616,14 +25636,25 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                                         <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e2e8f0;">
                                                             <div style="font-size: 0.7rem; font-weight: 700; color: #475569; margin-bottom: 4px;">Applicants (<?php echo count($gApplicants); ?>):</div>
                                                             <?php foreach ($gApplicants as $app): ?>
-                                                                <form method="POST" action="/admin/index.php?section=vendors" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px;">
-                                                                    <input type="hidden" name="action" value="assign_gig_to_vendor">
-                                                                    <input type="hidden" name="gig_id" value="<?php echo htmlspecialchars($gId); ?>">
-                                                                    <input type="hidden" name="vendor_ref" value="<?php echo htmlspecialchars($app['ref'] ?? ''); ?>">
-                                                                    <input type="hidden" name="redirect_tab" value="gigs">
+                                                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
                                                                     <span style="font-size: 0.72rem; color: #0f172a; font-weight: 600;"><?php echo htmlspecialchars($app['name'] ?? $app['ref'] ?? 'Vendor'); ?></span>
-                                                                    <button type="submit" style="padding: 2px 7px; border-radius: 4px; border: none; background: #16a34a; color: #fff; font-size: 0.68rem; font-weight: 700; cursor: pointer;">Accept</button>
-                                                                </form>
+                                                                    <div style="display: flex; gap: 4px;">
+                                                                        <form method="POST" action="/admin/index.php?section=vendors" style="margin: 0;">
+                                                                            <input type="hidden" name="action" value="assign_gig_to_vendor">
+                                                                            <input type="hidden" name="gig_id" value="<?php echo htmlspecialchars($gId); ?>">
+                                                                            <input type="hidden" name="vendor_ref" value="<?php echo htmlspecialchars($app['ref'] ?? ''); ?>">
+                                                                            <input type="hidden" name="redirect_tab" value="gigs">
+                                                                            <button type="submit" style="padding: 2px 7px; border-radius: 4px; border: none; background: #16a34a; color: #fff; font-size: 0.68rem; font-weight: 700; cursor: pointer;">Accept</button>
+                                                                        </form>
+                                                                        <form method="POST" action="/admin/index.php?section=vendors" style="margin: 0;">
+                                                                            <input type="hidden" name="action" value="deny_gig_applicant">
+                                                                            <input type="hidden" name="gig_id" value="<?php echo htmlspecialchars($gId); ?>">
+                                                                            <input type="hidden" name="vendor_ref" value="<?php echo htmlspecialchars($app['ref'] ?? ''); ?>">
+                                                                            <input type="hidden" name="redirect_tab" value="gigs">
+                                                                            <button type="submit" style="padding: 2px 7px; border-radius: 4px; border: none; background: #dc2626; color: #fff; font-size: 0.68rem; font-weight: 700; cursor: pointer;">Deny</button>
+                                                                        </form>
+                                                                    </div>
+                                                                </div>
                                                             <?php endforeach; ?>
                                                         </div>
                                                     <?php endif; ?>
