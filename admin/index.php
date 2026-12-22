@@ -74,9 +74,12 @@ if (isset($_GET['export_cookie_consent_csv'])) {
 }
 
 if (isset($_GET['export_download_logs_csv'])) {
-    if (!hasSectionAccess('dev_logs', $_SESSION['admin_role'] ?? 'Staff', $_SESSION['admin_email'] ?? '', $_SESSION['admin_username'] ?? '')) {
+    $csvRole = $_SESSION['admin_role'] ?? 'Staff';
+    $csvEmail = $_SESSION['admin_email'] ?? '';
+    $csvUser = $_SESSION['admin_username'] ?? '';
+    if (!hasSectionAccess('client_galleries', $csvRole, $csvEmail, $csvUser) && !hasSectionAccess('dev_logs', $csvRole, $csvEmail, $csvUser)) {
         http_response_code(403);
-        die('Access Denied: Super Admin or IT Administrator privileges required.');
+        die('Access Denied: Client Galleries permission required.');
     }
     $albumFilter = !empty($_GET['album_id']) ? (int)$_GET['album_id'] : null;
     $tierFilter = !empty($_GET['tier']) ? trim($_GET['tier']) : null;
@@ -85,47 +88,41 @@ if (isset($_GET['export_download_logs_csv'])) {
     
     $filenameSuffix = '';
     if ($albumFilter) {
-        $filenameSuffix .= '_album' . $albumFilter;
+        $filenameSuffix .= '_gallery' . $albumFilter;
     }
     if ($tierFilter) {
         $filenameSuffix .= '_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $tierFilter);
     }
 
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="falhen_downloads' . $filenameSuffix . '_' . date('Ymd_His') . '.csv"');
+    header('Content-Disposition: attachment; filename="falhen_download_history' . $filenameSuffix . '_' . date('Ymd_His') . '.csv"');
     $out = fopen('php://output', 'w');
     fputcsv($out, [
         'Log ID',
-        'Requestor Name',
-        'Requestor Email',
-        'Requestor Phone',
-        'Organization / Relationship',
-        'Download Reason',
-        'Access Tier',
-        'Album ID',
-        'Album Title',
-        'Download Type',
-        'Email Sent',
-        'IP Address',
-        'Downloaded At'
+        'Downloaded At',
+        'Name',
+        'Email',
+        'Phone',
+        'Gallery',
+        'Access',
+        'Format',
+        'Delivery',
+        'IP Address'
     ]);
     foreach ($logs as $row) {
-        $tierName = ($row['access_tier'] ?? 'authorized_client') === 'public_verified' ? 'Public Guest Verified' : 'Authorized Client OTP';
-        $emailStatus = !empty($row['email_sent']) ? 'Sent' : 'Browser Only';
+        $tierName = ($row['access_tier'] ?? 'authorized_client') === 'public_verified' ? 'Guest' : 'Verified Client';
+        $emailStatus = !empty($row['email_sent']) ? 'Email + Browser' : 'Direct Browser';
         fputcsv($out, [
             $row['id'] ?? '',
+            $row['downloaded_at'] ?? '',
             $row['client_name'] ?? '',
             $row['client_email'] ?? '',
             $row['client_phone'] ?? '',
-            $row['organization'] ?? 'N/A',
-            $row['download_reason'] ?? 'Direct Client Download',
-            $tierName,
-            $row['album_id'] ?? '',
             $row['album_title'] ?? '',
-            $row['download_type'] ?? '',
+            $tierName,
+            $row['download_type'] ?? 'ZIP Archive',
             $emailStatus,
-            $row['ip_address'] ?? '',
-            $row['downloaded_at'] ?? ''
+            $row['ip_address'] ?? ''
         ]);
     }
     fclose($out);
@@ -12960,7 +12957,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             <span>&middot;</span>
                             <span><?php echo number_format((int)$totalPhotosSynced); ?> photos</span>
                             <span>&middot;</span>
-                            <span><?php echo number_format((int)$totalLogsCount); ?> downloads</span>
+                            <span><span id="cg_header_downloads_count"><?php echo number_format((int)$totalLogsCount); ?></span> downloads</span>
                             <span>&middot;</span>
                             <a href="https://client.falhen.com" target="_blank" style="color: #dc2626; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
                                 View client.falhen.com <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 11px;"></i>
@@ -12969,7 +12966,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </div>
                     <?php if ($subAction !== 'add' && $editingGalleryId === null): ?>
                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                            <a href="index.php?export_download_logs_csv=1<?php echo $logAlbumId ? '&album_id='.$logAlbumId : ''; ?><?php echo $logTier ? '&tier='.urlencode($logTier) : ''; ?><?php echo $logSearch ? '&q='.urlencode($logSearch) : ''; ?>" style="background: #ffffff; color: #111111; border: 1px solid #d1d5db; height: 36px; padding: 0 14px; border-radius: 7px; text-decoration: none; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                            <a id="cg_header_export_csv" href="index.php?export_download_logs_csv=1<?php echo $logAlbumId ? '&album_id='.$logAlbumId : ''; ?><?php echo $logTier ? '&tier='.urlencode($logTier) : ''; ?><?php echo $logSearch ? '&q='.urlencode($logSearch) : ''; ?>" style="background: #ffffff; color: #111111; border: 1px solid #d1d5db; height: 36px; padding: 0 14px; border-radius: 7px; text-decoration: none; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
                                 <i class="fa-solid fa-download" style="font-size: 12px; color: #5f6368;"></i> Export CSV
                             </a>
                             <a href="index.php?section=client_galleries&sub_action=add" style="background: #dc2626; color: #ffffff; height: 36px; padding: 0 16px; border-radius: 7px; text-decoration: none; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px;">
@@ -12990,7 +12987,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             Galleries (<?php echo count($clientGalleries); ?>)
                         </a>
                         <a href="index.php?section=client_galleries&tab=logs" style="padding: 9px 2px 11px 2px; font-size: 14px; text-decoration: none; border-bottom: 2px solid <?php echo ($activeTab === 'logs') ? '#111111' : 'transparent'; ?>; color: <?php echo ($activeTab === 'logs') ? '#111111' : '#5f6368'; ?>; font-weight: <?php echo ($activeTab === 'logs') ? '600' : '500'; ?>; font-variant-numeric: tabular-nums;">
-                            Download History (<?php echo (int)$totalLogsCount; ?>)
+                            Download History (<span id="cg_tab_downloads_count"><?php echo (int)$totalLogsCount; ?></span>)
                         </a>
                     </div>
                 <?php endif; ?>
@@ -15007,176 +15004,978 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                     </style>
 
                 <?php else: ?>
-                    <?php if ($activeTab === 'logs'): ?>
-                        <!-- CLIENT DOWNLOAD HISTORY VIEW -->
-                        <!-- Divided Flat KPI Strip (app-screens.md §5) -->
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); background: #ffffff; border: 1px solid #e8e8e8; border-radius: 10px; margin-bottom: 20px; overflow: hidden;">
-                            <div style="padding: 16px 20px; border-right: 1px solid #f0f0f0;">
-                                <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Total downloads</div>
-                                <div style="font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums;"><?php echo (int)$totalLogsCount; ?></div>
-                            </div>
-                            <div style="padding: 16px 20px; border-right: 1px solid #f0f0f0;">
-                                <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Client downloads</div>
-                                <div style="font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums;"><?php echo (int)$authorizedOtpCount; ?></div>
-                            </div>
-                            <div style="padding: 16px 20px; border-right: 1px solid #f0f0f0;">
-                                <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Guest downloads</div>
-                                <div style="font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums;"><?php echo (int)$publicGuestCount; ?></div>
-                            </div>
-                            <div style="padding: 16px 20px;">
-                                <div style="font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px;">Delivery emails sent</div>
-                                <div style="font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums;"><?php echo (int)$emailSentCount; ?></div>
-                            </div>
+                    <?php if ($activeTab === 'logs'):
+                        $activeGalleryMap = [];
+                        foreach ($clientGalleries as $cgMapItem) {
+                            $gid = (int)($cgMapItem['id'] ?? 0);
+                            if ($gid > 0) {
+                                $activeGalleryMap[$gid] = [
+                                    'id'    => $gid,
+                                    'title' => trim((string)($cgMapItem['title'] ?? 'Gallery')),
+                                    'slug'  => trim((string)($cgMapItem['slug'] ?? generateSlug($cgMapItem['title'] ?? ''))),
+                                ];
+                            }
+                        }
+
+                        $jsLogsPayload = [];
+                        foreach ($allDownloadLogs as $rawL) {
+                            $tsVal = !empty($rawL['downloaded_at']) ? (int)strtotime($rawL['downloaded_at']) : 0;
+                            $aidVal = (int)($rawL['album_id'] ?? 0);
+                            $aTitle = trim((string)($rawL['album_title'] ?? ''));
+                            if ($aTitle === '' && isset($activeGalleryMap[$aidVal])) {
+                                $aTitle = $activeGalleryMap[$aidVal]['title'];
+                            }
+                            $jsLogsPayload[] = [
+                                'id'            => (int)($rawL['id'] ?? 0),
+                                'client_name'   => trim((string)($rawL['client_name'] ?: 'Guest')),
+                                'client_email'  => trim((string)($rawL['client_email'] ?? '')),
+                                'client_phone'  => trim((string)($rawL['client_phone'] ?? '')),
+                                'access_tier'   => ($rawL['access_tier'] ?? 'authorized_client') === 'public_verified' ? 'public_verified' : 'authorized_client',
+                                'email_sent'    => !empty($rawL['email_sent']) ? 1 : 0,
+                                'album_id'      => $aidVal,
+                                'album_title'   => $aTitle !== '' ? $aTitle : 'Unlinked gallery',
+                                'album_exists'  => isset($activeGalleryMap[$aidVal]),
+                                'download_type' => trim((string)($rawL['download_type'] ?: 'Full gallery (.ZIP)')),
+                                'ip_address'    => trim((string)($rawL['ip_address'] ?? '')),
+                                'ts'            => $tsVal,
+                                'date_label'    => $tsVal > 0 ? date('M j, Y', $tsVal) : 'Recent',
+                                'time_label'    => $tsVal > 0 ? date('g:i A', $tsVal) : '',
+                            ];
+                        }
+                        $canClearAllHistory = isAdminUser($userRole, $userEmail, $username);
+                    ?>
+                        <!-- CLIENT DOWNLOAD HISTORY VIEW (app-screens.md & ui-design Product UI) -->
+                        <style>
+                            .dlh-kpi-strip {
+                                display: grid;
+                                grid-template-columns: repeat(4, 1fr);
+                                background: #ffffff;
+                                border: 1px solid #e8e8e8;
+                                border-radius: 10px;
+                                margin-bottom: 16px;
+                                overflow: hidden;
+                            }
+                            .dlh-kpi-cell {
+                                appearance: none;
+                                background: transparent;
+                                border: none;
+                                border-right: 1px solid #f0f0f0;
+                                border-bottom: 2px solid transparent;
+                                padding: 15px 18px;
+                                text-align: left;
+                                cursor: pointer;
+                                transition: background-color 120ms ease;
+                            }
+                            .dlh-kpi-cell:last-child { border-right: none; }
+                            .dlh-kpi-cell:hover { background: #f9fafb; }
+                            .dlh-kpi-cell.is-active { background: #f9fafb; border-bottom-color: #111111; }
+                            .dlh-kpi-lbl { display: block; font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 4px; }
+                            .dlh-kpi-num { display: block; font-size: 24px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums; }
+
+                            .dlh-toolbar {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                gap: 10px;
+                                flex-wrap: wrap;
+                                margin-bottom: 12px;
+                            }
+                            .dlh-filters-left {
+                                display: flex;
+                                align-items: center;
+                                gap: 8px;
+                                flex-wrap: wrap;
+                                flex: 1;
+                            }
+                            .dlh-seg {
+                                display: inline-flex;
+                                align-items: center;
+                                background: #f3f4f6;
+                                padding: 3px;
+                                border-radius: 8px;
+                                gap: 2px;
+                            }
+                            .dlh-seg-btn {
+                                border: none;
+                                background: transparent;
+                                color: #5f6368;
+                                font-size: 12.5px;
+                                font-weight: 500;
+                                height: 28px;
+                                padding: 0 11px;
+                                border-radius: 6px;
+                                cursor: pointer;
+                                white-space: nowrap;
+                            }
+                            .dlh-seg-btn.active {
+                                background: #ffffff;
+                                color: #111111;
+                                font-weight: 600;
+                                box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+                            }
+                            .dlh-select {
+                                height: 34px;
+                                padding: 0 10px;
+                                font-size: 13px;
+                                color: #111111;
+                                background: #ffffff;
+                                border: 1px solid #d1d5db;
+                                border-radius: 7px;
+                                outline: none;
+                                max-width: 220px;
+                            }
+                            .dlh-select:focus { border-color: #111111; }
+                            .dlh-search-wrap {
+                                position: relative;
+                                flex: 0 1 240px;
+                                min-width: 190px;
+                            }
+                            .dlh-search-wrap i {
+                                position: absolute;
+                                left: 11px;
+                                top: 50%;
+                                transform: translateY(-50%);
+                                font-size: 12.5px;
+                                color: #6b6b6b;
+                                pointer-events: none;
+                            }
+                            .dlh-search {
+                                width: 100%;
+                                height: 34px;
+                                padding: 0 10px 0 31px;
+                                font-size: 13px;
+                                color: #111111;
+                                background: #ffffff;
+                                border: 1px solid #d1d5db;
+                                border-radius: 7px;
+                                outline: none;
+                            }
+                            .dlh-search:focus { border-color: #111111; }
+                            .dlh-btn-ghost {
+                                height: 34px;
+                                padding: 0 12px;
+                                border-radius: 7px;
+                                border: 1px solid #d1d5db;
+                                background: #ffffff;
+                                color: #111111;
+                                font-size: 12.5px;
+                                font-weight: 600;
+                                cursor: pointer;
+                                display: inline-flex;
+                                align-items: center;
+                                gap: 6px;
+                                white-space: nowrap;
+                            }
+                            .dlh-btn-ghost:hover { background: #f9fafb; border-color: #9ca3af; }
+
+                            .dlh-bulk-bar {
+                                display: none;
+                                align-items: center;
+                                justify-content: space-between;
+                                gap: 10px;
+                                flex-wrap: wrap;
+                                background: #f9fafb;
+                                border: 1px solid #d1d5db;
+                                border-radius: 8px;
+                                padding: 8px 14px;
+                                margin-bottom: 12px;
+                                font-size: 13px;
+                            }
+
+                            .dlh-table-card {
+                                background: #ffffff;
+                                border: 1px solid #e8e8e8;
+                                border-radius: 10px;
+                                overflow: hidden;
+                            }
+                            .dlh-meta-bar {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                padding: 10px 16px;
+                                border-bottom: 1px solid #f0f0f0;
+                                font-size: 12.5px;
+                                color: #5f6368;
+                                font-variant-numeric: tabular-nums;
+                            }
+                            .dlh-table {
+                                width: 100%;
+                                border-collapse: collapse;
+                                text-align: left;
+                            }
+                            .dlh-table thead th {
+                                height: 38px;
+                                padding: 0 16px;
+                                font-size: 12px;
+                                font-weight: 500;
+                                color: #5f6368;
+                                border-bottom: 1px solid #e5e7eb;
+                                background: #ffffff;
+                                white-space: nowrap;
+                            }
+                            .dlh-table thead th.is-right,
+                            .dlh-table tbody td.is-right {
+                                text-align: right;
+                            }
+                            .dlh-table tbody tr {
+                                border-bottom: 1px solid #f2f2f2;
+                                transition: background-color 100ms ease;
+                            }
+                            .dlh-table tbody tr:last-child { border-bottom: none; }
+                            .dlh-table tbody tr:hover { background: #fafafa; }
+                            .dlh-table tbody tr.is-selected { background: #f8fafc; }
+                            .dlh-table tbody td {
+                                padding: 12px 16px;
+                                vertical-align: middle;
+                                font-size: 13.5px;
+                                color: #111111;
+                            }
+                            .dlh-person-cell {
+                                display: flex;
+                                align-items: center;
+                                gap: 11px;
+                                min-width: 0;
+                            }
+                            .dlh-avatar {
+                                width: 28px;
+                                height: 28px;
+                                border-radius: 50%;
+                                background: #f3f4f6;
+                                color: #374151;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                display: inline-flex;
+                                align-items: center;
+                                justify-content: center;
+                                flex-shrink: 0;
+                            }
+                            .dlh-primary-line {
+                                font-size: 13.5px;
+                                font-weight: 500;
+                                color: #111111;
+                                line-height: 1.35;
+                            }
+                            .dlh-sub-line {
+                                font-size: 12px;
+                                color: #5f6368;
+                                line-height: 1.4;
+                                margin-top: 2px;
+                            }
+                            .dlh-sub-line a {
+                                color: #5f6368;
+                                text-decoration: none;
+                            }
+                            .dlh-sub-line a:hover {
+                                color: #111111;
+                                text-decoration: underline;
+                            }
+                            .dlh-pill {
+                                display: inline-flex;
+                                align-items: center;
+                                height: 20px;
+                                padding: 0 8px;
+                                border-radius: 999px;
+                                font-size: 11.5px;
+                                font-weight: 500;
+                                white-space: nowrap;
+                            }
+                            .dlh-pill-client { background: #dcfae5; color: #04250e; }
+                            .dlh-pill-guest { background: #f3f4f6; color: #374151; }
+                            .dlh-row-del {
+                                appearance: none;
+                                border: none;
+                                background: transparent;
+                                color: #9ca3af;
+                                width: 26px;
+                                height: 26px;
+                                border-radius: 6px;
+                                cursor: pointer;
+                                display: inline-flex;
+                                align-items: center;
+                                justify-content: center;
+                                opacity: 0;
+                                transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+                            }
+                            .dlh-table tbody tr:hover .dlh-row-del,
+                            .dlh-row-del:focus { opacity: 1; }
+                            .dlh-row-del:hover { color: #c4242a; background: #ffedea; }
+
+                            .dlh-pager {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                padding: 11px 16px;
+                                border-top: 1px solid #f0f0f0;
+                                font-size: 12.5px;
+                                color: #5f6368;
+                                font-variant-numeric: tabular-nums;
+                            }
+
+                            /* Mobile 2-line list conversion (app-screens.md §12) */
+                            @media (max-width: 720px) {
+                                .dlh-kpi-strip { grid-template-columns: repeat(2, 1fr); }
+                                .dlh-kpi-cell:nth-child(2) { border-right: none; }
+                                .dlh-kpi-cell:nth-child(1), .dlh-kpi-cell:nth-child(2) { border-bottom: 1px solid #f0f0f0; }
+                                .dlh-table thead { display: none; }
+                                .dlh-table, .dlh-table tbody, .dlh-table tr, .dlh-table td { display: block; width: 100%; }
+                                .dlh-table tbody tr {
+                                    padding: 12px 14px;
+                                    position: relative;
+                                }
+                                .dlh-table tbody td {
+                                    padding: 2px 0;
+                                    text-align: left !important;
+                                }
+                                .dlh-table tbody td.dlh-col-chk {
+                                    position: absolute;
+                                    top: 14px;
+                                    left: 14px;
+                                    width: auto;
+                                }
+                                .dlh-table tbody td.dlh-col-person { padding-left: 26px; padding-right: 32px; }
+                                .dlh-table tbody td.dlh-col-gallery { padding-left: 26px; margin-top: 4px; }
+                                .dlh-table tbody td.dlh-col-access { padding-left: 26px; margin-top: 6px; display: inline-block; width: auto; }
+                                .dlh-table tbody td.dlh-col-date { padding-left: 26px; margin-top: 4px; }
+                                .dlh-table tbody td.dlh-col-act {
+                                    position: absolute;
+                                    top: 10px;
+                                    right: 10px;
+                                    width: auto;
+                                }
+                                .dlh-row-del { opacity: 1; }
+                                .dlh-avatar { display: none; }
+                            }
+                        </style>
+
+                        <!-- Clickable Divided KPI Strip -->
+                        <div class="dlh-kpi-strip" role="region" aria-label="Download summary">
+                            <button type="button" class="dlh-kpi-cell is-active" data-dlh-kpi="all" onclick="setDlTierFilter('all')">
+                                <span class="dlh-kpi-lbl">Total downloads</span>
+                                <span class="dlh-kpi-num" id="dlh_kpi_total"><?php echo (int)$totalLogsCount; ?></span>
+                            </button>
+                            <button type="button" class="dlh-kpi-cell" data-dlh-kpi="authorized_client" onclick="setDlTierFilter('authorized_client')">
+                                <span class="dlh-kpi-lbl">Verified clients</span>
+                                <span class="dlh-kpi-num" id="dlh_kpi_clients"><?php echo (int)$authorizedOtpCount; ?></span>
+                            </button>
+                            <button type="button" class="dlh-kpi-cell" data-dlh-kpi="public_verified" onclick="setDlTierFilter('public_verified')">
+                                <span class="dlh-kpi-lbl">Guest downloads</span>
+                                <span class="dlh-kpi-num" id="dlh_kpi_guests"><?php echo (int)$publicGuestCount; ?></span>
+                            </button>
+                            <button type="button" class="dlh-kpi-cell" data-dlh-kpi="emailed" onclick="setDlTierFilter('emailed')">
+                                <span class="dlh-kpi-lbl">Email deliveries</span>
+                                <span class="dlh-kpi-num" id="dlh_kpi_emails"><?php echo (int)$emailSentCount; ?></span>
+                            </button>
                         </div>
 
-                        <!-- Filter and Batch Controls -->
-                        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 20px; margin-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;">
-                            <form action="index.php" method="GET" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0; flex: 1;">
-                                <input type="hidden" name="section" value="client_galleries">
-                                <input type="hidden" name="tab" value="logs">
+                        <!-- Single Streamlined Filter, Search & History Cleanup Bar -->
+                        <div class="dlh-toolbar">
+                            <div class="dlh-filters-left">
+                                <div class="dlh-seg" role="tablist" aria-label="Filter by access type">
+                                    <button type="button" class="dlh-seg-btn active" data-dlh-seg="all" onclick="setDlTierFilter('all')">All</button>
+                                    <button type="button" class="dlh-seg-btn" data-dlh-seg="authorized_client" onclick="setDlTierFilter('authorized_client')">Clients</button>
+                                    <button type="button" class="dlh-seg-btn" data-dlh-seg="public_verified" onclick="setDlTierFilter('public_verified')">Guests</button>
+                                    <button type="button" class="dlh-seg-btn" data-dlh-seg="emailed" onclick="setDlTierFilter('emailed')">Emailed</button>
+                                </div>
 
-                                <!-- Gallery / Batch Filter -->
-                                <select name="log_album" class="form-select-input" style="padding: 8px 12px; font-size: 0.84rem; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; min-width: 200px;">
-                                    <option value="">All Galleries (All Batches)</option>
+                                <select id="dlh_album_select" class="dlh-select" aria-label="Filter by gallery" onchange="applyDlFilters(true)">
+                                    <option value="">All galleries</option>
                                     <?php foreach ($clientGalleries as $cgOpt): ?>
                                         <option value="<?php echo (int)$cgOpt['id']; ?>" <?php echo ($logAlbumId === (int)$cgOpt['id']) ? 'selected' : ''; ?>>
-                                            <?php echo htmlspecialchars($cgOpt['title']); ?> (#<?php echo (int)$cgOpt['id']; ?>)
+                                            <?php echo htmlspecialchars($cgOpt['title']); ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
 
-                                <!-- Access Tier Filter -->
-                                <select name="log_tier" class="form-select-input" style="padding: 8px 12px; font-size: 0.84rem; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff;">
-                                    <option value="">All Access Tiers</option>
-                                    <option value="authorized_client" <?php echo ($logTier === 'authorized_client') ? 'selected' : ''; ?>>Authorized Client OTP</option>
-                                    <option value="public_verified" <?php echo ($logTier === 'public_verified') ? 'selected' : ''; ?>>Public Guest Verified</option>
+                                <select id="dlh_period_select" class="dlh-select" aria-label="Filter by time range" onchange="applyDlFilters(true)">
+                                    <option value="0">All time</option>
+                                    <option value="7">Last 7 days</option>
+                                    <option value="30">Last 30 days</option>
+                                    <option value="90">Last 90 days</option>
                                 </select>
+                            </div>
 
-                                <!-- Search -->
-                                <input type="text" name="log_q" value="<?php echo htmlspecialchars($logSearch ?? ''); ?>" placeholder="Search name, email, org, reason..." style="padding: 8px 12px; font-size: 0.84rem; border-radius: 8px; border: 1px solid #cbd5e1; min-width: 220px;">
-
-                                <button type="submit" style="background: #0f172a; color: #ffffff; border: none; border-radius: 8px; padding: 8px 16px; font-size: 0.84rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-filter"></i> Apply Filter
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <div class="dlh-search-wrap">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="search" id="dlh_search_input" class="dlh-search" value="<?php echo htmlspecialchars($logSearch ?? ''); ?>" placeholder="Search person, email, gallery..." oninput="applyDlFilters(true)">
+                                </div>
+                                <button type="button" class="dlh-btn-ghost" onclick="openCleanLogsModal()">
+                                    <i class="fa-solid fa-broom" style="font-size: 12px; color: #5f6368;"></i> Clean up history
                                 </button>
-
-                                <?php if ($logAlbumId || $logTier || $logSearch): ?>
-                                    <a href="index.php?section=client_galleries&tab=logs" style="color: #64748b; font-size: 0.84rem; text-decoration: underline; font-weight: 600; padding: 6px 8px;">
-                                        Clear
-                                    </a>
-                                <?php endif; ?>
-                            </form>
-
-                            <div>
-                                <a href="index.php?export_download_logs_csv=1<?php echo $logAlbumId ? '&album_id='.$logAlbumId : ''; ?><?php echo $logTier ? '&tier='.urlencode($logTier) : ''; ?><?php echo $logSearch ? '&q='.urlencode($logSearch) : ''; ?>" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-size: 0.84rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-file-arrow-down"></i> Export Filtered CSV (<?php echo count($filteredLogs); ?>)
-                                </a>
                             </div>
                         </div>
 
-                        <!-- Logs Data Table -->
-                        <?php if (empty($filteredLogs)): ?>
-                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 48px 20px; text-align: center;">
-                                <i class="fa-solid fa-clipboard-list" style="font-size: 2.5rem; color: #94a3b8; margin-bottom: 12px;"></i>
-                                <h4 style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin-bottom: 6px;">No Download Logs Found</h4>
-                                <p style="font-size: 0.88rem; color: #64748b; margin-bottom: 0;">No client gallery downloads match your current filter parameters.</p>
+                        <!-- Contextual Bulk Action Bar -->
+                        <div class="dlh-bulk-bar" id="dlh_bulk_bar">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <strong style="color: #111111; font-weight: 600;" id="dlh_selected_label">0 selected</strong>
+                                <button type="button" onclick="selectAllVisibleLogs()" style="background: none; border: none; color: #374151; font-size: 12.5px; text-decoration: underline; cursor: pointer; padding: 0;">Select page</button>
+                                <button type="button" onclick="clearSelectedLogs()" style="background: none; border: none; color: #5f6368; font-size: 12.5px; text-decoration: underline; cursor: pointer; padding: 0;">Clear</button>
                             </div>
-                        <?php else: ?>
-                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
-                                <div style="overflow-x: auto;">
-                                    <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.86rem;">
-                                        <thead>
-                                            <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em;">
-                                                <th style="padding: 14px 18px;">Date &amp; Time</th>
-                                                <th style="padding: 14px 18px;">Requestor Details</th>
-                                                <th style="padding: 14px 18px;">Access Tier</th>
-                                                <th style="padding: 14px 18px;">Organization / Relation</th>
-                                                <th style="padding: 14px 18px;">Download Reason</th>
-                                                <th style="padding: 14px 18px;">Gallery Album</th>
-                                                <th style="padding: 14px 18px;">Delivery</th>
-                                                <th style="padding: 14px 18px;">IP Address</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <?php foreach ($filteredLogs as $log): 
-                                                $tier = $log['access_tier'] ?? 'authorized_client';
-                                                $isGuest = ($tier === 'public_verified');
-                                                $formattedDate = !empty($log['downloaded_at']) ? date('M j, Y, g:i A', strtotime($log['downloaded_at'])) : 'Recent';
-                                            ?>
-                                                <tr style="border-bottom: 1px solid #f1f5f9; transition: background-color 0.15s ease;" onmouseover="this.style.backgroundColor='#f8fafc';" onmouseout="this.style.backgroundColor='transparent';">
-                                                    <td style="padding: 14px 18px; white-space: nowrap; color: #64748b; font-family: monospace; font-size: 0.8rem;">
-                                                        <?php echo htmlspecialchars($formattedDate); ?>
-                                                    </td>
-                                                    <td style="padding: 14px 18px;">
-                                                        <strong style="color: #0f172a; font-size: 0.9rem;"><?php echo htmlspecialchars($log['client_name'] ?: 'Verified User'); ?></strong>
-                                                        <?php if (!empty($log['client_email'])): ?>
-                                                            <div style="font-size: 0.8rem; margin-top: 2px;">
-                                                                <a href="mailto:<?php echo htmlspecialchars($log['client_email']); ?>" style="color: #2563eb; text-decoration: none;">
-                                                                    <?php echo htmlspecialchars($log['client_email']); ?>
-                                                                </a>
-                                                            </div>
-                                                        <?php endif; ?>
-                                                        <?php if (!empty($log['client_phone'])): ?>
-                                                            <div style="font-size: 0.75rem; color: #64748b; margin-top: 1px;">
-                                                                <i class="fa-solid fa-phone" style="font-size: 0.7rem; color: #94a3b8;"></i> <?php echo htmlspecialchars($log['client_phone']); ?>
-                                                            </div>
-                                                        <?php endif; ?>
-                                                    </td>
-                                                    <td style="padding: 14px 18px; white-space: nowrap;">
-                                                        <?php if ($isGuest): ?>
-                                                            <span style="background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
-                                                                <i class="fa-solid fa-user-shield"></i> Public Guest
-                                                            </span>
-                                                        <?php else: ?>
-                                                            <span style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
-                                                                <i class="fa-solid fa-shield-check"></i> Authorized Client
-                                                            </span>
-                                                        <?php endif; ?>
-                                                    </td>
-                                                    <td style="padding: 14px 18px; color: #334155; font-size: 0.84rem;">
-                                                        <?php if (!empty($log['organization'])): ?>
-                                                            <span style="background: #f1f5f9; color: #334155; padding: 3px 8px; border-radius: 6px; font-weight: 600; font-size: 0.8rem;">
-                                                                <?php echo htmlspecialchars($log['organization']); ?>
-                                                            </span>
-                                                        <?php else: ?>
-                                                            <span style="color: #94a3b8;">Direct Client</span>
-                                                        <?php endif; ?>
-                                                    </td>
-                                                    <td style="padding: 14px 18px; color: #475569; font-size: 0.82rem; max-width: 240px;">
-                                                        <?php if (!empty($log['download_reason'])): ?>
-                                                            <span style="font-style: italic; color: #1e293b;">
-                                                                &ldquo;<?php echo htmlspecialchars($log['download_reason']); ?>&rdquo;
-                                                            </span>
-                                                        <?php else: ?>
-                                                            <span style="color: #94a3b8;">High-res archive download</span>
-                                                        <?php endif; ?>
-                                                    </td>
-                                                    <td style="padding: 14px 18px; white-space: nowrap;">
-                                                        <strong style="color: #0f172a;"><?php echo htmlspecialchars($log['album_title'] ?: 'Gallery'); ?></strong>
-                                                        <div style="font-size: 0.75rem; color: #94a3b8;">
-                                                            Batch #<?php echo htmlspecialchars($log['album_id'] ?? '0'); ?>
-                                                        </div>
-                                                    </td>
-                                                    <td style="padding: 14px 18px; white-space: nowrap;">
-                                                        <?php if (!empty($log['email_sent'])): ?>
-                                                            <span style="color: #059669; font-size: 0.8rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
-                                                                <i class="fa-solid fa-circle-check"></i> Sent to Email
-                                                            </span>
-                                                        <?php else: ?>
-                                                            <span style="color: #64748b; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;">
-                                                                <i class="fa-solid fa-download"></i> Streamed
-                                                            </span>
-                                                        <?php endif; ?>
-                                                    </td>
-                                                    <td style="padding: 14px 18px; white-space: nowrap; font-family: monospace; font-size: 0.78rem; color: #64748b;">
-                                                        <?php echo htmlspecialchars($log['ip_address'] ?: '—'); ?>
-                                                    </td>
-                                                </tr>
-                                            <?php endforeach; ?>
-                                        </tbody>
-                                    </table>
+                            <button type="button" onclick="deleteSelectedDownloadLogs()" style="height: 30px; padding: 0 12px; background: #dc2626; color: #ffffff; border: none; border-radius: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer;">
+                                Delete selected
+                            </button>
+                        </div>
+
+                        <!-- Toast / Status Notice -->
+                        <div id="dlh_feedback_banner" style="display: none; margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;"></div>
+
+                        <!-- Logs Table Card -->
+                        <div class="dlh-table-card">
+                            <div class="dlh-meta-bar">
+                                <span id="dlh_results_summary">Showing 0 entries</span>
+                                <button type="button" id="dlh_reset_filters_btn" onclick="resetDlFilters()" style="display: none; background: none; border: none; color: #111111; font-size: 12.5px; font-weight: 500; text-decoration: underline; cursor: pointer; padding: 0;">
+                                    Reset filters
+                                </button>
+                            </div>
+
+                            <div id="dlh_table_wrap"></div>
+
+                            <div class="dlh-pager" id="dlh_pager" style="display: none;">
+                                <span id="dlh_page_range">1–50 of 0</span>
+                                <div style="display: inline-flex; gap: 6px;">
+                                    <button type="button" class="dlh-btn-ghost" id="dlh_prev_btn" style="height: 28px; padding: 0 10px; font-size: 12px;" onclick="changeDlPage(-1)">Previous</button>
+                                    <button type="button" class="dlh-btn-ghost" id="dlh_next_btn" style="height: 28px; padding: 0 10px; font-size: 12px;" onclick="changeDlPage(1)">Next</button>
                                 </div>
                             </div>
-                        <?php endif; ?>
+                        </div>
+
+                        <!-- Clean Up Download History Modal -->
+                        <div id="cgCleanLogsModal" style="position: fixed; inset: 0; background: rgba(17,17,17,0.55); display: none; align-items: center; justify-content: center; z-index: 10000; padding: 16px;">
+                            <div style="background: #ffffff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 22px 24px; max-width: 460px; width: 100%; box-shadow: 0 16px 40px rgba(0,0,0,0.2);">
+                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                                    <h3 style="font-size: 17px; font-weight: 600; color: #111111; margin: 0;">Clean up download history</h3>
+                                    <button type="button" onclick="closeCleanLogsModal()" style="background: none; border: none; color: #5f6368; font-size: 18px; cursor: pointer; padding: 0 4px;">&times;</button>
+                                </div>
+                                <p style="font-size: 13px; color: #5f6368; line-height: 1.5; margin: 0 0 16px 0;">
+                                    Remove duplicate repeat clicks, internal studio tests, or outdated records to keep client download numbers accurate.
+                                </p>
+
+                                <div style="background: #f9fafb; border: 1px solid #e8e8e8; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 11px; margin-bottom: 16px;">
+                                    <label style="display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #111111; cursor: pointer; font-weight: 500;">
+                                        <input type="checkbox" id="cln_dedupe_repeats" checked style="margin-top: 2px; width: 15px; height: 15px; accent-color: #111111;">
+                                        <span>
+                                            Merge rapid repeat clicks <span id="cln_count_dupes" style="color: #5f6368; font-weight: 400;"></span>
+                                            <span style="display: block; font-size: 12px; color: #5f6368; font-weight: 400; margin-top: 1px;">Keeps one record when the same person clicks download multiple times within 30 minutes.</span>
+                                        </span>
+                                    </label>
+
+                                    <label style="display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #111111; cursor: pointer; font-weight: 500;">
+                                        <input type="checkbox" id="cln_prune_tests" checked style="margin-top: 2px; width: 15px; height: 15px; accent-color: #111111;">
+                                        <span>
+                                            Remove internal studio test runs <span id="cln_count_tests" style="color: #5f6368; font-weight: 400;"></span>
+                                            <span style="display: block; font-size: 12px; color: #5f6368; font-weight: 400; margin-top: 1px;">Removes test downloads from @falhen.com and falhenmedia@gmail.com.</span>
+                                        </span>
+                                    </label>
+
+                                    <label style="display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #111111; cursor: pointer; font-weight: 500;">
+                                        <input type="checkbox" id="cln_prune_unlinked" style="margin-top: 2px; width: 15px; height: 15px; accent-color: #111111;">
+                                        <span>
+                                            Remove logs from deleted galleries <span id="cln_count_unlinked" style="color: #5f6368; font-weight: 400;"></span>
+                                            <span style="display: block; font-size: 12px; color: #5f6368; font-weight: 400; margin-top: 1px;">Removes entries tied to galleries that no longer exist.</span>
+                                        </span>
+                                    </label>
+
+                                    <div style="border-top: 1px solid #e8e8e8; padding-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                                        <label for="cln_older_days" style="font-size: 13px; font-weight: 500; color: #111111;">Remove entries older than</label>
+                                        <select id="cln_older_days" class="dlh-select" style="height: 30px; font-size: 12.5px;">
+                                            <option value="0">Keep all dates</option>
+                                            <option value="90">90 days</option>
+                                            <option value="180">180 days</option>
+                                            <option value="365">1 year</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                                    <?php if ($canClearAllHistory): ?>
+                                        <button type="button" onclick="executeClearAllDownloadHistory()" style="background: none; border: none; color: #c4242a; font-size: 12.5px; font-weight: 500; cursor: pointer; padding: 4px 0;">
+                                            Clear entire history...
+                                        </button>
+                                    <?php else: ?>
+                                        <span></span>
+                                    <?php endif; ?>
+
+                                    <div style="display: inline-flex; gap: 8px;">
+                                        <button type="button" class="dlh-btn-ghost" onclick="closeCleanLogsModal()">Cancel</button>
+                                        <button type="button" id="btn_run_clean_logs" onclick="executeSmartLogCleanup()" style="height: 34px; padding: 0 16px; background: #111111; color: #ffffff; border: none; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer;">
+                                            Run cleanup
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <script>
+                        (function() {
+                            let ALL_LOGS = <?php echo json_encode($jsLogsPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?> || [];
+                            let activeTier = <?php echo json_encode($logTier ?: 'all'); ?>;
+                            let currentPage = 1;
+                            const PAGE_SIZE = 50;
+                            const selectedIds = new Set();
+
+                            function esc(s) {
+                                return String(s ?? '')
+                                    .replace(/&/g, '&amp;')
+                                    .replace(/</g, '&lt;')
+                                    .replace(/>/g, '&gt;')
+                                    .replace(/"/g, '&quot;')
+                                    .replace(/'/g, '&#39;');
+                            }
+
+                            function normalizeIncomingServerLog(r) {
+                                const ts = r.downloaded_at ? Math.floor(new Date(r.downloaded_at.replace(' ', 'T') + 'Z').getTime() / 1000) || Math.floor(new Date(r.downloaded_at).getTime() / 1000) || 0 : 0;
+                                const dObj = ts > 0 ? new Date(ts * 1000) : null;
+                                return {
+                                    id: Number(r.id || 0),
+                                    client_name: String(r.client_name || 'Guest').trim(),
+                                    client_email: String(r.client_email || '').trim(),
+                                    client_phone: String(r.client_phone || '').trim(),
+                                    access_tier: r.access_tier === 'public_verified' ? 'public_verified' : 'authorized_client',
+                                    email_sent: Number(r.email_sent || 0) ? 1 : 0,
+                                    album_id: Number(r.album_id || 0),
+                                    album_title: String(r.album_title || 'Unlinked gallery').trim(),
+                                    album_exists: Number(r.album_id || 0) > 0,
+                                    download_type: String(r.download_type || 'Full gallery (.ZIP)').trim(),
+                                    ip_address: String(r.ip_address || '').trim(),
+                                    ts: ts,
+                                    date_label: dObj ? dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent',
+                                    time_label: dObj ? dObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : ''
+                                };
+                            }
+
+                            function updateGlobalCounts() {
+                                const total = ALL_LOGS.length;
+                                const clients = ALL_LOGS.filter(r => r.access_tier !== 'public_verified').length;
+                                const guests = ALL_LOGS.filter(r => r.access_tier === 'public_verified').length;
+                                const emails = ALL_LOGS.filter(r => r.email_sent === 1).length;
+
+                                const setTxt = (id, val) => {
+                                    const el = document.getElementById(id);
+                                    if (el) el.textContent = Number(val).toLocaleString();
+                                };
+                                setTxt('dlh_kpi_total', total);
+                                setTxt('dlh_kpi_clients', clients);
+                                setTxt('dlh_kpi_guests', guests);
+                                setTxt('dlh_kpi_emails', emails);
+                                setTxt('cg_header_downloads_count', total);
+                                setTxt('cg_tab_downloads_count', total);
+                            }
+
+                            function syncExportCsvHref() {
+                                const link = document.getElementById('cg_header_export_csv');
+                                if (!link) return;
+                                const album = document.getElementById('dlh_album_select')?.value || '';
+                                const q = (document.getElementById('dlh_search_input')?.value || '').trim();
+                                let url = 'index.php?export_download_logs_csv=1';
+                                if (album) url += '&album_id=' + encodeURIComponent(album);
+                                if (activeTier === 'authorized_client' || activeTier === 'public_verified') {
+                                    url += '&tier=' + encodeURIComponent(activeTier);
+                                }
+                                if (q) url += '&q=' + encodeURIComponent(q);
+                                link.setAttribute('href', url);
+                            }
+
+                            function getFilteredRows() {
+                                const albumVal = document.getElementById('dlh_album_select')?.value || '';
+                                const periodDays = Number(document.getElementById('dlh_period_select')?.value || 0);
+                                const q = (document.getElementById('dlh_search_input')?.value || '').trim().toLowerCase();
+                                const nowSec = Math.floor(Date.now() / 1000);
+                                const cutoff = periodDays > 0 ? (nowSec - periodDays * 86400) : 0;
+
+                                return ALL_LOGS.filter(r => {
+                                    if (activeTier === 'authorized_client' && r.access_tier === 'public_verified') return false;
+                                    if (activeTier === 'public_verified' && r.access_tier !== 'public_verified') return false;
+                                    if (activeTier === 'emailed' && r.email_sent !== 1) return false;
+                                    if (albumVal && String(r.album_id) !== String(albumVal)) return false;
+                                    if (cutoff > 0 && r.ts > 0 && r.ts < cutoff) return false;
+                                    if (q) {
+                                        const hay = `${r.client_name} ${r.client_email} ${r.client_phone} ${r.album_title} ${r.ip_address}`.toLowerCase();
+                                        if (!hay.includes(q)) return false;
+                                    }
+                                    return true;
+                                });
+                            }
+
+                            window.setDlTierFilter = function(tier) {
+                                activeTier = tier;
+                                document.querySelectorAll('[data-dlh-seg]').forEach(b => {
+                                    b.classList.toggle('active', b.getAttribute('data-dlh-seg') === tier);
+                                });
+                                document.querySelectorAll('[data-dlh-kpi]').forEach(c => {
+                                    c.classList.toggle('is-active', c.getAttribute('data-dlh-kpi') === tier);
+                                });
+                                applyDlFilters(true);
+                            };
+
+                            window.resetDlFilters = function() {
+                                const alb = document.getElementById('dlh_album_select');
+                                const per = document.getElementById('dlh_period_select');
+                                const srch = document.getElementById('dlh_search_input');
+                                if (alb) alb.value = '';
+                                if (per) per.value = '0';
+                                if (srch) srch.value = '';
+                                setDlTierFilter('all');
+                            };
+
+                            window.changeDlPage = function(delta) {
+                                currentPage += delta;
+                                applyDlFilters(false);
+                            };
+
+                            function updateBulkBar() {
+                                const bar = document.getElementById('dlh_bulk_bar');
+                                const lbl = document.getElementById('dlh_selected_label');
+                                if (!bar || !lbl) return;
+                                const cnt = selectedIds.size;
+                                lbl.textContent = `${cnt} selected`;
+                                bar.style.display = cnt > 0 ? 'flex' : 'none';
+                            }
+
+                            window.toggleDlRowSelect = function(id, checked) {
+                                if (checked) selectedIds.add(id);
+                                else selectedIds.delete(id);
+                                updateBulkBar();
+                                applyDlFilters(false);
+                            };
+
+                            window.toggleDlPageSelectAll = function(checked) {
+                                const rows = getFilteredRows();
+                                const start = (currentPage - 1) * PAGE_SIZE;
+                                const pageRows = rows.slice(start, start + PAGE_SIZE);
+                                pageRows.forEach(r => {
+                                    if (r.id > 0) {
+                                        if (checked) selectedIds.add(r.id);
+                                        else selectedIds.delete(r.id);
+                                    }
+                                });
+                                updateBulkBar();
+                                applyDlFilters(false);
+                            };
+
+                            window.selectAllVisibleLogs = function() {
+                                getFilteredRows().forEach(r => { if (r.id > 0) selectedIds.add(r.id); });
+                                updateBulkBar();
+                                applyDlFilters(false);
+                            };
+
+                            window.clearSelectedLogs = function() {
+                                selectedIds.clear();
+                                updateBulkBar();
+                                applyDlFilters(false);
+                            };
+
+                            function showFeedback(msg, isError) {
+                                const el = document.getElementById('dlh_feedback_banner');
+                                if (!el) return;
+                                el.style.display = 'block';
+                                el.style.background = isError ? '#ffedea' : '#dcfae5';
+                                el.style.color = isError ? '#831c1e' : '#04250e';
+                                el.textContent = msg;
+                                setTimeout(() => { el.style.display = 'none'; }, 4500);
+                            }
+
+                            window.applyDlFilters = function(resetPage) {
+                                if (resetPage) currentPage = 1;
+                                syncExportCsvHref();
+
+                                const rows = getFilteredRows();
+                                const totalFiltered = rows.length;
+                                const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+                                if (currentPage > totalPages) currentPage = totalPages;
+                                if (currentPage < 1) currentPage = 1;
+
+                                const hasActiveFilter = activeTier !== 'all'
+                                    || !!(document.getElementById('dlh_album_select')?.value)
+                                    || Number(document.getElementById('dlh_period_select')?.value || 0) > 0
+                                    || !!((document.getElementById('dlh_search_input')?.value || '').trim());
+
+                                const resetBtn = document.getElementById('dlh_reset_filters_btn');
+                                if (resetBtn) resetBtn.style.display = hasActiveFilter ? 'inline' : 'none';
+
+                                const sumEl = document.getElementById('dlh_results_summary');
+                                if (sumEl) {
+                                    const uniqueEmails = new Set(rows.map(r => (r.client_email || r.client_name).toLowerCase()).filter(Boolean)).size;
+                                    sumEl.textContent = totalFiltered === 0
+                                        ? '0 entries'
+                                        : `${totalFiltered.toLocaleString()} ${totalFiltered === 1 ? 'download' : 'downloads'} · ${uniqueEmails.toLocaleString()} unique ${uniqueEmails === 1 ? 'person' : 'people'}`;
+                                }
+
+                                const wrap = document.getElementById('dlh_table_wrap');
+                                const pager = document.getElementById('dlh_pager');
+                                if (!wrap) return;
+
+                                if (totalFiltered === 0) {
+                                    if (pager) pager.style.display = 'none';
+                                    wrap.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: #5f6368; font-size: 13.5px;">${
+                                        ALL_LOGS.length === 0
+                                            ? 'No gallery downloads recorded yet.'
+                                            : 'No download records match the active filters.'
+                                    }</div>`;
+                                    return;
+                                }
+
+                                const start = (currentPage - 1) * PAGE_SIZE;
+                                const pageRows = rows.slice(start, start + PAGE_SIZE);
+                                const allPageChecked = pageRows.length > 0 && pageRows.every(r => selectedIds.has(r.id));
+
+                                const tbodyHtml = pageRows.map(r => {
+                                    const isSel = selectedIds.has(r.id);
+                                    const initial = (r.client_name || r.client_email || 'G').trim().charAt(0).toUpperCase();
+                                    const isGuest = r.access_tier === 'public_verified';
+                                    const contactParts = [];
+                                    if (r.client_email) {
+                                        contactParts.push(`<a href="mailto:${esc(r.client_email)}">${esc(r.client_email)}</a>`);
+                                    }
+                                    if (r.client_phone) {
+                                        contactParts.push(`<span>${esc(r.client_phone)}</span>`);
+                                    }
+
+                                    const galleryTitleHtml = (r.album_exists && r.album_id > 0)
+                                        ? `<a href="index.php?section=client_galleries&edit_id=${r.album_id}" style="color:#111111;text-decoration:none;font-weight:500;">${esc(r.album_title)}</a>`
+                                        : `<span style="color:${r.album_id > 0 ? '#111111' : '#5f6368'};">${esc(r.album_title)}</span>`;
+
+                                    const deliveryText = r.email_sent === 1 ? 'Email + direct' : 'Direct download';
+                                    const timeSub = [r.time_label, r.ip_address].filter(Boolean).join(' · ');
+
+                                    return `
+                                        <tr class="${isSel ? 'is-selected' : ''}">
+                                            <td class="dlh-col-chk" style="width: 36px; padding-right: 4px;">
+                                                ${r.id > 0 ? `<input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleDlRowSelect(${r.id}, this.checked)" aria-label="Select log ${r.id}" style="width: 15px; height: 15px; accent-color: #111111; cursor: pointer;">` : ''}
+                                            </td>
+                                            <td class="dlh-col-person">
+                                                <div class="dlh-person-cell">
+                                                    <span class="dlh-avatar">${esc(initial)}</span>
+                                                    <div style="min-width: 0;">
+                                                        <div class="dlh-primary-line">${esc(r.client_name)}</div>
+                                                        <div class="dlh-sub-line">${contactParts.length > 0 ? contactParts.join(' &middot; ') : '&mdash;'}</div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="dlh-col-gallery">
+                                                <div class="dlh-primary-line">${galleryTitleHtml}</div>
+                                                <div class="dlh-sub-line">${esc(r.download_type)}</div>
+                                            </td>
+                                            <td class="dlh-col-access" style="white-space: nowrap;">
+                                                <span class="dlh-pill ${isGuest ? 'dlh-pill-guest' : 'dlh-pill-client'}">${isGuest ? 'Guest' : 'Client'}</span>
+                                                <span style="font-size: 12px; color: #5f6368; margin-left: 6px;">${esc(deliveryText)}</span>
+                                            </td>
+                                            <td class="dlh-col-date is-right" style="white-space: nowrap; font-variant-numeric: tabular-nums;">
+                                                <div class="dlh-primary-line">${esc(r.date_label)}</div>
+                                                <div class="dlh-sub-line" style="font-family: monospace; font-size: 11.5px;">${esc(timeSub || '—')}</div>
+                                            </td>
+                                            <td class="dlh-col-act is-right" style="width: 36px; padding-left: 4px;">
+                                                ${r.id > 0 ? `<button type="button" class="dlh-row-del" title="Delete this log entry" onclick="deleteSingleDownloadLog(${r.id})"><i class="fa-solid fa-xmark"></i></button>` : ''}
+                                            </td>
+                                        </tr>
+                                    `;
+                                }).join('');
+
+                                wrap.innerHTML = `
+                                    <table class="dlh-table">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 36px; padding-right: 4px;">
+                                                    <input type="checkbox" ${allPageChecked ? 'checked' : ''} onchange="toggleDlPageSelectAll(this.checked)" aria-label="Select all on this page" style="width: 15px; height: 15px; accent-color: #111111; cursor: pointer;">
+                                                </th>
+                                                <th>Person</th>
+                                                <th>Gallery</th>
+                                                <th>Access &amp; delivery</th>
+                                                <th class="is-right">Downloaded</th>
+                                                <th style="width: 36px;"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>${tbodyHtml}</tbody>
+                                    </table>
+                                `;
+
+                                if (pager) {
+                                    if (totalFiltered > PAGE_SIZE) {
+                                        pager.style.display = 'flex';
+                                        const end = Math.min(start + PAGE_SIZE, totalFiltered);
+                                        document.getElementById('dlh_page_range').textContent = `${start + 1}–${end} of ${totalFiltered.toLocaleString()}`;
+                                        document.getElementById('dlh_prev_btn').disabled = (currentPage <= 1);
+                                        document.getElementById('dlh_next_btn').disabled = (currentPage >= totalPages);
+                                    } else {
+                                        pager.style.display = 'none';
+                                    }
+                                }
+                            };
+
+                            async function runLogCleanRequest(formData) {
+                                const resp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: formData });
+                                return await resp.json();
+                            }
+
+                            window.deleteSingleDownloadLog = async function(id) {
+                                if (!confirm('Remove this download log entry?')) return;
+                                try {
+                                    const fd = new FormData();
+                                    fd.append('action', 'clean_download_logs');
+                                    fd.append('mode', 'delete_selected');
+                                    fd.append('ids', JSON.stringify([id]));
+                                    const data = await runLogCleanRequest(fd);
+                                    if (data.success) {
+                                        ALL_LOGS = ALL_LOGS.filter(r => r.id !== id);
+                                        selectedIds.delete(id);
+                                        updateGlobalCounts();
+                                        updateBulkBar();
+                                        applyDlFilters(false);
+                                        showFeedback(data.message || 'Entry removed.', false);
+                                    } else {
+                                        showFeedback(data.message || 'Could not remove entry.', true);
+                                    }
+                                } catch (e) {
+                                    showFeedback('Network error while deleting log entry.', true);
+                                }
+                            };
+
+                            window.deleteSelectedDownloadLogs = async function() {
+                                if (selectedIds.size === 0) return;
+                                if (!confirm(`Delete ${selectedIds.size} selected download log ${selectedIds.size === 1 ? 'entry' : 'entries'}?`)) return;
+                                try {
+                                    const idsArr = Array.from(selectedIds);
+                                    const fd = new FormData();
+                                    fd.append('action', 'clean_download_logs');
+                                    fd.append('mode', 'delete_selected');
+                                    fd.append('ids', JSON.stringify(idsArr));
+                                    const data = await runLogCleanRequest(fd);
+                                    if (data.success) {
+                                        const delSet = new Set(idsArr);
+                                        ALL_LOGS = ALL_LOGS.filter(r => !delSet.has(r.id));
+                                        selectedIds.clear();
+                                        updateGlobalCounts();
+                                        updateBulkBar();
+                                        applyDlFilters(false);
+                                        showFeedback(data.message || 'Selected entries deleted.', false);
+                                    } else {
+                                        showFeedback(data.message || 'Could not delete selected entries.', true);
+                                    }
+                                } catch (e) {
+                                    showFeedback('Network error while deleting selected entries.', true);
+                                }
+                            };
+
+                            function computePreviewCleanupCounts() {
+                                let dupes = 0, tests = 0, unlinked = 0;
+                                const asc = [...ALL_LOGS].sort((a, b) => a.id - b.id);
+                                const seenMap = {};
+                                asc.forEach(r => {
+                                    const em = (r.client_email || '').toLowerCase();
+                                    if (em && (em.endsWith('@falhen.com') || em === 'falhenmedia@gmail.com')) {
+                                        tests++;
+                                    }
+                                    if (!r.album_exists || r.album_id <= 0) {
+                                        unlinked++;
+                                    }
+                                    const key = (em || ('ip:' + r.ip_address)) + '|album:' + r.album_id + '|' + (r.album_title || '').toLowerCase();
+                                    if (seenMap[key] !== undefined && r.ts > 0 && seenMap[key] > 0 && Math.abs(r.ts - seenMap[key]) <= 1800) {
+                                        dupes++;
+                                    } else {
+                                        seenMap[key] = r.ts;
+                                    }
+                                });
+                                const setHint = (id, n) => {
+                                    const el = document.getElementById(id);
+                                    if (el) el.textContent = `(${n} found)`;
+                                };
+                                setHint('cln_count_dupes', dupes);
+                                setHint('cln_count_tests', tests);
+                                setHint('cln_count_unlinked', unlinked);
+                            }
+
+                            window.openCleanLogsModal = function() {
+                                computePreviewCleanupCounts();
+                                const m = document.getElementById('cgCleanLogsModal');
+                                if (m) m.style.display = 'flex';
+                            };
+
+                            window.closeCleanLogsModal = function() {
+                                const m = document.getElementById('cgCleanLogsModal');
+                                if (m) m.style.display = 'none';
+                            };
+
+                            window.executeSmartLogCleanup = async function() {
+                                const dedupe = document.getElementById('cln_dedupe_repeats')?.checked;
+                                const tests = document.getElementById('cln_prune_tests')?.checked;
+                                const unlinked = document.getElementById('cln_prune_unlinked')?.checked;
+                                const olderDays = Number(document.getElementById('cln_older_days')?.value || 0);
+
+                                if (!dedupe && !tests && !unlinked && olderDays <= 0) {
+                                    alert('Select at least one cleanup option first.');
+                                    return;
+                                }
+
+                                const btn = document.getElementById('btn_run_clean_logs');
+                                if (btn) { btn.disabled = true; btn.textContent = 'Cleaning...'; }
+                                try {
+                                    const fd = new FormData();
+                                    fd.append('action', 'clean_download_logs');
+                                    fd.append('mode', 'smart_cleanup');
+                                    if (dedupe) fd.append('dedupe_repeats', '1');
+                                    if (tests) fd.append('prune_internal_tests', '1');
+                                    if (unlinked) fd.append('prune_unlinked', '1');
+                                    if (olderDays > 0) fd.append('prune_older_days', String(olderDays));
+
+                                    const data = await runLogCleanRequest(fd);
+                                    if (data.success) {
+                                        if (Array.isArray(data.logs)) {
+                                            const existingExistsMap = {};
+                                            ALL_LOGS.forEach(x => { if (x.album_exists) existingExistsMap[x.album_id] = true; });
+                                            ALL_LOGS = data.logs.map(raw => {
+                                                const n = normalizeIncomingServerLog(raw);
+                                                n.album_exists = !!existingExistsMap[n.album_id];
+                                                return n;
+                                            });
+                                        }
+                                        selectedIds.clear();
+                                        closeCleanLogsModal();
+                                        updateGlobalCounts();
+                                        updateBulkBar();
+                                        applyDlFilters(true);
+                                        showFeedback('✓ ' + (data.message || 'History cleaned.'), false);
+                                    } else {
+                                        alert(data.message || 'Cleanup failed.');
+                                    }
+                                } catch (e) {
+                                    alert('Network error while running cleanup.');
+                                } finally {
+                                    if (btn) { btn.disabled = false; btn.textContent = 'Run cleanup'; }
+                                }
+                            };
+
+                            window.executeClearAllDownloadHistory = async function() {
+                                if (ALL_LOGS.length === 0) {
+                                    closeCleanLogsModal();
+                                    return;
+                                }
+                                if (!confirm(`Permanently clear ALL ${ALL_LOGS.length} download history records? Export a CSV backup first if needed.`)) {
+                                    return;
+                                }
+                                try {
+                                    const fd = new FormData();
+                                    fd.append('action', 'clean_download_logs');
+                                    fd.append('mode', 'clear_all');
+                                    const data = await runLogCleanRequest(fd);
+                                    if (data.success) {
+                                        ALL_LOGS = [];
+                                        selectedIds.clear();
+                                        closeCleanLogsModal();
+                                        updateGlobalCounts();
+                                        updateBulkBar();
+                                        applyDlFilters(true);
+                                        showFeedback('✓ Download history cleared.', false);
+                                    } else {
+                                        alert(data.message || 'Could not clear history.');
+                                    }
+                                } catch (e) {
+                                    alert('Network error while clearing history.');
+                                }
+                            };
+
+                            setDlTierFilter(activeTier || 'all');
+                        })();
+                        </script>
 
                     <?php else: ?>
                         <!-- CLIENT GALLERIES LIST VIEW -->

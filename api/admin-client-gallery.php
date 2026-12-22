@@ -27,8 +27,13 @@ if (!function_exists('isAdminLoggedIn') || !isAdminLoggedIn()) {
 
 $action = trim($_POST['action'] ?? $_GET['action'] ?? '');
 
+// Capture actor identity before releasing session lock
+$actorRole     = trim((string)($_SESSION['admin_role'] ?? 'Staff'));
+$actorEmail    = strtolower(trim((string)($_SESSION['admin_email'] ?? '')));
+$actorUsername = strtolower(trim((string)($_SESSION['admin_username'] ?? 'admin')));
+
 // Enforce POST + CSRF token on all mutating actions (before releasing session)
-$mutatingActions = ['sync_chunk', 'add_category', 'delete_category', 'direct_upload', 'sign_pc_upload_batch', 'register_pc_upload_batch', 'sync_cloudinary_folder', 'start_background_sync', 'purge_gallery_assets'];
+$mutatingActions = ['sync_chunk', 'add_category', 'delete_category', 'direct_upload', 'sign_pc_upload_batch', 'register_pc_upload_batch', 'sync_cloudinary_folder', 'start_background_sync', 'purge_gallery_assets', 'clean_download_logs'];
 if (in_array($action, $mutatingActions, true)) {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
         http_response_code(405);
@@ -773,6 +778,170 @@ switch ($action) {
             'percent'       => (int)($job['percent'] ?? 0),
             'synced_photos' => $job['synced_photos'] ?? []
         ]);
+        exit;
+
+    // 8. Clean up / prune Client Download History logs
+    case 'clean_download_logs':
+        $canAccessGalleries = function_exists('hasSectionAccess')
+            ? hasSectionAccess('client_galleries', $actorRole, $actorEmail, $actorUsername)
+            : true;
+        if (!$canAccessGalleries) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Access denied.']);
+            exit;
+        }
+
+        $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
+        if (!$pdo) {
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'Database connection unavailable.']);
+            exit;
+        }
+
+        $mode = trim((string)($_POST['mode'] ?? 'smart_cleanup'));
+        $isSuperOrAdmin = function_exists('isAdminUser') ? isAdminUser($actorRole, $actorEmail, $actorUsername) : false;
+        $removedCount = 0;
+
+        try {
+            if ($mode === 'delete_selected') {
+                $rawIds = $_POST['ids'] ?? '[]';
+                $decodedIds = is_array($rawIds) ? $rawIds : json_decode((string)$rawIds, true);
+                $ids = array_values(array_unique(array_filter(array_map('intval', is_array($decodedIds) ? $decodedIds : []), fn($v) => $v > 0)));
+                if (empty($ids)) {
+                    echo json_encode(['success' => false, 'message' => 'No log entries selected.']);
+                    exit;
+                }
+                $placeholders = implode(',', array_fill(0, count($ids), '?'));
+                $delStmt = $pdo->prepare("DELETE FROM `client_download_logs` WHERE `id` IN ({$placeholders})");
+                $delStmt->execute($ids);
+                $removedCount = (int)$delStmt->rowCount();
+            } elseif ($mode === 'clear_all') {
+                if (!$isSuperOrAdmin) {
+                    http_response_code(403);
+                    echo json_encode(['success' => false, 'message' => 'Only administrators can clear the entire download history.']);
+                    exit;
+                }
+                $cntStmt = $pdo->query("SELECT COUNT(1) FROM `client_download_logs`");
+                $removedCount = $cntStmt ? (int)$cntStmt->fetchColumn() : 0;
+                $pdo->exec("DELETE FROM `client_download_logs`");
+            } else {
+                // smart_cleanup: evaluate selected rules cleanly in PHP against current log rows
+                $dedupeRepeats = !empty($_POST['dedupe_repeats']);
+                $pruneTests    = !empty($_POST['prune_internal_tests']);
+                $pruneUnlinked = !empty($_POST['prune_unlinked']);
+                $olderDays     = (int)($_POST['prune_older_days'] ?? 0);
+
+                $activeAlbumIds = [];
+                if ($pruneUnlinked && function_exists('getPortfolioRepo')) {
+                    foreach (getPortfolioRepo() as $pItem) {
+                        if (($pItem['media_type'] ?? 'photo') === 'photo' && !empty($pItem['id'])) {
+                            $activeAlbumIds[(int)$pItem['id']] = true;
+                        }
+                    }
+                }
+
+                $allStmt = $pdo->query("SELECT `id`, `client_name`, `client_email`, `album_id`, `album_title`, `email_sent`, `ip_address`, `downloaded_at` FROM `client_download_logs` ORDER BY `id` ASC");
+                $rows = $allStmt ? $allStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+
+                $idsToDelete = [];
+                $lastSeenByActorAlbum = [];
+                $cutoffTs = $olderDays > 0 ? (time() - ($olderDays * 86400)) : 0;
+
+                foreach ($rows as $r) {
+                    $rid   = (int)$r['id'];
+                    $em    = strtolower(trim((string)($r['client_email'] ?? '')));
+                    $ip    = trim((string)($r['ip_address'] ?? ''));
+                    $aid   = (int)($r['album_id'] ?? 0);
+                    $title = trim((string)($r['album_title'] ?? ''));
+                    $ts    = !empty($r['downloaded_at']) ? (int)strtotime($r['downloaded_at']) : 0;
+
+                    // Rule 1: Internal studio / test addresses
+                    if ($pruneTests && $em !== '') {
+                        if (str_ends_with($em, '@falhen.com') || $em === 'falhenmedia@gmail.com') {
+                            $idsToDelete[$rid] = true;
+                            continue;
+                        }
+                    }
+
+                    // Rule 2: Orphaned / unlinked or deleted galleries
+                    if ($pruneUnlinked) {
+                        if ($aid <= 0 || (!empty($activeAlbumIds) && !isset($activeAlbumIds[$aid]))) {
+                            $idsToDelete[$rid] = true;
+                            continue;
+                        }
+                    }
+
+                    // Rule 3: Age retention cutoff
+                    if ($cutoffTs > 0 && $ts > 0 && $ts < $cutoffTs) {
+                        $idsToDelete[$rid] = true;
+                        continue;
+                    }
+
+                    // Rule 4: Rapid duplicate downloads (same person + same gallery within 30 minutes)
+                    if ($dedupeRepeats) {
+                        $actorKey = ($em !== '' ? $em : ('ip:' . $ip)) . '|album:' . $aid . '|' . strtolower($title);
+                        if (isset($lastSeenByActorAlbum[$actorKey])) {
+                            $prev = $lastSeenByActorAlbum[$actorKey];
+                            if ($ts > 0 && $prev['ts'] > 0 && abs($ts - $prev['ts']) <= 1800) {
+                                // Prefer keeping the row where email_sent = 1
+                                $curSent = (int)($r['email_sent'] ?? 0);
+                                if ($curSent === 1 && $prev['sent'] === 0) {
+                                    $idsToDelete[$prev['id']] = true;
+                                    $lastSeenByActorAlbum[$actorKey] = ['id' => $rid, 'ts' => $ts, 'sent' => $curSent];
+                                } else {
+                                    $idsToDelete[$rid] = true;
+                                }
+                                continue;
+                            }
+                        }
+                        $lastSeenByActorAlbum[$actorKey] = [
+                            'id'   => $rid,
+                            'ts'   => $ts,
+                            'sent' => (int)($r['email_sent'] ?? 0),
+                        ];
+                    }
+                }
+
+                $delList = array_keys($idsToDelete);
+                if (!empty($delList)) {
+                    foreach (array_chunk($delList, 250) as $chunk) {
+                        $ph = implode(',', array_fill(0, count($chunk), '?'));
+                        $dStmt = $pdo->prepare("DELETE FROM `client_download_logs` WHERE `id` IN ({$ph})");
+                        $dStmt->execute($chunk);
+                        $removedCount += (int)$dStmt->rowCount();
+                    }
+                }
+            }
+
+            // Keep fallback JSONL stream file synchronized so deleted logs never resurface
+            $remStmt = $pdo->query("SELECT * FROM `client_download_logs` ORDER BY `id` ASC LIMIT 2500");
+            $remainingRows = $remStmt ? ($remStmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            $streamFile = __DIR__ . '/../config/backups/client_downloads_stream.jsonl';
+            if (file_exists($streamFile) || is_dir(dirname($streamFile))) {
+                $jsonlLines = [];
+                foreach ($remainingRows as $rr) {
+                    $jsonlLines[] = json_encode($rr, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                }
+                @file_put_contents($streamFile, empty($jsonlLines) ? '' : (implode("\n", $jsonlLines) . "\n"), LOCK_EX);
+            }
+
+            if (function_exists('logDatabaseAudit') && $removedCount > 0) {
+                logDatabaseAudit($actorUsername, 'clean_download_logs', 'client_download_logs', null, "Cleaned {$removedCount} download history log(s) via mode={$mode}");
+            }
+
+            echo json_encode([
+                'success'         => true,
+                'removed_count'   => $removedCount,
+                'remaining_count' => count($remainingRows),
+                'logs'            => array_reverse($remainingRows),
+                'message'         => $removedCount > 0
+                    ? "Cleaned up {$removedCount} log " . ($removedCount === 1 ? 'entry' : 'entries') . "."
+                    : "History is already clean — no matching entries found to remove."
+            ]);
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'Failed to clean download logs: ' . $e->getMessage()]);
+        }
         exit;
 
     default:
