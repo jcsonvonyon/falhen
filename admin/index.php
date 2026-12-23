@@ -120,29 +120,127 @@ if (isset($_GET['export_download_logs_csv'])) {
         $filenameSuffix .= '_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $tierFilter);
     }
 
+    $csvMode = trim((string)($_GET['csv_mode'] ?? 'consolidated'));
+    $personEmailFilter = strtolower(trim((string)($_GET['person_email'] ?? '')));
+    if ($personEmailFilter !== '') {
+        $logs = array_values(array_filter($logs, function($r) use ($personEmailFilter) {
+            return strtolower(trim((string)($r['client_email'] ?? ''))) === $personEmailFilter;
+        }));
+    }
+
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="falhen_download_history' . $filenameSuffix . '_' . date('Ymd_His') . '.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, [
-        'Gallery / Client',
-        'Downloaded At',
-        'Person',
-        'Email',
-        'Phone',
-        'Access',
-        'File / Package'
-    ]);
-    foreach ($logs as $row) {
-        $tierName = ($row['access_tier'] ?? 'authorized_client') === 'public_verified' ? 'Guest' : 'Verified Client';
+    // UTF-8 BOM for clean Excel / Numbers rendering
+    fwrite($out, "\xEF\xBB\xBF");
+
+    if ($csvMode === 'raw') {
         fputcsv($out, [
-            $row['album_title'] ?? 'Unlinked gallery',
-            $row['downloaded_at'] ?? '',
-            $row['client_name'] ?? '',
-            $row['client_email'] ?? '',
-            $row['client_phone'] ?? '',
-            $tierName,
-            $row['download_type'] ?? 'Full Gallery ZIP'
+            'Gallery / Client',
+            'Person',
+            'Email',
+            'Phone',
+            'Access',
+            'Downloaded At',
+            'File / Package'
         ]);
+        foreach ($logs as $row) {
+            $tierName = ($row['access_tier'] ?? 'authorized_client') === 'public_verified' ? 'Guest' : 'Verified Client';
+            fputcsv($out, [
+                $row['album_title'] ?? 'Unlinked gallery',
+                $row['client_name'] ?? 'Guest',
+                $row['client_email'] ?? '',
+                $row['client_phone'] ?? '',
+                $tierName,
+                $row['downloaded_at'] ?? '',
+                $row['download_type'] ?? 'Full Gallery ZIP'
+            ]);
+        }
+    } else {
+        // Consolidated PII Rollup CSV: groups same Gallery + Email/PII with download count, last timestamp, and full timestamp history
+        $groupedCsv = [];
+        foreach ($logs as $row) {
+            $gTitle = trim((string)($row['album_title'] ?? '')) ?: 'Unlinked gallery';
+            $emNorm = strtolower(trim((string)($row['client_email'] ?? '')));
+            $phNorm = preg_replace('/\D+/', '', (string)($row['client_phone'] ?? ''));
+            $nmNorm = strtolower(trim((string)($row['client_name'] ?? 'guest')));
+            $idKey  = $emNorm !== '' ? ('em:' . $emNorm) : ($phNorm !== '' ? ('ph:' . $phNorm) : ('nm:' . $nmNorm));
+            $compKey = strtolower($gTitle) . '||' . $idKey;
+
+            $rts = !empty($row['downloaded_ts']) ? (int)$row['downloaded_ts'] : (!empty($row['downloaded_at']) ? (int)strtotime($row['downloaded_at']) : 0);
+            $fmtDt = $rts > 0 ? date('M j, Y g:i A', $rts) : (string)($row['downloaded_at'] ?? '');
+            $pkg = trim(preg_replace('/\s*\[Cached\]\s*/i', '', (string)($row['download_type'] ?? 'Full Gallery ZIP')));
+
+            if (!isset($groupedCsv[$compKey])) {
+                $groupedCsv[$compKey] = [
+                    'gallery'    => $gTitle,
+                    'name'       => trim((string)($row['client_name'] ?? '')) ?: 'Guest',
+                    'email'      => trim((string)($row['client_email'] ?? '')),
+                    'phone'      => trim((string)($row['client_phone'] ?? '')),
+                    'is_client'  => ($row['access_tier'] ?? 'authorized_client') !== 'public_verified',
+                    'count'      => 0,
+                    'last_ts'    => $rts,
+                    'last_dt'    => $fmtDt,
+                    'first_ts'   => $rts,
+                    'first_dt'   => $fmtDt,
+                    'timestamps' => [],
+                    'packages'   => [],
+                ];
+            }
+            $gRef = &$groupedCsv[$compKey];
+            $gRef['count']++;
+            if ($gRef['name'] === 'Guest' && !empty($row['client_name']) && strtolower(trim($row['client_name'])) !== 'guest') {
+                $gRef['name'] = trim($row['client_name']);
+            }
+            if ($gRef['phone'] === '' && !empty($row['client_phone'])) {
+                $gRef['phone'] = trim($row['client_phone']);
+            }
+            if (($row['access_tier'] ?? 'authorized_client') !== 'public_verified') {
+                $gRef['is_client'] = true;
+            }
+            if ($rts >= $gRef['last_ts']) {
+                $gRef['last_ts'] = $rts;
+                $gRef['last_dt'] = $fmtDt;
+            }
+            if ($gRef['first_ts'] === 0 || ($rts > 0 && $rts <= $gRef['first_ts'])) {
+                $gRef['first_ts'] = $rts;
+                $gRef['first_dt'] = $fmtDt;
+            }
+            if ($fmtDt !== '') {
+                $gRef['timestamps'][] = $fmtDt;
+            }
+            if ($pkg !== '' && !in_array($pkg, $gRef['packages'], true)) {
+                $gRef['packages'][] = $pkg;
+            }
+            unset($gRef);
+        }
+
+        fputcsv($out, [
+            'Gallery / Client',
+            'Person',
+            'Email',
+            'Phone',
+            'Access',
+            'Total Downloads',
+            'Last Downloaded At',
+            'First Downloaded At',
+            'Download Timestamps History',
+            'Files / Packages'
+        ]);
+        foreach ($groupedCsv as $item) {
+            fputcsv($out, [
+                $item['gallery'],
+                $item['name'],
+                $item['email'],
+                $item['phone'],
+                $item['is_client'] ? 'Verified Client' : 'Guest',
+                $item['count'],
+                $item['last_dt'],
+                $item['first_dt'],
+                implode(' | ', array_slice($item['timestamps'], 0, 100)),
+                implode('; ', $item['packages'])
+            ]);
+        }
     }
     fclose($out);
     exit;
@@ -15271,49 +15369,84 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             $canClearAllHistory = canAccessDownloadHistoryPii($userRole, $userEmail, $username);
                             $unlockRemMin = max(1, (int)ceil((((int)($_SESSION['dl_pii_otp_verified_until'] ?? ($serverNow + 1800))) - $serverNow) / 60));
                         ?>
-                        <!-- CLIENT DOWNLOAD HISTORY — GROUPED BY CLIENT / GALLERY (app-screens.md & ui-design Product UI) -->
+                        <!-- CLIENT DOWNLOAD HISTORY — NESTED GALLERY & PII ROLLUP (ui-ux-designer & ui-animation) -->
                         <style>
                             .dlh-kpi-strip {
                                 display: grid;
                                 grid-template-columns: repeat(4, 1fr);
                                 background: #ffffff;
-                                border: 1px solid #e8e8e8;
+                                border: 1px solid #e5e7eb;
                                 border-radius: 10px;
-                                margin-bottom: 14px;
+                                margin-bottom: 12px;
                                 overflow: hidden;
                             }
                             .dlh-kpi-cell {
                                 appearance: none;
-                                background: transparent;
+                                position: relative;
+                                background: #ffffff;
                                 border: none;
-                                border-right: 1px solid #f0f0f0;
-                                border-bottom: 2px solid transparent;
+                                border-right: 1px solid #f0f2f5;
                                 padding: 14px 18px;
                                 text-align: left;
                                 cursor: pointer;
-                                transition: background-color 120ms ease;
+                                touch-action: manipulation;
+                                transition: background-color 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
                             }
                             .dlh-kpi-cell:last-child { border-right: none; }
-                            .dlh-kpi-cell:hover { background: #f9fafb; }
-                            .dlh-kpi-cell.is-active { background: #f9fafb; border-bottom-color: #111111; }
-                            .dlh-kpi-lbl { display: block; font-size: 12.5px; font-weight: 500; color: #5f6368; margin-bottom: 3px; }
-                            .dlh-kpi-num { display: block; font-size: 23px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums; }
+                            .dlh-kpi-cell.is-active { background: #f8fafc; }
+                            .dlh-kpi-head {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                gap: 6px;
+                                margin-bottom: 4px;
+                            }
+                            .dlh-kpi-lbl { font-size: 12.5px; font-weight: 500; color: #5f6368; }
+                            .dlh-kpi-cell.is-active .dlh-kpi-lbl { color: #111111; font-weight: 600; }
+                            .dlh-kpi-dot {
+                                width: 6px;
+                                height: 6px;
+                                border-radius: 50%;
+                                background: #111111;
+                                opacity: 0;
+                                transform: scale(0.6);
+                                transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+                            }
+                            .dlh-kpi-cell.is-active .dlh-kpi-dot { opacity: 1; transform: scale(1); }
+                            .dlh-kpi-num { display: block; font-size: 22px; font-weight: 600; color: #111111; line-height: 1.15; font-variant-numeric: tabular-nums; }
 
-                            .dlh-toolbar {
+                            /* Unified Two-Tier Control Card — prevents distorted button wrapping */
+                            .dlh-control-card {
+                                background: #ffffff;
+                                border: 1px solid #e5e7eb;
+                                border-radius: 10px;
+                                padding: 10px 12px;
+                                margin-bottom: 12px;
+                                display: flex;
+                                flex-direction: column;
+                                gap: 9px;
+                            }
+                            .dlh-bar-row {
                                 display: flex;
                                 align-items: center;
                                 justify-content: space-between;
                                 gap: 8px;
                                 flex-wrap: wrap;
-                                margin-bottom: 12px;
                             }
-                            .dlh-filters-left {
+                            .dlh-bar-row-bottom {
+                                padding-top: 9px;
+                                border-top: 1px solid #f2f4f7;
+                            }
+                            .dlh-cluster {
                                 display: flex;
                                 align-items: center;
                                 gap: 8px;
                                 flex-wrap: wrap;
-                                flex: 1;
                             }
+                            .dlh-cluster-grow {
+                                flex: 1 1 340px;
+                            }
+
                             .dlh-seg {
                                 display: inline-flex;
                                 align-items: center;
@@ -15321,6 +15454,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 padding: 3px;
                                 border-radius: 8px;
                                 gap: 2px;
+                                flex-shrink: 0;
                             }
                             .dlh-seg-btn {
                                 border: none;
@@ -15333,29 +15467,44 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 border-radius: 6px;
                                 cursor: pointer;
                                 white-space: nowrap;
+                                touch-action: manipulation;
+                                transition: background-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
                             }
+                            .dlh-seg-btn:active { transform: scale(0.97); transition-duration: 0s; }
                             .dlh-seg-btn.active {
                                 background: #ffffff;
                                 color: #111111;
                                 font-weight: 600;
-                                box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+                                box-shadow: 0 1px 2px rgba(0,0,0,0.06);
                             }
+
+                            /* Crisp custom-chevron select (fixes jammed OS native arrow) */
                             .dlh-select {
+                                appearance: none;
+                                -webkit-appearance: none;
                                 height: 34px;
-                                padding: 0 10px;
-                                font-size: 13px;
+                                padding: 0 30px 0 11px;
+                                font-size: 12.5px;
+                                font-weight: 500;
                                 color: #111111;
-                                background: #ffffff;
+                                background-color: #ffffff;
+                                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235f6368' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+                                background-repeat: no-repeat;
+                                background-position: right 10px center;
                                 border: 1px solid #d1d5db;
                                 border-radius: 7px;
                                 outline: none;
-                                max-width: 215px;
+                                max-width: 225px;
+                                cursor: pointer;
+                                transition: border-color 140ms ease;
                             }
                             .dlh-select:focus { border-color: #111111; }
+
                             .dlh-search-wrap {
                                 position: relative;
-                                flex: 0 1 220px;
-                                min-width: 175px;
+                                flex: 1 1 200px;
+                                max-width: 290px;
+                                min-width: 170px;
                             }
                             .dlh-search-wrap i {
                                 position: absolute;
@@ -15363,7 +15512,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 top: 50%;
                                 transform: translateY(-50%);
                                 font-size: 12px;
-                                color: #6b6b6b;
+                                color: #6b7280;
                                 pointer-events: none;
                             }
                             .dlh-search {
@@ -15372,12 +15521,15 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 padding: 0 10px 0 30px;
                                 font-size: 13px;
                                 color: #111111;
-                                background: #ffffff;
+                                background: #f9fafb;
                                 border: 1px solid #d1d5db;
                                 border-radius: 7px;
                                 outline: none;
+                                box-sizing: border-box;
+                                transition: border-color 140ms ease, background-color 140ms ease;
                             }
-                            .dlh-search:focus { border-color: #111111; }
+                            .dlh-search:focus { border-color: #111111; background: #ffffff; }
+
                             .dlh-btn-ghost {
                                 height: 34px;
                                 padding: 0 11px;
@@ -15392,8 +15544,10 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 align-items: center;
                                 gap: 6px;
                                 white-space: nowrap;
+                                touch-action: manipulation;
+                                transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
                             }
-                            .dlh-btn-ghost:hover { background: #f9fafb; border-color: #9ca3af; }
+                            .dlh-btn-ghost:active { transform: scale(0.97); transition-duration: 0s; }
                             .dlh-btn-ghost.is-toggled {
                                 background: #111111;
                                 border-color: #111111;
@@ -15406,21 +15560,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 justify-content: space-between;
                                 gap: 10px;
                                 flex-wrap: wrap;
-                                background: #f9fafb;
-                                border: 1px solid #d1d5db;
+                                background: #f8fafc;
+                                border: 1px solid #cbd5e1;
                                 border-radius: 8px;
                                 padding: 8px 14px;
                                 margin-bottom: 12px;
                                 font-size: 13px;
                             }
 
-                            .dlh-summary-bar {
-                                display: flex;
+                            .dlh-summary-inline {
+                                display: inline-flex;
                                 align-items: center;
-                                justify-content: space-between;
                                 gap: 10px;
                                 flex-wrap: wrap;
-                                margin-bottom: 10px;
                                 font-size: 12.5px;
                                 color: #5f6368;
                                 font-variant-numeric: tabular-nums;
@@ -15434,17 +15586,25 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 cursor: pointer;
                                 padding: 0;
                                 text-decoration: none;
+                                touch-action: manipulation;
+                                transition: color 140ms ease;
                             }
-                            .dlh-link-btn:hover { color: #111111; text-decoration: underline; }
 
+                            /* Smooth page swap & interruptible CSS Grid 0fr -> 1fr accordion motion */
                             .dlh-groups-stack {
                                 display: flex;
                                 flex-direction: column;
                                 gap: 10px;
+                                transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
                             }
+                            .dlh-groups-stack.is-swapping {
+                                opacity: 0.45;
+                                transform: translateY(3px);
+                            }
+
                             .dlh-group-card {
                                 background: #ffffff;
-                                border: 1px solid #e8e8e8;
+                                border: 1px solid #e5e7eb;
                                 border-radius: 10px;
                                 overflow: hidden;
                             }
@@ -15456,12 +15616,12 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 padding: 12px 16px;
                                 cursor: pointer;
                                 user-select: none;
-                                transition: background-color 100ms ease;
+                                touch-action: manipulation;
+                                transition: background-color 140ms ease;
                             }
-                            .dlh-group-head:hover { background: #fafafa; }
                             .dlh-group-card.is-open .dlh-group-head {
-                                border-bottom: 1px solid #f0f0f0;
-                                background: #fafafa;
+                                background: #f9fafb;
+                                border-bottom: 1px solid #eef0f3;
                             }
                             .dlh-group-title-wrap {
                                 display: flex;
@@ -15486,7 +15646,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             .dlh-group-meta {
                                 display: flex;
                                 align-items: center;
-                                gap: 12px;
+                                gap: 10px;
                                 flex-shrink: 0;
                                 font-size: 12.5px;
                                 color: #5f6368;
@@ -15503,65 +15663,103 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 font-size: 12px;
                                 font-weight: 600;
                             }
+                            .dlh-count-badge-strong {
+                                background: #111111;
+                                color: #ffffff;
+                            }
                             .dlh-chevron {
                                 font-size: 11px;
                                 color: #6b7280;
-                                transition: transform 140ms ease;
+                                transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
                             }
-                            .dlh-group-card.is-open .dlh-chevron { transform: rotate(180deg); }
+                            .dlh-group-card.is-open > .dlh-group-head .dlh-chevron { transform: rotate(180deg); }
 
-                            .dlh-group-rows { display: none; }
-                            .dlh-group-card.is-open .dlh-group-rows { display: block; }
+                            /* Compositor-smooth Grid 0fr -> 1fr Collapse Wrapper */
+                            .dlh-collapse {
+                                display: grid;
+                                grid-template-rows: 0fr;
+                                opacity: 0;
+                                transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+                            }
+                            .dlh-collapse-inner {
+                                overflow: hidden;
+                                min-height: 0;
+                            }
+                            .dlh-group-card.is-open > .dlh-collapse {
+                                grid-template-rows: 1fr;
+                                opacity: 1;
+                            }
 
-                            .dlh-row {
+                            /* Level 2: Consolidated Person / Email PII Row + Collapsible History */
+                            .dlh-person-block {
+                                border-bottom: 1px solid #f1f3f5;
+                            }
+                            .dlh-person-block:last-child { border-bottom: none; }
+                            .dlh-person-summary {
                                 display: flex;
                                 align-items: center;
                                 justify-content: space-between;
                                 gap: 12px;
-                                padding: 10px 16px;
-                                border-bottom: 1px solid #f3f4f6;
-                                transition: background-color 100ms ease;
+                                padding: 11px 16px;
+                                cursor: pointer;
+                                user-select: none;
+                                touch-action: manipulation;
+                                transition: background-color 140ms ease;
                             }
-                            .dlh-row:last-child { border-bottom: none; }
-                            .dlh-row:hover { background: #fcfcfc; }
-                            .dlh-row.is-selected { background: #f8fafc; }
+                            .dlh-person-block.is-selected > .dlh-person-summary { background: #f8fafc; }
+                            .dlh-person-block.is-history-open > .dlh-person-summary { background: #fcfcfd; }
 
-                            .dlh-row-left {
+                            .dlh-person-left {
                                 display: flex;
                                 align-items: center;
                                 gap: 10px;
                                 min-width: 0;
                                 flex: 1;
                             }
-                            .dlh-person-info {
-                                display: flex;
-                                align-items: baseline;
-                                gap: 8px;
-                                flex-wrap: wrap;
+                            .dlh-avatar {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 50%;
+                                background: #f3f4f6;
+                                color: #111111;
+                                font-size: 12px;
+                                font-weight: 600;
+                                display: inline-flex;
+                                align-items: center;
+                                justify-content: center;
+                                flex-shrink: 0;
+                            }
+                            .dlh-person-stack {
                                 min-width: 0;
+                            }
+                            .dlh-person-top {
+                                display: flex;
+                                align-items: center;
+                                gap: 7px;
+                                flex-wrap: wrap;
                             }
                             .dlh-person-name {
                                 font-size: 13.5px;
-                                font-weight: 500;
+                                font-weight: 600;
                                 color: #111111;
                             }
                             .dlh-person-contact {
-                                font-size: 12.5px;
+                                font-size: 12px;
                                 color: #5f6368;
+                                margin-top: 1px;
+                                white-space: nowrap;
+                                overflow: hidden;
+                                text-overflow: ellipsis;
                             }
                             .dlh-person-contact a {
                                 color: #5f6368;
                                 text-decoration: none;
                             }
-                            .dlh-person-contact a:hover {
-                                color: #111111;
-                                text-decoration: underline;
-                            }
                             .dlh-pill {
                                 display: inline-flex;
                                 align-items: center;
-                                height: 20px;
-                                padding: 0 8px;
+                                height: 19px;
+                                padding: 0 7px;
                                 border-radius: 999px;
                                 font-size: 11px;
                                 font-weight: 500;
@@ -15570,55 +15768,131 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             .dlh-pill-client { background: #dcfae5; color: #04250e; }
                             .dlh-pill-guest { background: #f3f4f6; color: #374151; }
 
-                            .dlh-row-right {
+                            .dlh-person-right {
                                 display: flex;
                                 align-items: center;
-                                gap: 10px;
+                                gap: 9px;
                                 flex-shrink: 0;
+                                font-variant-numeric: tabular-nums;
                             }
+                            .dlh-last-ts {
+                                font-size: 12.5px;
+                                color: #374151;
+                                white-space: nowrap;
+                                text-align: right;
+                            }
+                            .dlh-last-ts strong {
+                                color: #111111;
+                                font-weight: 500;
+                            }
+                            .dlh-icon-btn {
+                                appearance: none;
+                                border: 1px solid #e5e7eb;
+                                background: #ffffff;
+                                color: #4b5563;
+                                height: 26px;
+                                padding: 0 8px;
+                                border-radius: 6px;
+                                font-size: 11px;
+                                font-weight: 600;
+                                cursor: pointer;
+                                display: inline-flex;
+                                align-items: center;
+                                gap: 4px;
+                                touch-action: manipulation;
+                                transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+                            }
+                            .dlh-icon-btn:active { transform: scale(0.96); transition-duration: 0s; }
+                            .dlh-person-chevron {
+                                font-size: 10.5px;
+                                color: #6b7280;
+                                width: 18px;
+                                text-align: center;
+                                transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+                            }
+                            .dlh-person-block.is-history-open .dlh-person-chevron { transform: rotate(180deg); }
+
+                            /* Level 3: Nested Collapsible History Timeline Drawer */
+                            .dlh-person-collapse {
+                                display: grid;
+                                grid-template-rows: 0fr;
+                                opacity: 0;
+                                transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+                            }
+                            .dlh-person-block.is-history-open > .dlh-person-collapse {
+                                grid-template-rows: 1fr;
+                                opacity: 1;
+                            }
+                            .dlh-history-drawer {
+                                background: #f8fafc;
+                                border-top: 1px solid #eef0f3;
+                                padding: 8px 16px 10px 54px;
+                            }
+                            .dlh-history-head {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                gap: 8px;
+                                padding-bottom: 6px;
+                                margin-bottom: 4px;
+                                border-bottom: 1px solid #e5e7eb;
+                                font-size: 11.5px;
+                                color: #5f6368;
+                            }
+                            .dlh-hist-row {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                gap: 10px;
+                                padding: 6px 4px;
+                                border-bottom: 1px dashed #e5e7eb;
+                                font-size: 12.5px;
+                                font-variant-numeric: tabular-nums;
+                            }
+                            .dlh-hist-row:last-child { border-bottom: none; }
+                            .dlh-hist-idx {
+                                display: inline-block;
+                                min-width: 28px;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                color: #6b7280;
+                            }
+
                             .dlh-file-chip {
                                 display: none;
                                 align-items: center;
-                                height: 21px;
+                                height: 20px;
                                 padding: 0 8px;
                                 border-radius: 5px;
-                                background: #f3f4f6;
+                                background: #eef2f6;
                                 color: #374151;
                                 font-size: 11.5px;
-                                font-variant-numeric: tabular-nums;
-                                max-width: 220px;
+                                max-width: 230px;
                                 white-space: nowrap;
                                 overflow: hidden;
                                 text-overflow: ellipsis;
                             }
                             .dlh-show-files .dlh-file-chip,
-                            .dlh-row.show-row-file .dlh-file-chip {
+                            .dlh-hist-row.show-row-file .dlh-file-chip {
                                 display: inline-flex;
                             }
                             .dlh-file-peek-btn {
                                 appearance: none;
-                                background: transparent;
-                                border: 1px solid #e5e7eb;
+                                background: #ffffff;
+                                border: 1px solid #d1d5db;
                                 color: #5f6368;
-                                height: 21px;
+                                height: 20px;
                                 padding: 0 7px;
                                 border-radius: 5px;
                                 font-size: 11px;
                                 font-weight: 500;
                                 cursor: pointer;
                             }
-                            .dlh-file-peek-btn:hover { color: #111111; border-color: #9ca3af; }
                             .dlh-show-files .dlh-file-peek-btn,
-                            .dlh-row.show-row-file .dlh-file-peek-btn {
+                            .dlh-hist-row.show-row-file .dlh-file-peek-btn {
                                 display: none;
                             }
-                            .dlh-timestamp {
-                                font-size: 13px;
-                                color: #111111;
-                                font-variant-numeric: tabular-nums;
-                                white-space: nowrap;
-                                text-align: right;
-                            }
+
                             .dlh-row-del {
                                 appearance: none;
                                 border: none;
@@ -15631,89 +15905,194 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 display: inline-flex;
                                 align-items: center;
                                 justify-content: center;
-                                opacity: 0;
-                                transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+                                transition: color 140ms ease, background-color 140ms ease;
                             }
-                            .dlh-row:hover .dlh-row-del,
-                            .dlh-row-del:focus { opacity: 1; }
                             .dlh-row-del:hover { color: #c4242a; background: #ffedea; }
 
-                            @media (max-width: 720px) {
+                            /* Pagination Bar (10, 20, 30, 50 per page) */
+                            .dlh-pagination-bar {
+                                margin-top: 14px;
+                                background: #ffffff;
+                                border: 1px solid #e5e7eb;
+                                border-radius: 10px;
+                                padding: 10px 14px;
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                gap: 12px;
+                                flex-wrap: wrap;
+                                font-size: 12.5px;
+                                color: #5f6368;
+                                font-variant-numeric: tabular-nums;
+                            }
+                            .dlh-page-controls {
+                                display: flex;
+                                align-items: center;
+                                gap: 6px;
+                                flex-wrap: wrap;
+                            }
+                            .dlh-page-btn {
+                                appearance: none;
+                                min-width: 30px;
+                                height: 30px;
+                                padding: 0 9px;
+                                border-radius: 6px;
+                                border: 1px solid #d1d5db;
+                                background: #ffffff;
+                                color: #111111;
+                                font-size: 12.5px;
+                                font-weight: 500;
+                                cursor: pointer;
+                                display: inline-flex;
+                                align-items: center;
+                                justify-content: center;
+                                touch-action: manipulation;
+                                transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+                            }
+                            .dlh-page-btn:active:not(:disabled) { transform: scale(0.96); transition-duration: 0s; }
+                            .dlh-page-btn.is-current {
+                                background: #111111;
+                                border-color: #111111;
+                                color: #ffffff;
+                                font-weight: 600;
+                            }
+                            .dlh-page-btn:disabled {
+                                opacity: 0.45;
+                                cursor: not-allowed;
+                            }
+
+                            @media (hover: hover) and (pointer: fine) {
+                                .dlh-kpi-cell:hover { background: #f9fafb; }
+                                .dlh-btn-ghost:hover:not(.is-toggled) { background: #f9fafb; border-color: #9ca3af; }
+                                .dlh-link-btn:hover { color: #111111; text-decoration: underline; }
+                                .dlh-group-head:hover { background: #f9fafb; }
+                                .dlh-person-summary:hover { background: #fafafa; }
+                                .dlh-person-contact a:hover { color: #111111; text-decoration: underline; }
+                                .dlh-icon-btn:hover { background: #f3f4f6; border-color: #9ca3af; color: #111111; }
+                                .dlh-page-btn:hover:not(:disabled):not(.is-current) { background: #f9fafb; border-color: #9ca3af; }
+                            }
+
+                            @media (prefers-reduced-motion: reduce) {
+                                .dlh-collapse,
+                                .dlh-person-collapse,
+                                .dlh-chevron,
+                                .dlh-person-chevron,
+                                .dlh-groups-stack,
+                                .dlh-kpi-cell,
+                                .dlh-seg-btn,
+                                .dlh-btn-ghost,
+                                .dlh-page-btn {
+                                    transition-duration: 0.01ms !important;
+                                }
+                            }
+
+                            @media (max-width: 760px) {
                                 .dlh-kpi-strip { grid-template-columns: repeat(2, 1fr); }
                                 .dlh-kpi-cell:nth-child(2) { border-right: none; }
-                                .dlh-kpi-cell:nth-child(1), .dlh-kpi-cell:nth-child(2) { border-bottom: 1px solid #f0f0f0; }
+                                .dlh-kpi-cell:nth-child(1), .dlh-kpi-cell:nth-child(2) { border-bottom: 1px solid #f0f2f5; }
+                                .dlh-search-wrap { max-width: 100%; }
                                 .dlh-group-head { flex-wrap: wrap; padding: 11px 13px; }
                                 .dlh-group-latest { display: none; }
-                                .dlh-row { flex-direction: column; align-items: flex-start; gap: 6px; padding: 11px 13px; position: relative; }
-                                .dlh-row-right { width: 100%; justify-content: space-between; padding-left: 25px; }
-                                .dlh-row-del { opacity: 1; }
+                                .dlh-person-summary { flex-direction: column; align-items: flex-start; gap: 8px; padding: 11px 13px; }
+                                .dlh-person-right { width: 100%; justify-content: space-between; padding-left: 25px; flex-wrap: wrap; }
+                                .dlh-history-drawer { padding-left: 16px; }
+                                .dlh-avatar { display: none; }
                             }
                         </style>
 
-                        <!-- Divided KPI Strip -->
+                        <!-- Divided KPI Strip (Zero Corner Border Distortion) -->
                         <div class="dlh-kpi-strip" role="region" aria-label="Download summary">
                             <button type="button" class="dlh-kpi-cell is-active" data-dlh-kpi="all" onclick="setDlTierFilter('all')">
-                                <span class="dlh-kpi-lbl">Total downloads</span>
+                                <span class="dlh-kpi-head"><span class="dlh-kpi-lbl">Total downloads</span><span class="dlh-kpi-dot"></span></span>
                                 <span class="dlh-kpi-num" id="dlh_kpi_total"><?php echo (int)$totalLogsCount; ?></span>
                             </button>
                             <button type="button" class="dlh-kpi-cell" data-dlh-kpi="galleries" onclick="setDlTierFilter('all')">
-                                <span class="dlh-kpi-lbl">Client galleries</span>
+                                <span class="dlh-kpi-head"><span class="dlh-kpi-lbl">Client galleries</span><span class="dlh-kpi-dot"></span></span>
                                 <span class="dlh-kpi-num" id="dlh_kpi_galleries"><?php echo count($distinctGalleryKeysWithLogs); ?></span>
                             </button>
                             <button type="button" class="dlh-kpi-cell" data-dlh-kpi="authorized_client" onclick="setDlTierFilter('authorized_client')">
-                                <span class="dlh-kpi-lbl">Verified clients</span>
+                                <span class="dlh-kpi-head"><span class="dlh-kpi-lbl">Verified clients</span><span class="dlh-kpi-dot"></span></span>
                                 <span class="dlh-kpi-num" id="dlh_kpi_clients"><?php echo (int)$authorizedOtpCount; ?></span>
                             </button>
                             <button type="button" class="dlh-kpi-cell" data-dlh-kpi="public_verified" onclick="setDlTierFilter('public_verified')">
-                                <span class="dlh-kpi-lbl">Guest downloads</span>
+                                <span class="dlh-kpi-head"><span class="dlh-kpi-lbl">Guest downloads</span><span class="dlh-kpi-dot"></span></span>
                                 <span class="dlh-kpi-num" id="dlh_kpi_guests"><?php echo (int)$publicGuestCount; ?></span>
                             </button>
                         </div>
 
-                        <!-- Filter, Sort, Search & Vault Controls Bar -->
-                        <div class="dlh-toolbar">
-                            <div class="dlh-filters-left">
-                                <div class="dlh-seg" role="tablist" aria-label="Filter by access type">
-                                    <button type="button" class="dlh-seg-btn active" data-dlh-seg="all" onclick="setDlTierFilter('all')">All</button>
-                                    <button type="button" class="dlh-seg-btn" data-dlh-seg="authorized_client" onclick="setDlTierFilter('authorized_client')">Clients</button>
-                                    <button type="button" class="dlh-seg-btn" data-dlh-seg="public_verified" onclick="setDlTierFilter('public_verified')">Guests</button>
-                                    <button type="button" class="dlh-seg-btn" data-dlh-seg="emailed" onclick="setDlTierFilter('emailed')">Emailed</button>
+                        <!-- Unified Two-Tier Control Card (Clean Alignment, Zero Orphaned Buttons) -->
+                        <div class="dlh-control-card">
+                            <div class="dlh-bar-row">
+                                <div class="dlh-cluster dlh-cluster-grow">
+                                    <div class="dlh-seg" role="tablist" aria-label="Filter by access type">
+                                        <button type="button" class="dlh-seg-btn active" data-dlh-seg="all" onclick="setDlTierFilter('all')">All</button>
+                                        <button type="button" class="dlh-seg-btn" data-dlh-seg="authorized_client" onclick="setDlTierFilter('authorized_client')">Clients</button>
+                                        <button type="button" class="dlh-seg-btn" data-dlh-seg="public_verified" onclick="setDlTierFilter('public_verified')">Guests</button>
+                                        <button type="button" class="dlh-seg-btn" data-dlh-seg="emailed" onclick="setDlTierFilter('emailed')">Emailed</button>
+                                    </div>
+
+                                    <div class="dlh-search-wrap">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                        <input type="search" id="dlh_search_input" class="dlh-search" value="<?php echo htmlspecialchars($logSearch ?? ''); ?>" placeholder="Search client, gallery, email..." oninput="applyDlFilters(true)">
+                                    </div>
                                 </div>
 
-                                <select id="dlh_gallery_select" class="dlh-select" aria-label="Filter by client or gallery" onchange="applyDlFilters()">
-                                    <option value="">All client galleries</option>
-                                </select>
-
-                                <select id="dlh_period_select" class="dlh-select" aria-label="Filter by date range" onchange="applyDlFilters()">
-                                    <option value="0">All time</option>
-                                    <option value="1">Today (24h)</option>
-                                    <option value="7">Last 7 days</option>
-                                    <option value="30">Last 30 days</option>
-                                    <option value="90">Last 90 days</option>
-                                </select>
-
-                                <select id="dlh_sort_select" class="dlh-select" aria-label="Sort download history" onchange="applyDlFilters()">
-                                    <option value="newest">Sort: Newest first</option>
-                                    <option value="oldest">Sort: Oldest first</option>
-                                    <option value="most">Sort: Most downloads</option>
-                                    <option value="alpha">Sort: Client / Gallery A–Z</option>
-                                </select>
+                                <div class="dlh-cluster">
+                                    <button type="button" class="dlh-btn-ghost" id="btn_toggle_file_nums" onclick="toggleAllFileNumbers()" title="Show or hide downloaded file numbers and package types">
+                                        <i class="fa-regular fa-file-image" style="font-size: 12px;"></i> <span id="lbl_toggle_file_nums">File numbers</span>
+                                    </button>
+                                    <button type="button" class="dlh-btn-ghost" onclick="exportCurrentFilteredCsv()" title="Export consolidated PII & download history to CSV">
+                                        <i class="fa-solid fa-file-csv" style="font-size: 12px; color: #5f6368;"></i> CSV
+                                    </button>
+                                    <button type="button" class="dlh-btn-ghost" onclick="openCleanLogsModal()">
+                                        <i class="fa-solid fa-broom" style="font-size: 12px; color: #5f6368;"></i> Clean up
+                                    </button>
+                                    <button type="button" class="dlh-btn-ghost" onclick="lockDownloadHistoryVault()" title="Re-lock PII vault immediately (auto-locks after <?php echo $unlockRemMin; ?>m)">
+                                        <i class="fa-solid fa-lock" style="font-size: 11.5px; color: #5f6368;"></i> Lock
+                                    </button>
+                                </div>
                             </div>
 
-                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                <div class="dlh-search-wrap">
-                                    <i class="fa-solid fa-magnifying-glass"></i>
-                                    <input type="search" id="dlh_search_input" class="dlh-search" value="<?php echo htmlspecialchars($logSearch ?? ''); ?>" placeholder="Search client, gallery, email..." oninput="applyDlFilters()">
+                            <div class="dlh-bar-row dlh-bar-row-bottom">
+                                <div class="dlh-cluster">
+                                    <select id="dlh_gallery_select" class="dlh-select" aria-label="Filter by client or gallery" onchange="applyDlFilters(true)">
+                                        <option value="">All client galleries</option>
+                                    </select>
+
+                                    <select id="dlh_period_select" class="dlh-select" aria-label="Filter by date range" onchange="applyDlFilters(true)">
+                                        <option value="0">All time</option>
+                                        <option value="1">Today (24h)</option>
+                                        <option value="7">Last 7 days</option>
+                                        <option value="30">Last 30 days</option>
+                                        <option value="90">Last 90 days</option>
+                                    </select>
+
+                                    <select id="dlh_sort_select" class="dlh-select" aria-label="Sort download history" onchange="applyDlFilters(true)">
+                                        <option value="newest">Sort: Newest first</option>
+                                        <option value="oldest">Sort: Oldest first</option>
+                                        <option value="most">Sort: Most downloads</option>
+                                        <option value="alpha">Sort: Client / Gallery A–Z</option>
+                                    </select>
+
+                                    <select id="dlh_per_page_top" class="dlh-select" aria-label="Items per page" onchange="setDlPageSize(this.value)">
+                                        <option value="10" selected>10 / page</option>
+                                        <option value="20">20 / page</option>
+                                        <option value="30">30 / page</option>
+                                        <option value="50">50 / page</option>
+                                    </select>
+
+                                    <button type="button" class="dlh-link-btn" id="dlh_reset_filters_btn" onclick="resetDlFilters()" style="display: none; color: #dc2626; font-weight: 600;">
+                                        Reset filters
+                                    </button>
                                 </div>
-                                <button type="button" class="dlh-btn-ghost" id="btn_toggle_file_nums" onclick="toggleAllFileNumbers()" title="Show or hide downloaded file numbers and package types">
-                                    <i class="fa-regular fa-file-image" style="font-size: 12px;"></i> <span id="lbl_toggle_file_nums">File numbers</span>
-                                </button>
-                                <button type="button" class="dlh-btn-ghost" onclick="openCleanLogsModal()">
-                                    <i class="fa-solid fa-broom" style="font-size: 12px; color: #5f6368;"></i> Clean up
-                                </button>
-                                <button type="button" class="dlh-btn-ghost" onclick="lockDownloadHistoryVault()" title="Re-lock PII vault immediately (auto-locks after <?php echo $unlockRemMin; ?>m)">
-                                    <i class="fa-solid fa-lock" style="font-size: 11.5px; color: #5f6368;"></i> Lock
-                                </button>
+
+                                <div class="dlh-summary-inline">
+                                    <span id="dlh_results_summary">0 galleries</span>
+                                    <span style="color: #d1d5db;">|</span>
+                                    <button type="button" class="dlh-link-btn" onclick="setAllGroupsOpen(true)">Expand galleries</button>
+                                    <span style="color: #d1d5db;">&middot;</span>
+                                    <button type="button" class="dlh-link-btn" onclick="setAllGroupsOpen(false)">Collapse all</button>
+                                </div>
                             </div>
                         </div>
 
@@ -15732,21 +16111,23 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                         <!-- Toast / Status Notice -->
                         <div id="dlh_feedback_banner" style="display: none; margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;"></div>
 
-                        <!-- Quiet Summary & Expand/Collapse Bar -->
-                        <div class="dlh-summary-bar">
-                            <span id="dlh_results_summary">0 galleries</span>
-                            <div style="display: inline-flex; align-items: center; gap: 12px;">
-                                <button type="button" class="dlh-link-btn" id="dlh_reset_filters_btn" onclick="resetDlFilters()" style="display: none; color: #111111; font-weight: 600; text-decoration: underline;">
-                                    Reset filters
-                                </button>
-                                <button type="button" class="dlh-link-btn" onclick="setAllGroupsOpen(true)">Expand all</button>
-                                <span style="color: #d1d5db;">&middot;</span>
-                                <button type="button" class="dlh-link-btn" onclick="setAllGroupsOpen(false)">Collapse all</button>
+                        <!-- Grouped Client / Gallery -> Consolidated Person / PII Accordion List -->
+                        <div id="dlh_groups_root" class="dlh-groups-stack"></div>
+
+                        <!-- Pagination Bar (10, 20, 30, 50s per page) -->
+                        <div id="dlh_pagination_bar" class="dlh-pagination-bar" style="display: none;">
+                            <div id="dlh_page_info">Showing 1–10 of 0</div>
+                            <div class="dlh-page-controls">
+                                <label for="dlh_per_page_bottom" style="font-size: 12px; color: #5f6368; margin-right: 2px;">Rows:</label>
+                                <select id="dlh_per_page_bottom" class="dlh-select" style="height: 30px; font-size: 12px; padding-right: 26px;" onchange="setDlPageSize(this.value)">
+                                    <option value="10" selected>10 / page</option>
+                                    <option value="20">20 / page</option>
+                                    <option value="30">30 / page</option>
+                                    <option value="50">50 / page</option>
+                                </select>
+                                <div id="dlh_page_buttons" style="display: inline-flex; align-items: center; gap: 4px; margin-left: 4px;"></div>
                             </div>
                         </div>
-
-                        <!-- Grouped Client / Gallery Accordion List -->
-                        <div id="dlh_groups_root" class="dlh-groups-stack"></div>
 
                         <!-- Clean Up Download History & Heavy ZIP Cache Modal -->
                         <div id="cgCleanLogsModal" style="position: fixed; inset: 0; background: rgba(17,17,17,0.55); display: none; align-items: center; justify-content: center; z-index: 10000; padding: 16px;">
@@ -15830,9 +16211,15 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             const PAGE_LOAD_CLIENT_MS = Date.now();
                             let activeTier = <?php echo json_encode($logTier ?: 'all'); ?>;
                             let showAllFiles = false;
+                            let currentPage = 1;
+                            let pageSize = 10;
                             const selectedIds = new Set();
                             const openGroupKeys = new Set();
+                            const openPersonKeys = new Set();
+                            const expandedHistoryFullKeys = new Set();
                             let initialOpenSeeded = false;
+                            let lastPersonLookup = new Map();
+                            let lastGalleryLookup = new Map();
 
                             const galleryById = {};
                             const galleryByNormTitle = {};
@@ -15852,6 +16239,14 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     .replace(/>/g, '&gt;')
                                     .replace(/"/g, '&quot;')
                                     .replace(/'/g, '&#39;');
+                            }
+
+                            function computeIdentityKey(r) {
+                                const em = String(r.client_email || '').trim().toLowerCase();
+                                if (em) return 'em_' + em;
+                                const ph = String(r.client_phone || '').replace(/\D+/g, '');
+                                if (ph) return 'ph_' + ph;
+                                return 'nm_' + String(r.client_name || 'guest').trim().toLowerCase();
                             }
 
                             function normalizeIncomingServerLog(r, serverNowSec) {
@@ -15983,6 +16378,11 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 });
                             }
 
+                            /**
+                             * Build Nested Hierarchy:
+                             * Level 1: Gallery Group
+                             * Level 2: Consolidated Person / Email PII (rolls up count + last timestamp + sorted history entries)
+                             */
                             function buildSortedGroups(rows) {
                                 const sortMode = document.getElementById('dlh_sort_select')?.value || 'newest';
                                 const groupMap = new Map();
@@ -15997,6 +16397,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                             album_id: r.album_id,
                                             album_exists: r.album_exists,
                                             rows: [],
+                                            peopleMap: new Map(),
+                                            people: [],
                                             newest_ts: 0,
                                             oldest_ts: Number.MAX_SAFE_INTEGER,
                                             latest_label: r.datetime_label
@@ -16011,11 +16413,64 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     if (r.ts > 0 && r.ts < g.oldest_ts) {
                                         g.oldest_ts = r.ts;
                                     }
+
+                                    const idKey = computeIdentityKey(r);
+                                    const pKey = `${r.gallery_key}::${idKey}`;
+                                    let p = g.peopleMap.get(pKey);
+                                    if (!p) {
+                                        p = {
+                                            key: pKey,
+                                            gallery_key: r.gallery_key,
+                                            gallery_title: r.gallery_title,
+                                            client_name: r.client_name || 'Guest',
+                                            client_email: r.client_email || '',
+                                            client_phone: r.client_phone || '',
+                                            access_tier: r.access_tier,
+                                            email_sent_count: 0,
+                                            newest_ts: 0,
+                                            oldest_ts: Number.MAX_SAFE_INTEGER,
+                                            last_label: r.datetime_label,
+                                            first_label: r.datetime_label,
+                                            entries: []
+                                        };
+                                        g.peopleMap.set(pKey, p);
+                                    }
+                                    p.entries.push(r);
+                                    if (r.email_sent === 1) p.email_sent_count++;
+                                    if (r.access_tier !== 'public_verified') p.access_tier = 'authorized_client';
+                                    if ((p.client_name === 'Guest' || !p.client_name) && r.client_name && r.client_name.toLowerCase() !== 'guest') {
+                                        p.client_name = r.client_name;
+                                    }
+                                    if (!p.client_email && r.client_email) p.client_email = r.client_email;
+                                    if (!p.client_phone && r.client_phone) p.client_phone = r.client_phone;
+                                    if (r.ts >= p.newest_ts) {
+                                        p.newest_ts = r.ts;
+                                        p.last_label = r.datetime_label;
+                                    }
+                                    if (r.ts > 0 && r.ts <= p.oldest_ts) {
+                                        p.oldest_ts = r.ts;
+                                        p.first_label = r.datetime_label;
+                                    }
                                 });
 
                                 const groups = Array.from(groupMap.values());
+                                lastPersonLookup = new Map();
+                                lastGalleryLookup = new Map();
+
                                 groups.forEach(g => {
-                                    g.rows.sort((a, b) => sortMode === 'oldest' ? ((a.ts - b.ts) || (a.id - b.id)) : ((b.ts - a.ts) || (b.id - a.id)));
+                                    g.people = Array.from(g.peopleMap.values());
+                                    g.people.forEach(p => {
+                                        p.entries.sort((a, b) => sortMode === 'oldest' ? ((a.ts - b.ts) || (a.id - b.id)) : ((b.ts - a.ts) || (b.id - a.id)));
+                                        lastPersonLookup.set(p.key, p);
+                                    });
+                                    g.people.sort((a, b) => {
+                                        if (sortMode === 'oldest') return (a.oldest_ts - b.oldest_ts) || a.client_name.localeCompare(b.client_name);
+                                        if (sortMode === 'most') return (b.entries.length - a.entries.length) || (b.newest_ts - a.newest_ts);
+                                        if (sortMode === 'alpha') return a.client_name.localeCompare(b.client_name) || (b.newest_ts - a.newest_ts);
+                                        return (b.newest_ts - a.newest_ts) || a.client_name.localeCompare(b.client_name);
+                                    });
+                                    delete g.peopleMap;
+                                    lastGalleryLookup.set(g.key, g);
                                 });
 
                                 groups.sort((a, b) => {
@@ -16034,6 +16489,145 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 return groups;
                             }
 
+                            /* CSV Builder for InstantConsolidated + History Export (Current View / Per-Gallery / Per-Person) */
+                            function csvCell(val) {
+                                const str = String(val ?? '');
+                                if (/[",\r\n]/.test(str)) {
+                                    return '"' + str.replace(/"/g, '""') + '"';
+                                }
+                                return str;
+                            }
+
+                            function triggerCsvDownload(filename, rows2d) {
+                                const csvBody = '\uFEFF' + rows2d.map(row => row.map(csvCell).join(',')).join('\r\n');
+                                const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = filename;
+                                document.body.appendChild(a);
+                                a.click();
+                                setTimeout(() => {
+                                    document.body.removeChild(a);
+                                    URL.revokeObjectURL(url);
+                                }, 150);
+                            }
+
+                            function buildCsvRowsFromPeople(peopleList, includeIndividualBreakdown) {
+                                const out = [[
+                                    'Gallery / Client',
+                                    'Person',
+                                    'Email',
+                                    'Phone',
+                                    'Access',
+                                    'Total Downloads',
+                                    'Last Downloaded At',
+                                    'First Downloaded At',
+                                    'All Download Timestamps',
+                                    'Files / Packages'
+                                ]];
+                                peopleList.forEach(p => {
+                                    const tierLabel = p.access_tier === 'public_verified' ? 'Guest' : 'Verified Client';
+                                    const tsList = p.entries.map(e => e.datetime_label);
+                                    const pkgSet = Array.from(new Set(p.entries.map(e => e.download_type.replace(/\s*\[Cached\]\s*/gi, '').trim()).filter(Boolean)));
+                                    out.push([
+                                        p.gallery_title,
+                                        p.client_name,
+                                        p.client_email,
+                                        p.client_phone,
+                                        tierLabel,
+                                        p.entries.length,
+                                        p.last_label,
+                                        p.first_label,
+                                        tsList.join(' | '),
+                                        pkgSet.join('; ')
+                                    ]);
+                                });
+                                if (includeIndividualBreakdown && peopleList.length > 0) {
+                                    out.push([]);
+                                    out.push(['--- Detailed Download Timestamp History ---', '', '', '', '', '', '', '', '', '']);
+                                    out.push(['Gallery / Client', 'Person', 'Email', 'Phone', 'Access', 'Download #', 'Downloaded At', 'File / Package', 'Email Receipt', '']);
+                                    peopleList.forEach(p => {
+                                        const tierLabel = p.access_tier === 'public_verified' ? 'Guest' : 'Verified Client';
+                                        const total = p.entries.length;
+                                        p.entries.forEach((e, idx) => {
+                                            out.push([
+                                                p.gallery_title,
+                                                p.client_name,
+                                                p.client_email,
+                                                p.client_phone,
+                                                tierLabel,
+                                                total - idx,
+                                                e.datetime_label,
+                                                e.download_type.replace(/\s*\[Cached\]\s*/gi, '').trim(),
+                                                e.email_sent === 1 ? 'Yes' : 'Direct',
+                                                ''
+                                            ]);
+                                        });
+                                    });
+                                }
+                                return out;
+                            }
+
+                            window.exportCurrentFilteredCsv = function() {
+                                const groups = buildSortedGroups(getFilteredRows());
+                                const allPeople = [];
+                                groups.forEach(g => g.people.forEach(p => allPeople.push(p)));
+                                if (allPeople.length === 0) {
+                                    showFeedback('No matching download records to export.', true);
+                                    return;
+                                }
+                                const stamp = new Date().toISOString().slice(0, 10);
+                                triggerCsvDownload(`falhen_download_history_${stamp}.csv`, buildCsvRowsFromPeople(allPeople, true));
+                            };
+
+                            window.exportGalleryCsv = function(gKey, ev) {
+                                if (ev) ev.stopPropagation();
+                                const g = lastGalleryLookup.get(gKey);
+                                if (!g || !g.people.length) return;
+                                const slug = g.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 42) || 'gallery';
+                                triggerCsvDownload(`falhen_${slug}_downloads.csv`, buildCsvRowsFromPeople(g.people, true));
+                            };
+
+                            window.exportPersonCsv = function(pKey, ev) {
+                                if (ev) ev.stopPropagation();
+                                const p = lastPersonLookup.get(pKey);
+                                if (!p) return;
+                                const slug = (p.client_email || p.client_name || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 36);
+                                triggerCsvDownload(`falhen_${slug}_history.csv`, buildCsvRowsFromPeople([p], true));
+                            };
+
+                            window.setDlPageSize = function(val) {
+                                const n = Number(val);
+                                pageSize = [10, 20, 30, 50].includes(n) ? n : 10;
+                                const topSel = document.getElementById('dlh_per_page_top');
+                                const botSel = document.getElementById('dlh_per_page_bottom');
+                                if (topSel) topSel.value = String(pageSize);
+                                if (botSel) botSel.value = String(pageSize);
+                                currentPage = 1;
+                                animatePageSwap(() => applyDlFilters(false));
+                            };
+
+                            window.goToDlPage = function(pageNum) {
+                                currentPage = Number(pageNum) || 1;
+                                animatePageSwap(() => applyDlFilters(false));
+                            };
+
+                            function animatePageSwap(renderFn) {
+                                const root = document.getElementById('dlh_groups_root');
+                                if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                                    renderFn();
+                                    return;
+                                }
+                                root.classList.add('is-swapping');
+                                requestAnimationFrame(() => {
+                                    renderFn();
+                                    requestAnimationFrame(() => {
+                                        root.classList.remove('is-swapping');
+                                    });
+                                });
+                            }
+
                             window.setDlTierFilter = function(tier) {
                                 activeTier = tier;
                                 document.querySelectorAll('[data-dlh-seg]').forEach(b => {
@@ -16042,7 +16636,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 document.querySelectorAll('[data-dlh-kpi]').forEach(c => {
                                     c.classList.toggle('is-active', c.getAttribute('data-dlh-kpi') === tier);
                                 });
-                                applyDlFilters();
+                                applyDlFilters(true);
                             };
 
                             window.resetDlFilters = function() {
@@ -16067,28 +16661,66 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 if (lbl) lbl.textContent = showAllFiles ? 'Hide file numbers' : 'File numbers';
                             };
 
-                            window.revealSingleRowFile = function(btnEl) {
-                                const rowEl = btnEl ? btnEl.closest('.dlh-row') : null;
+                            window.revealSingleRowFile = function(btnEl, ev) {
+                                if (ev) ev.stopPropagation();
+                                const rowEl = btnEl ? btnEl.closest('.dlh-hist-row') : null;
                                 if (rowEl) rowEl.classList.add('show-row-file');
                             };
 
-                            window.toggleDlGroupOpen = function(key, ev) {
+                            /* Smooth in-place DOM toggle so CSS Grid 0fr <-> 1fr animates seamlessly on both open & close */
+                            window.toggleDlGroupOpen = function(key, cardEl, ev) {
                                 if (ev && (ev.target.closest('input') || ev.target.closest('a') || ev.target.closest('button'))) {
                                     return;
                                 }
-                                if (openGroupKeys.has(key)) openGroupKeys.delete(key);
-                                else openGroupKeys.add(key);
-                                applyDlFilters();
+                                const nextOpen = !openGroupKeys.has(key);
+                                if (nextOpen) openGroupKeys.add(key);
+                                else openGroupKeys.delete(key);
+                                if (cardEl) {
+                                    cardEl.classList.toggle('is-open', nextOpen);
+                                    const head = cardEl.querySelector('.dlh-group-head');
+                                    if (head) head.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+                                }
+                            };
+
+                            window.toggleDlPersonHistory = function(pKey, blockEl, ev) {
+                                if (ev && (ev.target.closest('input') || ev.target.closest('a') || ev.target.closest('button'))) {
+                                    return;
+                                }
+                                const nextOpen = !openPersonKeys.has(pKey);
+                                if (nextOpen) openPersonKeys.add(pKey);
+                                else openPersonKeys.delete(pKey);
+                                if (blockEl) {
+                                    blockEl.classList.toggle('is-history-open', nextOpen);
+                                    const sum = blockEl.querySelector('.dlh-person-summary');
+                                    if (sum) sum.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+                                }
+                            };
+
+                            window.expandFullPersonHistory = function(pKey, ev) {
+                                if (ev) ev.stopPropagation();
+                                expandedHistoryFullKeys.add(pKey);
+                                openPersonKeys.add(pKey);
+                                applyDlFilters(false);
                             };
 
                             window.setAllGroupsOpen = function(openState) {
                                 if (!openState) {
                                     openGroupKeys.clear();
+                                    openPersonKeys.clear();
                                 } else {
                                     buildSortedGroups(getFilteredRows()).forEach(g => openGroupKeys.add(g.key));
                                 }
                                 initialOpenSeeded = true;
-                                applyDlFilters();
+                                document.querySelectorAll('.dlh-group-card[data-gkey]').forEach(el => {
+                                    const k = el.getAttribute('data-gkey');
+                                    const on = openGroupKeys.has(k);
+                                    el.classList.toggle('is-open', on);
+                                });
+                                if (!openState) {
+                                    document.querySelectorAll('.dlh-person-block.is-history-open').forEach(el => {
+                                        el.classList.remove('is-history-open');
+                                    });
+                                }
                             };
 
                             function updateBulkBar() {
@@ -16096,7 +16728,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 const lbl = document.getElementById('dlh_selected_label');
                                 if (!bar || !lbl) return;
                                 const cnt = selectedIds.size;
-                                lbl.textContent = `${cnt} selected`;
+                                lbl.textContent = `${cnt} download ${cnt === 1 ? 'entry' : 'entries'} selected`;
                                 bar.style.display = cnt > 0 ? 'flex' : 'none';
                             }
 
@@ -16104,7 +16736,20 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 if (checked) selectedIds.add(id);
                                 else selectedIds.delete(id);
                                 updateBulkBar();
-                                applyDlFilters();
+                                applyDlFilters(false);
+                            };
+
+                            window.toggleDlPersonSelectAll = function(pKey, checked) {
+                                const p = lastPersonLookup.get(pKey);
+                                if (!p) return;
+                                p.entries.forEach(r => {
+                                    if (r.id > 0) {
+                                        if (checked) selectedIds.add(r.id);
+                                        else selectedIds.delete(r.id);
+                                    }
+                                });
+                                updateBulkBar();
+                                applyDlFilters(false);
                             };
 
                             window.toggleDlGroupSelectAll = function(groupKey, checked) {
@@ -16115,19 +16760,19 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     }
                                 });
                                 updateBulkBar();
-                                applyDlFilters();
+                                applyDlFilters(false);
                             };
 
                             window.selectAllVisibleLogs = function() {
                                 getFilteredRows().forEach(r => { if (r.id > 0) selectedIds.add(r.id); });
                                 updateBulkBar();
-                                applyDlFilters();
+                                applyDlFilters(false);
                             };
 
                             window.clearSelectedLogs = function() {
                                 selectedIds.clear();
                                 updateBulkBar();
-                                applyDlFilters();
+                                applyDlFilters(false);
                             };
 
                             function showFeedback(msg, isError) {
@@ -16140,7 +16785,52 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 setTimeout(() => { el.style.display = 'none'; }, 4800);
                             }
 
-                            window.applyDlFilters = function() {
+                            function renderPaginationControls(totalPeople, totalGalleries, totalRawRows) {
+                                const bar = document.getElementById('dlh_pagination_bar');
+                                const info = document.getElementById('dlh_page_info');
+                                const btns = document.getElementById('dlh_page_buttons');
+                                if (!bar || !info || !btns) return;
+
+                                if (totalPeople === 0) {
+                                    bar.style.display = 'none';
+                                    return;
+                                }
+                                bar.style.display = 'flex';
+                                const totalPages = Math.max(1, Math.ceil(totalPeople / pageSize));
+                                if (currentPage > totalPages) currentPage = totalPages;
+                                if (currentPage < 1) currentPage = 1;
+
+                                const startIdx = (currentPage - 1) * pageSize + 1;
+                                const endIdx = Math.min(currentPage * pageSize, totalPeople);
+                                info.textContent = `Showing ${startIdx}–${endIdx} of ${totalPeople.toLocaleString()} ${totalPeople === 1 ? 'person' : 'people'} across ${totalGalleries.toLocaleString()} ${totalGalleries === 1 ? 'gallery' : 'galleries'} (${totalRawRows.toLocaleString()} ${totalRawRows === 1 ? 'download' : 'downloads'})`;
+
+                                const pageItems = [];
+                                pageItems.push(`<button type="button" class="dlh-page-btn" ${currentPage <= 1 ? 'disabled' : ''} onclick="goToDlPage(${currentPage - 1})" aria-label="Previous page">&lsaquo; Prev</button>`);
+
+                                const maxVisible = 5;
+                                let pStart = Math.max(1, currentPage - 2);
+                                let pEnd = Math.min(totalPages, pStart + maxVisible - 1);
+                                if (pEnd - pStart < maxVisible - 1) {
+                                    pStart = Math.max(1, pEnd - maxVisible + 1);
+                                }
+                                if (pStart > 1) {
+                                    pageItems.push(`<button type="button" class="dlh-page-btn" onclick="goToDlPage(1)">1</button>`);
+                                    if (pStart > 2) pageItems.push(`<span style="padding: 0 3px; color: #9ca3af;">&hellip;</span>`);
+                                }
+                                for (let p = pStart; p <= pEnd; p++) {
+                                    pageItems.push(`<button type="button" class="dlh-page-btn ${p === currentPage ? 'is-current' : ''}" onclick="goToDlPage(${p})">${p}</button>`);
+                                }
+                                if (pEnd < totalPages) {
+                                    if (pEnd < totalPages - 1) pageItems.push(`<span style="padding: 0 3px; color: #9ca3af;">&hellip;</span>`);
+                                    pageItems.push(`<button type="button" class="dlh-page-btn" onclick="goToDlPage(${totalPages})">${totalPages}</button>`);
+                                }
+
+                                pageItems.push(`<button type="button" class="dlh-page-btn" ${currentPage >= totalPages ? 'disabled' : ''} onclick="goToDlPage(${currentPage + 1})" aria-label="Next page">Next &rsaquo;</button>`);
+                                btns.innerHTML = pageItems.join('');
+                            }
+
+                            window.applyDlFilters = function(resetPage) {
+                                if (resetPage) currentPage = 1;
                                 syncExportCsvHref();
 
                                 const galleryVal = document.getElementById('dlh_gallery_select')?.value || '';
@@ -16151,12 +16841,43 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 const rows = getFilteredRows();
                                 const groups = buildSortedGroups(rows);
 
+                                // Flatten consolidated PII rows in sorted gallery order for 10 / 20 / 30 / 50 pagination
+                                const flatPeople = [];
+                                groups.forEach(g => {
+                                    g.people.forEach(p => {
+                                        flatPeople.push({ group: g, person: p });
+                                    });
+                                });
+
+                                const totalPeopleRecords = flatPeople.length;
+                                const totalPages = Math.max(1, Math.ceil(totalPeopleRecords / pageSize));
+                                if (currentPage > totalPages) currentPage = totalPages;
+                                if (currentPage < 1) currentPage = 1;
+
+                                const sliceStart = (currentPage - 1) * pageSize;
+                                const pagePeopleSlice = flatPeople.slice(sliceStart, sliceStart + pageSize);
+
+                                // Re-assemble visible Gallery cards for the active page while preserving full gallery stats in each header
+                                const pageGroupsMap = new Map();
+                                pagePeopleSlice.forEach(item => {
+                                    let pg = pageGroupsMap.get(item.group.key);
+                                    if (!pg) {
+                                        pg = {
+                                            meta: item.group,
+                                            visiblePeople: []
+                                        };
+                                        pageGroupsMap.set(item.group.key, pg);
+                                    }
+                                    pg.visiblePeople.push(item.person);
+                                });
+                                const pageGroups = Array.from(pageGroupsMap.values());
+
                                 if (!initialOpenSeeded) {
-                                    groups.slice(0, 5).forEach(g => openGroupKeys.add(g.key));
+                                    pageGroups.slice(0, 5).forEach(pg => openGroupKeys.add(pg.meta.key));
                                     initialOpenSeeded = true;
                                 }
                                 if (galleryVal || q) {
-                                    groups.slice(0, 10).forEach(g => openGroupKeys.add(g.key));
+                                    pageGroups.forEach(pg => openGroupKeys.add(pg.meta.key));
                                 }
 
                                 const hasActiveFilter = activeTier !== 'all' || !!galleryVal || periodDays > 0 || sortMode !== 'newest' || !!q;
@@ -16165,18 +16886,20 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
 
                                 const sumEl = document.getElementById('dlh_results_summary');
                                 if (sumEl) {
-                                    const uniquePeople = new Set(rows.map(r => (r.client_email || r.client_name).toLowerCase()).filter(Boolean)).size;
+                                    const uniqueIdentities = new Set(rows.map(r => computeIdentityKey(r))).size;
                                     sumEl.textContent = rows.length === 0
                                         ? '0 downloads'
-                                        : `${groups.length.toLocaleString()} ${groups.length === 1 ? 'client gallery' : 'client galleries'} · ${rows.length.toLocaleString()} ${rows.length === 1 ? 'download' : 'downloads'} · ${uniquePeople.toLocaleString()} ${uniquePeople === 1 ? 'person' : 'people'}`;
+                                        : `${groups.length.toLocaleString()} ${groups.length === 1 ? 'gallery' : 'galleries'} · ${uniqueIdentities.toLocaleString()} ${uniqueIdentities === 1 ? 'person' : 'people'} · ${rows.length.toLocaleString()} ${rows.length === 1 ? 'download' : 'downloads'}`;
                                 }
+
+                                renderPaginationControls(totalPeopleRecords, groups.length, rows.length);
 
                                 const root = document.getElementById('dlh_groups_root');
                                 if (!root) return;
                                 root.classList.toggle('dlh-show-files', showAllFiles);
 
-                                if (groups.length === 0) {
-                                    root.innerHTML = `<div style="background: #ffffff; border: 1px solid #e8e8e8; border-radius: 10px; padding: 38px 20px; text-align: center; color: #5f6368; font-size: 13.5px;">${
+                                if (pageGroups.length === 0) {
+                                    root.innerHTML = `<div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 38px 20px; text-align: center; color: #5f6368; font-size: 13.5px;">${
                                         ALL_LOGS.length === 0
                                             ? 'No gallery downloads recorded yet.'
                                             : 'No download records match your active filter.'
@@ -16184,7 +16907,8 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     return;
                                 }
 
-                                root.innerHTML = groups.map(g => {
+                                root.innerHTML = pageGroups.map(pg => {
+                                    const g = pg.meta;
                                     const isOpen = openGroupKeys.has(g.key);
                                     const selectableRows = g.rows.filter(r => r.id > 0);
                                     const allGroupSelected = selectableRows.length > 0 && selectableRows.every(r => selectedIds.has(r.id));
@@ -16194,52 +16918,120 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         ? `<a href="index.php?section=client_galleries&edit_id=${g.album_id}" class="dlh-group-title" style="text-decoration: none;" title="Edit gallery">${esc(g.title)}</a>`
                                         : `<span class="dlh-group-title">${esc(g.title)}</span>`;
 
-                                    const rowsHtml = isOpen ? g.rows.map(r => {
-                                        const isSel = selectedIds.has(r.id);
-                                        const isGuest = r.access_tier === 'public_verified';
+                                    const peopleHtml = pg.visiblePeople.map(p => {
+                                        const isPersonOpen = openPersonKeys.has(p.key);
+                                        const personSelectable = p.entries.filter(r => r.id > 0);
+                                        const allPersonSelected = personSelectable.length > 0 && personSelectable.every(r => selectedIds.has(r.id));
+                                        const isGuest = p.access_tier === 'public_verified';
+                                        const dlCount = p.entries.length;
+                                        const initial = (p.client_name || p.client_email || 'G').trim().charAt(0).toUpperCase();
+
                                         const contacts = [];
-                                        if (r.client_email) contacts.push(`<a href="mailto:${esc(r.client_email)}">${esc(r.client_email)}</a>`);
-                                        if (r.client_phone) contacts.push(`<span>${esc(r.client_phone)}</span>`);
+                                        if (p.client_email) contacts.push(`<a href="mailto:${esc(p.client_email)}">${esc(p.client_email)}</a>`);
+                                        if (p.client_phone) contacts.push(`<span>${esc(p.client_phone)}</span>`);
 
-                                        const cleanFileLabel = r.download_type.replace(/\s*\[Cached\]\s*/gi, '').trim();
+                                        const showAllHistory = expandedHistoryFullKeys.has(p.key);
+                                        const HISTORY_CAP = 15;
+                                        const visibleEntries = showAllHistory ? p.entries : p.entries.slice(0, HISTORY_CAP);
+                                        const hiddenHistoryCount = Math.max(0, p.entries.length - visibleEntries.length);
 
-                                        return `
-                                            <div class="dlh-row ${isSel ? 'is-selected' : ''}">
-                                                <div class="dlh-row-left">
-                                                    ${r.id > 0 ? `<input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleDlRowSelect(${r.id}, this.checked)" aria-label="Select download" style="width: 15px; height: 15px; accent-color: #111111; cursor: pointer; flex-shrink: 0;">` : ''}
-                                                    <div class="dlh-person-info">
-                                                        <span class="dlh-person-name">${esc(r.client_name)}</span>
-                                                        <span class="dlh-pill ${isGuest ? 'dlh-pill-guest' : 'dlh-pill-client'}">${isGuest ? 'Guest' : 'Client'}</span>
-                                                        ${contacts.length > 0 ? `<span class="dlh-person-contact">${contacts.join(' &middot; ')}</span>` : ''}
+                                        const historyRowsHtml = visibleEntries.map((e, idx) => {
+                                            const isEntrySel = selectedIds.has(e.id);
+                                            const cleanFileLabel = e.download_type.replace(/\s*\[Cached\]\s*/gi, '').trim();
+                                            const dispNum = sortMode === 'oldest' ? (idx + 1) : (dlCount - idx);
+                                            return `
+                                                <div class="dlh-hist-row">
+                                                    <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                                                        ${e.id > 0 ? `<input type="checkbox" ${isEntrySel ? 'checked' : ''} onchange="toggleDlRowSelect(${e.id}, this.checked)" aria-label="Select download #${dispNum}" style="width: 14px; height: 14px; accent-color: #111111; cursor: pointer;">` : ''}
+                                                        <span class="dlh-hist-idx">#${dispNum}</span>
+                                                        <span style="color: #111111; font-weight: 500;">${esc(e.datetime_label)}</span>
+                                                        ${e.email_sent === 1 ? `<span style="font-size: 11px; color: #5f6368;">&middot; Emailed</span>` : ''}
+                                                    </div>
+                                                    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                                                        ${cleanFileLabel ? `
+                                                            <span class="dlh-file-chip" title="${esc(cleanFileLabel)}">${esc(cleanFileLabel)}</span>
+                                                            <button type="button" class="dlh-file-peek-btn" onclick="revealSingleRowFile(this, event)" title="Show file number or package">File</button>
+                                                        ` : ''}
+                                                        ${e.id > 0 ? `<button type="button" class="dlh-row-del" title="Remove this timestamp" onclick="deleteSingleDownloadLog(${e.id}, event)"><i class="fa-solid fa-xmark"></i></button>` : ''}
                                                     </div>
                                                 </div>
-                                                <div class="dlh-row-right">
-                                                    ${cleanFileLabel ? `
-                                                        <span class="dlh-file-chip" title="${esc(cleanFileLabel)}">${esc(cleanFileLabel)}</span>
-                                                        <button type="button" class="dlh-file-peek-btn" onclick="revealSingleRowFile(this)" title="Show file number or package">File</button>
-                                                    ` : ''}
-                                                    <span class="dlh-timestamp">${esc(r.datetime_label)}</span>
-                                                    ${r.id > 0 ? `<button type="button" class="dlh-row-del" title="Remove entry" onclick="deleteSingleDownloadLog(${r.id})"><i class="fa-solid fa-xmark"></i></button>` : ''}
+                                            `;
+                                        }).join('');
+
+                                        const personIdsJson = JSON.stringify(personSelectable.map(r => r.id));
+
+                                        return `
+                                            <div class="dlh-person-block ${allPersonSelected ? 'is-selected' : ''} ${isPersonOpen ? 'is-history-open' : ''}">
+                                                <div class="dlh-person-summary" role="button" tabindex="0" aria-expanded="${isPersonOpen ? 'true' : 'false'}" onclick="toggleDlPersonHistory('${esc(p.key)}', this.parentElement, event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDlPersonHistory('${esc(p.key)}', this.parentElement, event);}">
+                                                    <div class="dlh-person-left">
+                                                        ${personSelectable.length > 0 ? `<input type="checkbox" ${allPersonSelected ? 'checked' : ''} onchange="toggleDlPersonSelectAll('${esc(p.key)}', this.checked)" aria-label="Select all ${dlCount} downloads by ${esc(p.client_name)}" style="width: 15px; height: 15px; accent-color: #111111; cursor: pointer; flex-shrink: 0;">` : ''}
+                                                        <span class="dlh-avatar">${esc(initial)}</span>
+                                                        <div class="dlh-person-stack">
+                                                            <div class="dlh-person-top">
+                                                                <span class="dlh-person-name">${esc(p.client_name)}</span>
+                                                                <span class="dlh-pill ${isGuest ? 'dlh-pill-guest' : 'dlh-pill-client'}">${isGuest ? 'Guest' : 'Client'}</span>
+                                                            </div>
+                                                            ${contacts.length > 0 ? `<div class="dlh-person-contact">${contacts.join(' &middot; ')}</div>` : ''}
+                                                        </div>
+                                                    </div>
+                                                    <div class="dlh-person-right">
+                                                        <span class="dlh-count-badge ${dlCount > 1 ? 'dlh-count-badge-strong' : ''}" title="${dlCount} total downloads by this person">${dlCount.toLocaleString()} ${dlCount === 1 ? 'download' : 'downloads'}</span>
+                                                        <span class="dlh-last-ts"><span style="color: #6b7280;">Last:</span> <strong>${esc(p.last_label)}</strong></span>
+                                                        <button type="button" class="dlh-icon-btn" onclick="exportPersonCsv('${esc(p.key)}', event)" title="Export this person's download history (CSV)">
+                                                            <i class="fa-solid fa-download" style="font-size: 10px;"></i> CSV
+                                                        </button>
+                                                        ${personSelectable.length > 0 ? `<button type="button" class="dlh-row-del" title="Remove ${dlCount === 1 ? 'record' : ('all ' + dlCount + ' records for this person')}" onclick='deletePersonLogs(${personIdsJson}, ${JSON.stringify(p.client_name)}, event)'><i class="fa-solid fa-xmark"></i></button>` : ''}
+                                                        <i class="fa-solid fa-chevron-down dlh-person-chevron" aria-hidden="true"></i>
+                                                    </div>
+                                                </div>
+                                                <div class="dlh-person-collapse">
+                                                    <div class="dlh-collapse-inner">
+                                                        <div class="dlh-history-drawer">
+                                                            <div class="dlh-history-head">
+                                                                <span>Download history &middot; ${dlCount.toLocaleString()} ${dlCount === 1 ? 'timestamp' : 'timestamps'}</span>
+                                                                <button type="button" class="dlh-link-btn" style="font-size: 11.5px; font-weight: 600;" onclick="exportPersonCsv('${esc(p.key)}', event)">Export person CSV</button>
+                                                            </div>
+                                                            ${historyRowsHtml}
+                                                            ${hiddenHistoryCount > 0 ? `
+                                                                <div style="padding-top: 6px;">
+                                                                    <button type="button" class="dlh-link-btn" style="font-size: 12px; font-weight: 600; color: #111111;" onclick="expandFullPersonHistory('${esc(p.key)}', event)">
+                                                                        Show all ${dlCount.toLocaleString()} timestamps (+${hiddenHistoryCount} more)
+                                                                    </button>
+                                                                </div>
+                                                            ` : ''}
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             </div>
                                         `;
-                                    }).join('') : '';
+                                    }).join('');
+
+                                    const isPartialSlice = pg.visiblePeople.length < g.people.length;
+                                    const peopleBadgeText = isPartialSlice
+                                        ? `${pg.visiblePeople.length} of ${g.people.length} people`
+                                        : `${g.people.length.toLocaleString()} ${g.people.length === 1 ? 'person' : 'people'}`;
 
                                     return `
-                                        <div class="dlh-group-card ${isOpen ? 'is-open' : ''}">
-                                            <div class="dlh-group-head" onclick="toggleDlGroupOpen('${esc(g.key)}', event)">
+                                        <div class="dlh-group-card ${isOpen ? 'is-open' : ''}" data-gkey="${esc(g.key)}">
+                                            <div class="dlh-group-head" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="toggleDlGroupOpen('${esc(g.key)}', this.parentElement, event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDlGroupOpen('${esc(g.key)}', this.parentElement, event);}">
                                                 <div class="dlh-group-title-wrap">
                                                     ${selectableRows.length > 0 ? `<input type="checkbox" ${allGroupSelected ? 'checked' : ''} onchange="toggleDlGroupSelectAll('${esc(g.key)}', this.checked)" aria-label="Select all downloads for ${esc(g.title)}" style="width: 15px; height: 15px; accent-color: #111111; cursor: pointer; flex-shrink: 0;">` : ''}
                                                     ${titleHtml}
                                                     ${showOwnerSub ? `<span class="dlh-group-owner">&middot; ${esc(g.owner)}</span>` : ''}
                                                 </div>
                                                 <div class="dlh-group-meta">
-                                                    <span class="dlh-group-latest">Latest ${esc(g.latest_label)}</span>
+                                                    <span class="dlh-group-latest">Last ${esc(g.latest_label)}</span>
+                                                    <span style="color: #6b7280;">${esc(peopleBadgeText)}</span>
                                                     <span class="dlh-count-badge">${g.rows.length.toLocaleString()} ${g.rows.length === 1 ? 'download' : 'downloads'}</span>
+                                                    <button type="button" class="dlh-icon-btn" onclick="exportGalleryCsv('${esc(g.key)}', event)" title="Export CSV for ${esc(g.title)}">
+                                                        <i class="fa-solid fa-download" style="font-size: 10px;"></i> CSV
+                                                    </button>
                                                     <i class="fa-solid fa-chevron-down dlh-chevron" aria-hidden="true"></i>
                                                 </div>
                                             </div>
-                                            <div class="dlh-group-rows">${rowsHtml}</div>
+                                            <div class="dlh-collapse">
+                                                <div class="dlh-collapse-inner">${peopleHtml}</div>
+                                            </div>
                                         </div>
                                     `;
                                 }).join('');
@@ -16259,8 +17051,9 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                 window.location.reload();
                             };
 
-                            window.deleteSingleDownloadLog = async function(id) {
-                                if (!confirm('Remove this download record?')) return;
+                            window.deleteSingleDownloadLog = async function(id, ev) {
+                                if (ev) ev.stopPropagation();
+                                if (!confirm('Remove this download timestamp?')) return;
                                 try {
                                     const fd = new FormData();
                                     fd.append('action', 'clean_download_logs');
@@ -16274,13 +17067,44 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         rebuildGallerySelectOptions();
                                         updateGlobalCounts();
                                         updateBulkBar();
-                                        applyDlFilters();
+                                        applyDlFilters(false);
                                         showFeedback(data.message || 'Entry removed.', false);
                                     } else {
                                         showFeedback(data.message || 'Could not remove entry.', true);
                                     }
                                 } catch (e) {
                                     showFeedback('Network error while deleting record.', true);
+                                }
+                            };
+
+                            window.deletePersonLogs = async function(idsArr, personName, ev) {
+                                if (ev) ev.stopPropagation();
+                                if (!Array.isArray(idsArr) || idsArr.length === 0) return;
+                                const label = idsArr.length === 1
+                                    ? `Remove this download record for ${personName}?`
+                                    : `Remove all ${idsArr.length} download records for ${personName} in this gallery?`;
+                                if (!confirm(label)) return;
+                                try {
+                                    const fd = new FormData();
+                                    fd.append('action', 'clean_download_logs');
+                                    fd.append('mode', 'delete_selected');
+                                    fd.append('ids', JSON.stringify(idsArr));
+                                    const data = await runAdminLogsApi(fd);
+                                    if (data.locked) { window.location.reload(); return; }
+                                    if (data.success) {
+                                        const delSet = new Set(idsArr);
+                                        ALL_LOGS = ALL_LOGS.filter(r => !delSet.has(r.id));
+                                        idsArr.forEach(i => selectedIds.delete(i));
+                                        rebuildGallerySelectOptions();
+                                        updateGlobalCounts();
+                                        updateBulkBar();
+                                        applyDlFilters(false);
+                                        showFeedback(data.message || 'Records removed.', false);
+                                    } else {
+                                        showFeedback(data.message || 'Could not remove records.', true);
+                                    }
+                                } catch (e) {
+                                    showFeedback('Network error while deleting records.', true);
                                 }
                             };
 
@@ -16302,7 +17126,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         rebuildGallerySelectOptions();
                                         updateGlobalCounts();
                                         updateBulkBar();
-                                        applyDlFilters();
+                                        applyDlFilters(false);
                                         showFeedback(data.message || 'Selected entries deleted.', false);
                                     } else {
                                         showFeedback(data.message || 'Could not delete selected entries.', true);
@@ -16324,7 +17148,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                     if (!r.album_exists || r.album_id <= 0) {
                                         unlinked++;
                                     }
-                                    const key = (em || r.client_name.toLowerCase()) + '|' + r.gallery_key;
+                                    const key = computeIdentityKey(r) + '|' + r.gallery_key;
                                     if (seenMap[key] !== undefined && r.ts > 0 && seenMap[key] > 0 && Math.abs(r.ts - seenMap[key]) <= 1800) {
                                         dupes++;
                                     } else {
@@ -16387,7 +17211,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         rebuildGallerySelectOptions();
                                         updateGlobalCounts();
                                         updateBulkBar();
-                                        applyDlFilters();
+                                        applyDlFilters(true);
                                         showFeedback('✓ ' + (data.message || 'History cleaned.'), false);
                                     } else {
                                         alert(data.message || 'Cleanup failed.');
@@ -16420,7 +17244,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         rebuildGallerySelectOptions();
                                         updateGlobalCounts();
                                         updateBulkBar();
-                                        applyDlFilters();
+                                        applyDlFilters(true);
                                         showFeedback('✓ Download history cleared.', false);
                                     } else {
                                         alert(data.message || 'Could not clear history.');
