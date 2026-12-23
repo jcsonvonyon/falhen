@@ -116,32 +116,19 @@ function isClientAuthorizedForFolder(string $email, int $albumId, string $albumT
 }
 
 /**
- * Helper to append an audit entry to config/downloads_log.json
+ * Log verified client download event cleanly to MySQL (no redundant config/downloads_log.json disk rewrite)
  */
 function logClientDownloadEvent(array $entry): void {
-    $logFile = __DIR__ . '/../config/downloads_log.json';
-    $logs = file_exists($logFile) ? @json_decode(file_get_contents($logFile), true) : [];
-    if (!is_array($logs)) {
-        $logs = [];
-    }
-    $logs[] = array_merge($entry, [
-        'time' => date('Y-m-d H:i:s'),
-        'ip'   => $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
-    ]);
-    @file_put_contents($logFile, json_encode(array_slice($logs, -250), JSON_PRETTY_PRINT));
-
     if (function_exists('logClientDownload')) {
         logClientDownload([
-            'client_name'     => $entry['name'] ?? ($entry['client_name'] ?? 'Client'),
-            'client_email'    => $entry['email'] ?? ($entry['client_email'] ?? ''),
-            'client_phone'    => $entry['phone'] ?? ($entry['client_phone'] ?? ''),
-            'organization'    => $entry['organization'] ?? null,
-            'download_reason' => $entry['download_reason'] ?? null,
-            'access_tier'     => $entry['access_tier'] ?? 'authorized_client',
-            'email_sent'      => !empty($entry['email_sent']) ? 1 : 0,
-            'album_id'        => (int)($entry['album_id'] ?? 0),
-            'album_title'     => $entry['album_title'] ?? 'Gallery',
-            'download_type'   => $entry['event'] ?? ($entry['status'] ?? 'Verification Code Requested')
+            'client_name'   => $entry['name'] ?? ($entry['client_name'] ?? 'Client'),
+            'client_email'  => $entry['email'] ?? ($entry['client_email'] ?? ''),
+            'client_phone'  => $entry['phone'] ?? ($entry['client_phone'] ?? ''),
+            'access_tier'   => $entry['access_tier'] ?? 'authorized_client',
+            'email_sent'    => !empty($entry['email_sent']) ? 1 : 0,
+            'album_id'      => (int)($entry['album_id'] ?? 0),
+            'album_title'   => $entry['album_title'] ?? 'Gallery',
+            'download_type' => $entry['event'] ?? ($entry['status'] ?? 'Full Gallery ZIP')
         ]);
     }
 }

@@ -1029,60 +1029,98 @@ function saveSiteSettings($newSettings)
 }
 
 /**
- * Log client download activity into MySQL database and append-only local telemetry stream
+ * Log client download activity into MySQL database (with 15-minute duplicate ZIP coalescing)
+ * and fallback-only local telemetry stream when MySQL is unavailable.
  */
 function logClientDownload($data)
 {
     $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
     $logged = false;
+
+    $clientName  = trim((string) ($data['client_name'] ?? 'Client')) ?: 'Client';
+    $clientEmail = strtolower(trim((string) ($data['client_email'] ?? '')));
+    $clientPhone = trim((string) ($data['client_phone'] ?? ''));
+    $accessTier  = ($data['access_tier'] ?? 'authorized_client') === 'public_verified' ? 'public_verified' : 'authorized_client';
+    $emailSent   = !empty($data['email_sent']) ? 1 : 0;
+    $albumId     = (int) ($data['album_id'] ?? 0);
+    $albumTitle  = trim((string) ($data['album_title'] ?? 'Gallery')) ?: 'Gallery';
+    $dlType      = trim((string) ($data['download_type'] ?? 'ZIP Archive')) ?: 'ZIP Archive';
+    $ipAddr      = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+    $isSingleImg = (stripos($dlType, 'Single Photo') === 0);
+
     if ($pdo) {
         try {
-            $stmt = $pdo->prepare("INSERT INTO `client_download_logs` 
-                (`client_name`, `client_email`, `client_phone`, `organization`, `download_reason`, `access_tier`, `email_sent`, `batch_id`, `album_id`, `album_title`, `download_type`, `ip_address`, `user_agent`)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            // Coalesce rapid duplicate OTP + ZIP stream or browser retry events within 15 minutes
+            if (!$isSingleImg && $clientEmail !== '' && $albumId > 0) {
+                $dupStmt = $pdo->prepare(
+                    "SELECT `id`, `download_type`, `email_sent`
+                     FROM `client_download_logs`
+                     WHERE `client_email` = ? AND `album_id` = ?
+                       AND `downloaded_at` >= (NOW() - INTERVAL 15 MINUTE)
+                       AND `download_type` NOT LIKE 'Single Photo%'
+                     ORDER BY `id` DESC LIMIT 1"
+                );
+                $dupStmt->execute([$clientEmail, $albumId]);
+                $existing = $dupStmt->fetch(PDO::FETCH_ASSOC);
+                if ($existing && !empty($existing['id'])) {
+                    $mergedSent = max((int) $existing['email_sent'], $emailSent);
+                    $mergedType = (stripos($dlType, 'ZIP') !== false) ? $dlType : ($existing['download_type'] ?: $dlType);
+                    $updStmt = $pdo->prepare(
+                        "UPDATE `client_download_logs`
+                         SET `downloaded_at` = CURRENT_TIMESTAMP,
+                             `email_sent` = ?,
+                             `download_type` = ?,
+                             `client_name` = COALESCE(NULLIF(?, 'Authorized Client'), `client_name`),
+                             `client_phone` = CASE WHEN ? != '' THEN ? ELSE `client_phone` END
+                         WHERE `id` = ?"
+                    );
+                    $logged = $updStmt->execute([$mergedSent, $mergedType, $clientName, $clientPhone, $clientPhone, (int) $existing['id']]);
+                    if ($logged) {
+                        return true;
+                    }
+                }
+            }
+
+            $stmt = $pdo->prepare("INSERT INTO `client_download_logs`
+                (`client_name`, `client_email`, `client_phone`, `access_tier`, `email_sent`, `album_id`, `album_title`, `download_type`, `ip_address`)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $logged = $stmt->execute([
-                $data['client_name'] ?? 'Client',
-                $data['client_email'] ?? '',
-                $data['client_phone'] ?? '',
-                $data['organization'] ?? null,
-                $data['download_reason'] ?? null,
-                $data['access_tier'] ?? 'authorized_client',
-                !empty($data['email_sent']) ? 1 : 0,
-                $data['batch_id'] ?? null,
-                (int) ($data['album_id'] ?? 0),
-                $data['album_title'] ?? 'Gallery',
-                $data['download_type'] ?? 'ZIP Archive',
-                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
-                substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 500)
+                $clientName,
+                $clientEmail,
+                $clientPhone,
+                $accessTier,
+                $emailSent,
+                $albumId,
+                $albumTitle,
+                $dlType,
+                substr((string) $ipAddr, 0, 45)
             ]);
         } catch (Exception $e) {
             error_log("Error logging client download: " . $e->getMessage());
         }
     }
 
-    // Always append to local file stream for zero data-loss resilience
-    $backupDir = __DIR__ . '/../config/backups';
-    if (!is_dir($backupDir)) {
-        @mkdir($backupDir, 0755, true);
+    // Write to local disk fallback stream ONLY when MySQL persistence was unavailable
+    if (!$logged) {
+        $backupDir = __DIR__ . '/../config/backups';
+        if (!is_dir($backupDir)) {
+            @mkdir($backupDir, 0755, true);
+        }
+        $streamFile = $backupDir . '/client_downloads_stream.jsonl';
+        $entry = [
+            'id'            => time(),
+            'client_name'   => $clientName,
+            'client_email'  => $clientEmail,
+            'client_phone'  => $clientPhone,
+            'access_tier'   => $accessTier,
+            'email_sent'    => $emailSent,
+            'album_id'      => $albumId,
+            'album_title'   => $albumTitle,
+            'download_type' => $dlType,
+            'downloaded_at' => date('Y-m-d H:i:s')
+        ];
+        @file_put_contents($streamFile, json_encode($entry, JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
     }
-    $streamFile = $backupDir . '/client_downloads_stream.jsonl';
-    $entry = [
-        'id' => time(),
-        'client_name' => $data['client_name'] ?? 'Client',
-        'client_email' => $data['client_email'] ?? '',
-        'client_phone' => $data['client_phone'] ?? '',
-        'organization' => $data['organization'] ?? '',
-        'download_reason' => $data['download_reason'] ?? '',
-        'access_tier' => $data['access_tier'] ?? 'authorized_client',
-        'email_sent' => !empty($data['email_sent']) ? 1 : 0,
-        'batch_id' => $data['batch_id'] ?? '',
-        'album_id' => (int) ($data['album_id'] ?? 0),
-        'album_title' => $data['album_title'] ?? 'Gallery',
-        'download_type' => $data['download_type'] ?? 'ZIP Archive',
-        'ip_address' => $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
-        'downloaded_at' => date('Y-m-d H:i:s')
-    ];
-    @file_put_contents($streamFile, json_encode($entry, JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
     return true;
 }
 
@@ -1216,15 +1254,16 @@ function verifyClientDownloadToken(string $token, int $albumId = 0): ?array {
 }
 
 /**
- * Retrieve client download logs with pagination/search & disk-stream fallback
+ * Retrieve client download logs with narrow column projection (skipping heavy TEXT user_agent / unused legacy columns)
  */
 function getClientDownloadLogs($limit = 100, $albumId = null, $tier = null, $search = null)
 {
     $pdo = function_exists('getDBConnection') ? getDBConnection() : null;
     $dbLogs = [];
+    $mysqlQueriedOk = false;
     if ($pdo) {
         try {
-            $sql = "SELECT * FROM `client_download_logs` WHERE 1=1";
+            $sql = "SELECT `id`, `client_name`, `client_email`, `client_phone`, `access_tier`, `email_sent`, `album_id`, `album_title`, `download_type`, `downloaded_at`, UNIX_TIMESTAMP(`downloaded_at`) AS `downloaded_ts` FROM `client_download_logs` WHERE 1=1";
             $params = [];
             if ($albumId !== null && (int) $albumId > 0) {
                 $sql .= " AND `album_id` = ?";
@@ -1235,24 +1274,25 @@ function getClientDownloadLogs($limit = 100, $albumId = null, $tier = null, $sea
                 $params[] = (string) $tier;
             }
             if ($search !== null && trim($search) !== '') {
-                $sql .= " AND (`client_name` LIKE ? OR `client_email` LIKE ? OR `client_phone` LIKE ? OR `download_reason` LIKE ? OR `organization` LIKE ?)";
+                $sql .= " AND (`client_name` LIKE ? OR `client_email` LIKE ? OR `client_phone` LIKE ? OR `album_title` LIKE ?)";
                 $q = '%' . trim($search) . '%';
                 $params[] = $q;
                 $params[] = $q;
                 $params[] = $q;
                 $params[] = $q;
-                $params[] = $q;
             }
-            $sql .= " ORDER BY `id` DESC LIMIT " . (int) $limit;
+            $sql .= " ORDER BY `id` DESC LIMIT " . max(1, (int) $limit);
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             $dbLogs = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $mysqlQueriedOk = true;
         } catch (Exception $e) {
             $dbLogs = [];
+            $mysqlQueriedOk = false;
         }
     }
 
-    if (empty($dbLogs)) {
+    if (!$mysqlQueriedOk && empty($dbLogs)) {
         $streamFile = __DIR__ . '/../config/backups/client_downloads_stream.jsonl';
         if (file_exists($streamFile)) {
             $lines = file($streamFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -1264,6 +1304,7 @@ function getClientDownloadLogs($limit = 100, $albumId = null, $tier = null, $sea
                         continue;
                     if ($tier !== null && $tier !== '' && $tier !== 'all' && ($j['access_tier'] ?? 'authorized_client') !== $tier)
                         continue;
+                    $j['downloaded_ts'] = !empty($j['downloaded_at']) ? (int) strtotime($j['downloaded_at']) : 0;
                     $diskLogs[] = $j;
                 }
                 if (count($diskLogs) >= $limit)
@@ -1274,6 +1315,149 @@ function getClientDownloadLogs($limit = 100, $albumId = null, $tier = null, $sea
     }
 
     return $dbLogs;
+}
+
+/**
+ * Prune superseded or stale cached gallery ZIP archives in storage/archives/ to reclaim disk space.
+ */
+function pruneStaleGalleryZipArchives($maxAgeDays = 14, $forAlbumId = 0, $keepExactPath = '')
+{
+    $archiveDir = __DIR__ . '/../storage/archives';
+    if (!is_dir($archiveDir)) {
+        return ['deleted_files' => 0, 'freed_bytes' => 0];
+    }
+    $files = @glob($archiveDir . '/falhen_gallery_album_*.zip') ?: [];
+    $deleted = 0;
+    $freed = 0;
+    $cutoff = $maxAgeDays > 0 ? (time() - ((int) $maxAgeDays * 86400)) : 0;
+    $keepReal = $keepExactPath !== '' ? (@realpath($keepExactPath) ?: $keepExactPath) : '';
+
+    foreach ($files as $file) {
+        if (!is_file($file)) {
+            continue;
+        }
+        $real = @realpath($file) ?: $file;
+        if ($keepReal !== '' && $real === $keepReal) {
+            continue;
+        }
+        $base = basename($file);
+        $shouldDelete = false;
+        if ($forAlbumId > 0 && strpos($base, 'falhen_gallery_album_' . (int) $forAlbumId . '_') === 0) {
+            $shouldDelete = true;
+        } elseif ($cutoff === 0) {
+            $shouldDelete = true;
+        } elseif (@filemtime($file) > 0 && @filemtime($file) < $cutoff) {
+            $shouldDelete = true;
+        }
+        if ($shouldDelete) {
+            $sz = (int) @filesize($file);
+            if (@unlink($file)) {
+                $deleted++;
+                $freed += $sz;
+            }
+        }
+    }
+    return ['deleted_files' => $deleted, 'freed_bytes' => $freed];
+}
+
+/**
+ * Strictly restrict Client Download History PII access to Super Admin and IT roles.
+ */
+function canAccessDownloadHistoryPii($role = null, $email = null, $username = null)
+{
+    if ($role === null) {
+        $role = $_SESSION['admin_role'] ?? 'Staff';
+    }
+    if ($email === null) {
+        $email = $_SESSION['admin_email'] ?? '';
+    }
+    if ($username === null) {
+        $username = $_SESSION['admin_username'] ?? '';
+    }
+    return isSuperAdminUser($role, $email, $username) || isITUser($role, $email, $username);
+}
+
+/**
+ * Verify that the signed-in Super Admin or IT user has unlocked the 6-digit OTP PII Vault in this session.
+ */
+function isDownloadHistoryPiiUnlocked($role = null, $email = null, $username = null)
+{
+    if ($username === null) {
+        $username = $_SESSION['admin_username'] ?? '';
+    }
+    if (!canAccessDownloadHistoryPii($role, $email, $username)) {
+        return false;
+    }
+    $until = (int) ($_SESSION['dl_pii_otp_verified_until'] ?? 0);
+    $verifiedUser = strtolower(trim((string) ($_SESSION['dl_pii_otp_verified_user'] ?? '')));
+    return ($until > time() && $verifiedUser !== '' && $verifiedUser === strtolower(trim((string) $username)));
+}
+
+/**
+ * Resolve verified destination email for the signed-in Super Admin or IT user requesting OTP unlock.
+ */
+function resolveDownloadHistoryOtpEmail($username = null, $sessionEmail = null)
+{
+    if ($username === null) {
+        $username = $_SESSION['admin_username'] ?? '';
+    }
+    if ($sessionEmail === null) {
+        $sessionEmail = $_SESSION['admin_email'] ?? '';
+    }
+    $uname = strtolower(trim((string) $username));
+    $candidate = strtolower(trim((string) $sessionEmail));
+    if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
+        return $candidate;
+    }
+    if ($uname !== '' && function_exists('getStaffAccountByUsername')) {
+        $staff = getStaffAccountByUsername($uname);
+        $staffEmail = strtolower(trim((string) ($staff['email'] ?? '')));
+        if ($staffEmail !== '' && filter_var($staffEmail, FILTER_VALIDATE_EMAIL)) {
+            return $staffEmail;
+        }
+    }
+    if ($uname !== '' && function_exists('getDBConnection')) {
+        try {
+            $pdo = getDBConnection();
+            if ($pdo) {
+                $stmt = $pdo->prepare("SELECT `email` FROM `admin_users` WHERE LOWER(`username`) = ? LIMIT 1");
+                $stmt->execute([$uname]);
+                $dbEmail = strtolower(trim((string) ($stmt->fetchColumn() ?: '')));
+                if ($dbEmail !== '' && filter_var($dbEmail, FILTER_VALIDATE_EMAIL)) {
+                    return $dbEmail;
+                }
+            }
+        } catch (Throwable $e) {
+            // Fall through
+        }
+    }
+    if (function_exists('getAdminUserProfile')) {
+        $prof = getAdminUserProfile();
+        $profEmail = strtolower(trim((string) ($prof['email'] ?? '')));
+        if ($profEmail !== '' && filter_var($profEmail, FILTER_VALIDATE_EMAIL)) {
+            return $profEmail;
+        }
+    }
+    return '';
+}
+
+/**
+ * Mask an email address for UI display (e.g. he***@falhen.com).
+ */
+function maskEmailAddress($email)
+{
+    $email = trim((string) $email);
+    if ($email === '' || strpos($email, '@') === false) {
+        return 'your account email';
+    }
+    list($local, $domain) = explode('@', $email, 2);
+    $len = strlen($local);
+    if ($len <= 2) {
+        $maskedLocal = substr($local, 0, 1) . '***';
+    } else {
+        $maskedLocal = substr($local, 0, 2) . '***' . substr($local, -1);
+    }
+    return $maskedLocal . '@' . $domain;
 }
 
 /**

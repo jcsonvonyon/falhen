@@ -421,6 +421,7 @@ if ($photoIndex >= 0 && isset($photoItems[$photoIndex])) {
 }
 
 // Mode B: Bulk Packaged ZIP Archive Download
+$isRangeContinuation = !empty($_SERVER['HTTP_RANGE']) && !preg_match('/bytes=0-/i', (string)$_SERVER['HTTP_RANGE']);
 
 // 1. FAST PATH: Serve directly from persistent server disk cache in < 0.1s
 if (file_exists($cacheZipFile) && (filesize($cacheZipFile) > 1024)) {
@@ -429,12 +430,12 @@ if (file_exists($cacheZipFile) && (filesize($cacheZipFile) > 1024)) {
         exit(0);
     }
 
-    if (function_exists('logClientDownload')) {
+    if (!$isRangeContinuation && function_exists('logClientDownload')) {
         logClientDownload(array_merge($clientLogInfo, [
-            'email_sent'    => 1,
+            'email_sent'    => 0,
             'album_id'      => $albumId,
             'album_title'   => $albumTitle,
-            'download_type' => sprintf('Full Gallery ZIP (%d photos) [Cached]', $photoCount)
+            'download_type' => sprintf('Full Gallery ZIP (%d photos)', $photoCount)
         ]));
     }
 
@@ -514,11 +515,14 @@ if ($downloadedFiles) {
 
 $zipSize = file_exists($tmpZip) ? filesize($tmpZip) : 0;
 
-// Store to persistent server archive cache for future instant downloads
+// Store to persistent server archive cache for future instant downloads & prune superseded/stale ZIPs
 if ($addedCount > 0 && $zipSize > 1024) {
     @copy($tmpZip, $cacheZipFile);
     if (file_exists($lockFile)) {
         @unlink($lockFile);
+    }
+    if (function_exists('pruneStaleGalleryZipArchives')) {
+        pruneStaleGalleryZipArchives(14, $albumId, $cacheZipFile);
     }
 }
 
@@ -528,12 +532,12 @@ if ($isCli) {
     exit(0);
 }
 
-if (function_exists('logClientDownload')) {
+if (!$isRangeContinuation && function_exists('logClientDownload')) {
     logClientDownload(array_merge($clientLogInfo, [
-        'email_sent'    => 1,
+        'email_sent'    => 0,
         'album_id'      => $albumId,
         'album_title'   => $albumTitle,
-        'download_type' => sprintf('Full Gallery ZIP (%d photos) [Fresh Package]', $addedCount)
+        'download_type' => sprintf('Full Gallery ZIP (%d photos)', $addedCount)
     ]));
 }
 

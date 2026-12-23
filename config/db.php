@@ -152,7 +152,7 @@ function initDatabaseSchema($pdo = null, $force = false)
         return;
 
     // Skip expensive DDL/SHOW COLUMNS on hot web requests once current schema version is applied
-    $schemaVersion = 'v20261201_inq_assign1';
+    $schemaVersion = 'v20261223_dl_opt1';
     $markerDir = dirname(__DIR__) . '/storage';
     $markerFile = $markerDir . '/.schema_' . $schemaVersion;
     if (!$force && file_exists($markerFile)) {
@@ -442,11 +442,17 @@ function initDatabaseSchema($pdo = null, $force = false)
         $ensureIndex('inquiries', 'idx_inquiries_assignee_email', "ALTER TABLE `inquiries` ADD INDEX `idx_inquiries_assignee_email` (`assigned_to_email`, `created_at`)");
         $ensureIndex('client_download_logs', 'idx_dl_album_tier_id', "ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_album_tier_id` (`album_id`, `access_tier`, `id`)");
         $ensureIndex('client_download_logs', 'idx_dl_tier_id', "ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_tier_id` (`access_tier`, `id`)");
+        $ensureIndex('client_download_logs', 'idx_dl_email_album_date', "ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_email_album_date` (`client_email`, `album_id`, `downloaded_at`)");
+        $ensureIndex('client_download_logs', 'idx_dl_album_date_id', "ALTER TABLE `client_download_logs` ADD INDEX `idx_dl_album_date_id` (`album_id`, `downloaded_at`, `id`)");
         $ensureIndex('audit_logs', 'idx_audit_action_created', "ALTER TABLE `audit_logs` ADD INDEX `idx_audit_action_created` (`action_type`, `created_at`)");
 
-        // Drop redundant indexes that duplicate PRIMARY KEY prefixes
+        // Drop redundant indexes that duplicate PRIMARY KEY or composite prefixes
         $dropIndexIfExists('site_settings', 'idx_site_settings_key');
         $dropIndexIfExists('client_download_tokens', 'idx_token_album');
+        $dropIndexIfExists('client_download_logs', 'idx_dl_email');
+
+        // Prune expired download tokens during schema version bump
+        @$pdo->exec("DELETE FROM `client_download_tokens` WHERE `expires_at` > 0 AND `expires_at` < (UNIX_TIMESTAMP() - 86400) LIMIT 1000");
 
         // Persist schema version marker so subsequent web requests skip DDL completely
         if (!is_dir($markerDir)) {

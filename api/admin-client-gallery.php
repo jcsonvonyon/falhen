@@ -33,7 +33,7 @@ $actorEmail    = strtolower(trim((string)($_SESSION['admin_email'] ?? '')));
 $actorUsername = strtolower(trim((string)($_SESSION['admin_username'] ?? 'admin')));
 
 // Enforce POST + CSRF token on all mutating actions (before releasing session)
-$mutatingActions = ['sync_chunk', 'add_category', 'delete_category', 'direct_upload', 'sign_pc_upload_batch', 'register_pc_upload_batch', 'sync_cloudinary_folder', 'start_background_sync', 'purge_gallery_assets', 'clean_download_logs'];
+$mutatingActions = ['sync_chunk', 'add_category', 'delete_category', 'direct_upload', 'sign_pc_upload_batch', 'register_pc_upload_batch', 'sync_cloudinary_folder', 'start_background_sync', 'purge_gallery_assets', 'clean_download_logs', 'request_logs_otp', 'verify_logs_otp', 'lock_logs_otp'];
 if (in_array($action, $mutatingActions, true)) {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
         http_response_code(405);
@@ -44,6 +44,212 @@ if (in_array($action, $mutatingActions, true)) {
     if (function_exists('validateCSRFToken') && !validateCSRFToken($csrfToken)) {
         http_response_code(403);
         echo json_encode(['success' => false, 'message' => 'Invalid or expired security token. Please refresh and retry.']);
+        exit;
+    }
+}
+
+// Handle Download History PII Vault OTP session actions BEFORE global session_write_close()
+if (in_array($action, ['request_logs_otp', 'verify_logs_otp', 'lock_logs_otp'], true)) {
+    if ($action === 'lock_logs_otp') {
+        unset($_SESSION['dl_pii_otp_verified_until'], $_SESSION['dl_pii_otp_verified_user'], $_SESSION['dl_pii_otp_challenge']);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        echo json_encode(['success' => true, 'message' => 'Download History locked.']);
+        exit;
+    }
+
+    if (!function_exists('canAccessDownloadHistoryPii') || !canAccessDownloadHistoryPii($actorRole, $actorEmail, $actorUsername)) {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        http_response_code(403);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Restricted: Only Super Admin and IT roles can unlock Client Download History.'
+        ]);
+        exit;
+    }
+
+    if ($action === 'request_logs_otp') {
+        $targetEmail = function_exists('resolveDownloadHistoryOtpEmail')
+            ? resolveDownloadHistoryOtpEmail($actorUsername, $actorEmail)
+            : $actorEmail;
+        if ($targetEmail === '' || !filter_var($targetEmail, FILTER_VALIDATE_EMAIL)) {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            http_response_code(400);
+            echo json_encode([
+                'success' => false,
+                'message' => 'No valid email address is linked to your Super Admin / IT account. Add one in My Profile first.'
+            ]);
+            exit;
+        }
+
+        $existingChallenge = $_SESSION['dl_pii_otp_challenge'] ?? null;
+        $lastSentAt = is_array($existingChallenge) ? (int)($existingChallenge['sent_at'] ?? 0) : 0;
+        if ($lastSentAt > 0 && (time() - $lastSentAt) < 25) {
+            $waitSec = 25 - (time() - $lastSentAt);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            echo json_encode([
+                'success'  => false,
+                'cooldown' => true,
+                'message'  => "Please wait {$waitSec}s before requesting another code."
+            ]);
+            exit;
+        }
+
+        $otpCode = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $_SESSION['dl_pii_otp_challenge'] = [
+            'hash'     => password_hash($otpCode, PASSWORD_DEFAULT),
+            'expires'  => time() + 600,
+            'attempts' => 0,
+            'email'    => $targetEmail,
+            'user'     => $actorUsername,
+            'sent_at'  => time(),
+        ];
+
+        $actorFullName = trim((string)($_SESSION['admin_name'] ?? ($_SESSION['admin_full_name'] ?? ucfirst($actorUsername))));
+        // Release session lock immediately before SMTP / Resend network I/O
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        require_once __DIR__ . '/../includes/smtp_mailer.php';
+        $masked = function_exists('maskEmailAddress') ? maskEmailAddress($targetEmail) : $targetEmail;
+        $safeOtp = htmlspecialchars($otpCode, ENT_QUOTES, 'UTF-8');
+        $safeActor = htmlspecialchars($actorFullName !== '' ? $actorFullName : 'Administrator', ENT_QUOTES, 'UTF-8');
+        $subject = "{$otpCode} — Falhen Download History Access Code";
+        $htmlOtp = '<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (prefers-color-scheme: dark) {
+  body, .otp-bg { background-color: #09090b !important; }
+  .otp-card { background-color: #11131a !important; border-color: #27272a !important; }
+  .otp-h1 { color: #ffffff !important; }
+  .otp-txt { color: #cbd5e1 !important; }
+  .otp-box { background-color: #18181b !important; border-color: #3f3f46 !important; color: #ffffff !important; }
+  .otp-sub { color: #94a3b8 !important; }
+}
+</style>
+</head>
+<body class="otp-bg" style="margin:0;padding:0;background-color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="otp-bg" style="background-color:#f4f4f5;">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="otp-card" style="max-width:440px;background-color:#ffffff;border:1px solid #e4e4e7;border-radius:16px;overflow:hidden;">
+        <tr>
+          <td style="padding:28px 26px;text-align:center;">
+            <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 18px auto;">
+              <tr>
+                <td style="background-color:#09090b;padding:9px 22px;border-radius:999px;border:1px solid #27272a;">
+                  <img src="https://falhen.com/assets/img/icons/wordmark-nighttime.png" alt="Falhen" width="112" height="24" style="display:block;height:24px;width:auto;border:0;">
+                </td>
+              </tr>
+            </table>
+            <h1 class="otp-h1" style="margin:0 0 8px 0;font-size:19px;font-weight:700;color:#111111;letter-spacing:-0.015em;">Download History PII Access</h1>
+            <p class="otp-txt" style="margin:0 0 20px 0;font-size:14px;line-height:1.5;color:#52525b;">Hi ' . $safeActor . ', enter this 6-digit code to unlock client download records for 30 minutes.</p>
+            <div class="otp-box" style="background-color:#f8fafc;border:1px solid #d4d4d8;border-radius:12px;padding:16px 12px;margin:0 0 18px 0;font-size:28px;font-weight:700;letter-spacing:0.28em;color:#111111;font-variant-numeric:tabular-nums;">' . $safeOtp . '</div>
+            <p class="otp-sub" style="margin:0;font-size:12px;line-height:1.5;color:#71717a;">Expires in 10 minutes &middot; Super Admin &amp; IT Vault</p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>';
+        $textOtp = "Falhen Admin — Download History PII Access Code\n\nCode: {$otpCode}\n\nValid for 10 minutes (unlocks Download History for 30 minutes).";
+        $sent = function_exists('sendFalhenEmail')
+            ? sendFalhenEmail($targetEmail, $subject, $htmlOtp, $actorFullName, $textOtp, true)
+            : false;
+
+        if (!$sent) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Could not deliver the verification email right now. Please check email settings and retry.'
+            ]);
+            exit;
+        }
+
+        echo json_encode([
+            'success'      => true,
+            'masked_email' => $masked,
+            'message'      => "6-digit code sent to {$masked}."
+        ]);
+        exit;
+    }
+
+    if ($action === 'verify_logs_otp') {
+        $submittedOtp = preg_replace('/\D+/', '', (string)($_POST['otp'] ?? ''));
+        if (strlen($submittedOtp) !== 6) {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            echo json_encode(['success' => false, 'message' => 'Enter all 6 digits of your access code.']);
+            exit;
+        }
+
+        $challenge = $_SESSION['dl_pii_otp_challenge'] ?? null;
+        if (!is_array($challenge) || ($challenge['user'] ?? '') !== $actorUsername || (int)($challenge['expires'] ?? 0) < time()) {
+            unset($_SESSION['dl_pii_otp_challenge']);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            echo json_encode(['success' => false, 'expired' => true, 'message' => 'Code expired or missing. Request a new 6-digit code.']);
+            exit;
+        }
+
+        $attempts = (int)($challenge['attempts'] ?? 0);
+        if ($attempts >= 5) {
+            unset($_SESSION['dl_pii_otp_challenge']);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            echo json_encode(['success' => false, 'expired' => true, 'message' => 'Too many failed attempts. Request a new 6-digit code.']);
+            exit;
+        }
+
+        $_SESSION['dl_pii_otp_challenge']['attempts'] = $attempts + 1;
+        if (!password_verify($submittedOtp, (string)($challenge['hash'] ?? ''))) {
+            $rem = max(0, 4 - $attempts);
+            if ($rem === 0) {
+                unset($_SESSION['dl_pii_otp_challenge']);
+            }
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            echo json_encode([
+                'success' => false,
+                'message' => $rem > 0
+                    ? "Incorrect code ({$rem} " . ($rem === 1 ? 'attempt' : 'attempts') . " remaining)."
+                    : 'Too many failed attempts. Request a new 6-digit code.'
+            ]);
+            exit;
+        }
+
+        unset($_SESSION['dl_pii_otp_challenge']);
+        $_SESSION['dl_pii_otp_verified_until'] = time() + 1800;
+        $_SESSION['dl_pii_otp_verified_user']  = $actorUsername;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        if (function_exists('logDatabaseAudit')) {
+            logDatabaseAudit($actorUsername, 'unlock_download_history_pii', 'client_download_logs', null, 'Unlocked Client Download History PII via 6-digit email OTP');
+        }
+
+        echo json_encode(['success' => true, 'unlocked_for_seconds' => 1800]);
         exit;
     }
 }
@@ -782,12 +988,16 @@ switch ($action) {
 
     // 8. Clean up / prune Client Download History logs
     case 'clean_download_logs':
-        $canAccessGalleries = function_exists('hasSectionAccess')
-            ? hasSectionAccess('client_galleries', $actorRole, $actorEmail, $actorUsername)
-            : true;
-        if (!$canAccessGalleries) {
+        $isVaultUnlocked = function_exists('isDownloadHistoryPiiUnlocked')
+            ? isDownloadHistoryPiiUnlocked($actorRole, $actorEmail, $actorUsername)
+            : false;
+        if (!$isVaultUnlocked) {
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Access denied.']);
+            echo json_encode([
+                'success' => false,
+                'locked'  => true,
+                'message' => 'Locked: Verify your Super Admin or IT 6-digit OTP before modifying download history.'
+            ]);
             exit;
         }
 
@@ -799,8 +1009,9 @@ switch ($action) {
         }
 
         $mode = trim((string)($_POST['mode'] ?? 'smart_cleanup'));
-        $isSuperOrAdmin = function_exists('isAdminUser') ? isAdminUser($actorRole, $actorEmail, $actorUsername) : false;
+        $isSuperOrAdmin = function_exists('canAccessDownloadHistoryPii') ? canAccessDownloadHistoryPii($actorRole, $actorEmail, $actorUsername) : false;
         $removedCount = 0;
+        $zipPruneStats = ['deleted_files' => 0, 'freed_bytes' => 0];
 
         try {
             if ($mode === 'delete_selected') {
@@ -911,13 +1122,17 @@ switch ($action) {
                         $removedCount += (int)$dStmt->rowCount();
                     }
                 }
+
+                if (!empty($_POST['prune_zip_cache']) && function_exists('pruneStaleGalleryZipArchives')) {
+                    $zipPruneStats = pruneStaleGalleryZipArchives(0);
+                }
             }
 
             // Keep fallback JSONL stream file synchronized so deleted logs never resurface
-            $remStmt = $pdo->query("SELECT * FROM `client_download_logs` ORDER BY `id` ASC LIMIT 2500");
+            $remStmt = $pdo->query("SELECT `id`, `client_name`, `client_email`, `client_phone`, `access_tier`, `email_sent`, `album_id`, `album_title`, `download_type`, `downloaded_at`, UNIX_TIMESTAMP(`downloaded_at`) AS `downloaded_ts` FROM `client_download_logs` ORDER BY `id` ASC LIMIT 2500");
             $remainingRows = $remStmt ? ($remStmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
             $streamFile = __DIR__ . '/../config/backups/client_downloads_stream.jsonl';
-            if (file_exists($streamFile) || is_dir(dirname($streamFile))) {
+            if (file_exists($streamFile)) {
                 $jsonlLines = [];
                 foreach ($remainingRows as $rr) {
                     $jsonlLines[] = json_encode($rr, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -925,18 +1140,30 @@ switch ($action) {
                 @file_put_contents($streamFile, empty($jsonlLines) ? '' : (implode("\n", $jsonlLines) . "\n"), LOCK_EX);
             }
 
-            if (function_exists('logDatabaseAudit') && $removedCount > 0) {
-                logDatabaseAudit($actorUsername, 'clean_download_logs', 'client_download_logs', null, "Cleaned {$removedCount} download history log(s) via mode={$mode}");
+            if (function_exists('logDatabaseAudit') && ($removedCount > 0 || $zipPruneStats['deleted_files'] > 0)) {
+                logDatabaseAudit($actorUsername, 'clean_download_logs', 'client_download_logs', null, "Cleaned {$removedCount} download log(s), pruned {$zipPruneStats['deleted_files']} cached ZIP(s) via mode={$mode}");
             }
+
+            $msgParts = [];
+            if ($removedCount > 0) {
+                $msgParts[] = "Removed {$removedCount} log " . ($removedCount === 1 ? 'entry' : 'entries');
+            }
+            if ($zipPruneStats['deleted_files'] > 0) {
+                $freedMb = round($zipPruneStats['freed_bytes'] / 1048576, 1);
+                $msgParts[] = "cleared {$zipPruneStats['deleted_files']} cached ZIP " . ($zipPruneStats['deleted_files'] === 1 ? 'archive' : 'archives') . " ({$freedMb} MB freed)";
+            }
+            $finalMsg = !empty($msgParts)
+                ? (ucfirst(implode(' and ', $msgParts)) . '.')
+                : 'History is already clean — no matching entries found.';
 
             echo json_encode([
                 'success'         => true,
                 'removed_count'   => $removedCount,
+                'zip_pruned'      => $zipPruneStats['deleted_files'],
+                'server_now'      => time(),
                 'remaining_count' => count($remainingRows),
                 'logs'            => array_reverse($remainingRows),
-                'message'         => $removedCount > 0
-                    ? "Cleaned up {$removedCount} log " . ($removedCount === 1 ? 'entry' : 'entries') . "."
-                    : "History is already clean — no matching entries found to remove."
+                'message'         => $finalMsg
             ]);
         } catch (Exception $e) {
             http_response_code(500);
