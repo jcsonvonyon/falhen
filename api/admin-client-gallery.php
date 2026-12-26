@@ -260,17 +260,20 @@ if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
 
-// Strict allowlist for remote photo URLs (prevents local file exfiltration & SSRF via uploadToCloudinary)
+// Strict allowlist for remote photo URLs (prevents local file exfiltration & SSRF via uploadToCloudinary / uploadToR2)
 $isAllowedRemotePhotoUrl = function ($url) {
     $url = trim((string)$url);
     if (!preg_match('/^https:\/\//i', $url)) {
         return false;
     }
+    if (function_exists('isR2Url') && isR2Url($url)) {
+        return true;
+    }
     $host = strtolower((string)(parse_url($url, PHP_URL_HOST) ?? ''));
     if ($host === '') {
         return false;
     }
-    $allowedHosts = ['lh3.googleusercontent.com', 'drive.google.com', 'res.cloudinary.com'];
+    $allowedHosts = ['lh3.googleusercontent.com', 'drive.google.com', 'res.cloudinary.com', 'r2.dev', 'r2.cloudflarestorage.com'];
     foreach ($allowedHosts as $ok) {
         if ($host === $ok || substr($host, -strlen('.' . $ok)) === '.' . $ok) {
             return true;
@@ -414,13 +417,14 @@ switch ($action) {
                 continue;
             }
 
-            // If URL is already a Cloudinary URL in THIS exact Drive folder namespace and not forcing re-sync, verify and preserve
-            if (!$forceRefresh && isCloudinaryUrl($rawPhotoUrl) && $driveFolderId !== '' && strpos($rawPhotoUrl, 'drive-' . substr($driveFolderId, 0, 28)) !== false) {
+            // If URL is already a Cloudinary or R2 URL in THIS exact Drive folder namespace and not forcing re-sync, verify and preserve
+            $isExistingCloudOrR2 = isCloudinaryUrl($rawPhotoUrl) || (function_exists('isR2Url') && isR2Url($rawPhotoUrl));
+            if (!$forceRefresh && $isExistingCloudOrR2 && $driveFolderId !== '' && strpos($rawPhotoUrl, 'drive-' . substr($driveFolderId, 0, 28)) !== false) {
                 $results[] = [
                     'success'         => true,
                     'original_url'    => $rawPhotoUrl,
                     'synced_url'      => $rawPhotoUrl,
-                    'public_id'       => extractCloudinaryPublicIdFromUrl($rawPhotoUrl),
+                    'public_id'       => isCloudinaryUrl($rawPhotoUrl) ? extractCloudinaryPublicIdFromUrl($rawPhotoUrl) : (function_exists('extractR2KeyFromUrl') ? extractR2KeyFromUrl($rawPhotoUrl) : ''),
                     'drive_folder_id' => $driveFolderId,
                     'cached'          => true,
                     'duplicate'       => true,
@@ -692,13 +696,14 @@ switch ($action) {
         }
         exit;
 
-    // 4b. Generate signed direct-to-Cloudinary upload parameters for a batch of PC folder files
+    // 4b. Generate signed direct-to-R2 (when USE_R2_UPLOADS=true) or direct-to-Cloudinary upload parameters for a batch of PC folder files
     // Bypasses cPanel PHP upload limits & Cloudflare timeouts, with hard-coded zero-duplication & folder isolation!
     case 'sign_pc_upload_batch':
+        $useR2Direct = function_exists('shouldUseR2Uploads') && shouldUseR2Uploads();
         $cloudName = defined('CLOUDINARY_CLOUD_NAME') ? CLOUDINARY_CLOUD_NAME : '';
         $apiKey = defined('CLOUDINARY_API_KEY') ? CLOUDINARY_API_KEY : '';
         $apiSecret = defined('CLOUDINARY_API_SECRET') ? CLOUDINARY_API_SECRET : '';
-        if ($cloudName === '' || $apiKey === '' || $apiSecret === '') {
+        if (!$useR2Direct && ($cloudName === '' || $apiKey === '' || $apiSecret === '')) {
             echo json_encode(['success' => false, 'message' => 'Cloudinary credentials are not configured on the server.']);
             exit;
         }
@@ -737,18 +742,44 @@ switch ($action) {
             $publicId = 'file-' . substr($fingerprint, 0, 28);
 
             // Deduplication check: if this exact PC file was already uploaded into this isolated PC folder, skip re-upload!
-            if (!$forceRefresh && !empty($folderBucket[$fingerprint]['cloudinary_url'])) {
+            $existingSyncedUrl = (string)($folderBucket[$fingerprint]['r2_url'] ?? ($folderBucket[$fingerprint]['cloudinary_url'] ?? ''));
+            if (!$forceRefresh && $existingSyncedUrl !== '') {
                 $hit = $folderBucket[$fingerprint];
-                if (!function_exists('isPollutedLegacyCloudinaryUrl') || !isPollutedLegacyCloudinaryUrl((string)$hit['cloudinary_url'])) {
+                if (!function_exists('isPollutedLegacyCloudinaryUrl') || !isPollutedLegacyCloudinaryUrl($existingSyncedUrl)) {
                     $signedItems[] = [
                         'client_id'      => $clientId,
                         'fingerprint'    => $fingerprint,
                         'already_synced' => true,
-                        'synced_url'     => $hit['cloudinary_url'],
+                        'synced_url'     => $existingSyncedUrl,
                         'public_id'      => $hit['public_id'] ?? ($folder . '/' . $publicId)
                     ];
                     continue;
                 }
+            }
+
+            if ($useR2Direct) {
+                $rawName = trim((string)($fItem['name'] ?? 'photo.jpg'));
+                $itemMime = function_exists('detectMediaContentType')
+                    ? detectMediaContentType($rawName, (string)($fItem['type'] ?? ''))
+                    : 'image/jpeg';
+                $itemExt = strtolower((string)pathinfo($rawName, PATHINFO_EXTENSION));
+                if (!in_array($itemExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+                    $itemExt = function_exists('mimeToExtension') ? mimeToExtension($itemMime, 'jpg') : 'jpg';
+                }
+                $r2Key = buildMediaKey($folder, "{$publicId}.{$itemExt}");
+                $presignedPutUrl = r2CreatePresignedUrl('PUT', $r2Key, 900, [], ['content-type' => $itemMime]);
+                $signedItems[] = [
+                    'client_id'      => $clientId,
+                    'fingerprint'    => $fingerprint,
+                    'already_synced' => false,
+                    'provider'       => 'r2',
+                    'method'         => 'PUT',
+                    'content_type'   => $itemMime,
+                    'upload_url'     => $presignedPutUrl,
+                    'public_url'     => getR2PublicUrl($r2Key),
+                    'public_id'      => $r2Key,
+                ];
+                continue;
             }
 
             // Hard-coded zero-duplication signed Cloudinary parameters
@@ -772,6 +803,7 @@ switch ($action) {
                 'client_id'      => $clientId,
                 'fingerprint'    => $fingerprint,
                 'already_synced' => false,
+                'provider'       => 'cloudinary',
                 'upload_url'     => $uploadEndpoint,
                 'params'         => [
                     'api_key'         => $apiKey,
@@ -789,13 +821,14 @@ switch ($action) {
 
         echo json_encode([
             'success'       => true,
+            'provider'      => $useR2Direct ? 'r2' : 'cloudinary',
             'pc_folder_key' => $pcFolderKey,
             'folder'        => $folder,
             'items'         => $signedItems
         ]);
         exit;
 
-    // 4c. Register direct-to-Cloudinary PC folder uploads into atomic sync map (for dedup & DB purge tracking)
+    // 4c. Register direct-to-Cloudinary / direct-to-R2 PC folder uploads into atomic sync map (for dedup & DB purge tracking)
     case 'register_pc_upload_batch':
         $cloudName = defined('CLOUDINARY_CLOUD_NAME') ? CLOUDINARY_CLOUD_NAME : '';
         $slug = preg_replace('/[^a-z0-9_-]/i', '-', strtolower(trim((string)($_POST['slug'] ?? 'upload')))) ?: 'upload';
@@ -820,18 +853,22 @@ switch ($action) {
                     $pubId = trim((string)($uItem['public_id'] ?? ''));
                     $fName = trim((string)($uItem['name'] ?? 'photo'));
                     if ($url === '' || $fpKey === '') continue;
-                    // Verify authentic Cloudinary URL belonging to this account
-                    if ($cloudName !== '' && stripos($url, "https://res.cloudinary.com/{$cloudName}/") !== 0) {
+                    $isValidR2 = function_exists('isR2Url') && isR2Url($url);
+                    $isValidCloudinary = ($cloudName !== '' && stripos($url, "https://res.cloudinary.com/{$cloudName}/") === 0);
+                    if (!$isValidR2 && !$isValidCloudinary) {
                         continue;
                     }
                     $map['by_folder'][$pcFolderKey][$fpKey] = [
-                        'source_url'      => 'pc://' . $pcFolderKey . '/' . $fName,
-                        'gdrive_id'       => '',
-                        'drive_folder_id' => $pcFolderKey,
-                        'cloudinary_url'  => $url,
-                        'public_id'       => $pubId,
-                        'slug'            => $slug,
-                        'synced_at'       => date('c')
+                        'source_url'       => 'pc://' . $pcFolderKey . '/' . $fName,
+                        'gdrive_id'        => '',
+                        'drive_folder_id'  => $pcFolderKey,
+                        'cloudinary_url'   => $url,
+                        'r2_url'           => $isValidR2 ? $url : '',
+                        'r2_key'           => $isValidR2 ? ($pubId ?: extractR2KeyFromUrl($url)) : '',
+                        'storage_provider' => $isValidR2 ? 'r2' : 'cloudinary',
+                        'public_id'        => $pubId,
+                        'slug'             => $slug,
+                        'synced_at'        => date('c')
                     ];
                     $registered++;
                 }

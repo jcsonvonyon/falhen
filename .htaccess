@@ -10,8 +10,8 @@ ErrorDocument 404 /404.php
     RewriteCond %{HTTP_HOST} ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(?::[0-9]+)?$
     RewriteRule ^ https://www.falhen.com%{REQUEST_URI} [R=301,L]
 
-    # 0a. Block public HTTP access to internal, VCS, cron, config, backup, and storage directories
-    RewriteRule ^(?:\.git|\.agent|\.agents|cron|includes|config|backups|database|storage|uploads/vendors)(?:/|$) - [F,L,NC]
+    # 0a. Block public HTTP access to internal, VCS, cron, config, backup, migration scripts, and storage directories
+    RewriteRule ^(?:\.git|\.agent|\.agents|cron|includes|config|backups|database|storage|scripts|uploads/vendors)(?:/|$) - [F,L,NC]
 
     # Disable LiteSpeed connection timeout and abort for bulk gallery download endpoint
     RewriteRule ^api/download-album\.php$ - [E=noabort:1,E=noconntimeout:1]

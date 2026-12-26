@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# scripts/migrate-cloudinary-to-r2
+# Zero-Downtime Folder-Aware Cloudinary -> Cloudflare R2 Migration Launcher
+# Automatically runs the native PHP CLI script on cPanel (with live MySQL site_settings connection)
+# or falls back to the Node.js ES module runner in local Node-only dev environments.
+
+set -eu
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+if command -v php >/dev/null 2>&1; then
+    exec php "${SCRIPT_DIR}/migrate-cloudinary-to-r2.php" "$@"
+elif command -v node >/dev/null 2>&1; then
+    exec node "${SCRIPT_DIR}/migrate-cloudinary-to-r2.mjs" "$@"
+else
+    echo "Error: Neither 'php' nor 'node' CLI runtime was found in PATH." >&2
+    exit 1
+fi

@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../config/cloudinary.php';
+require_once __DIR__ . '/r2_helper.php';
 
 /**
  * Check if a URL is hosted on Cloudinary
@@ -19,6 +20,16 @@ function isCloudinaryUrl($url)
  */
 function getCloudinaryUrl($pathOrUrl, $transform = 'f_auto,q_auto')
 {
+    // Dual-Read: Transparently resolve Cloudflare R2 URLs without mangling or prepending Cloudinary domain
+    if (!empty($pathOrUrl) && function_exists('isR2Url') && isR2Url($pathOrUrl)) {
+        $width = 0;
+        if (!empty($transform) && preg_match('/\bw_(\d+)\b/', (string) $transform, $wm)) {
+            $width = (int) $wm[1];
+        }
+        $fit = (strpos((string) $transform, 'c_fill') !== false) ? 'cover' : 'scale-down';
+        return getMediaUrl($pathOrUrl, ['width' => $width, 'fit' => $fit]);
+    }
+
     // Brand Protection Sanitizer: Intercept empty, unsplash, or placeholder URLs and resolve to authentic Falhen assets
     if (empty($pathOrUrl) || preg_match('/(?:unsplash\.com|placeholder|via\.placeholder)/i', (string) $pathOrUrl)) {
         return 'https://res.cloudinary.com/pnabfi91/image/upload/' . (!empty($transform) ? $transform . '/' : '') . 'v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg';
@@ -74,6 +85,32 @@ function uploadToCloudinary($fileOrUrl, $folder = 'falhen', $customPublicId = nu
         $normalizedFolder = 'falhen/client-galleries/isolated-' . $safeHash;
     }
     $folder = $normalizedFolder !== '' ? $normalizedFolder : 'falhen';
+
+    // Feature-Flagged Cloudflare R2 Upload Routing (USE_R2_UPLOADS=true; default false keeps Cloudinary active)
+    if (function_exists('shouldUseR2Uploads') && shouldUseR2Uploads()) {
+        $baseName = !empty($customPublicId)
+            ? basename((string) $customPublicId)
+            : ('asset-' . substr(md5((string) $fileOrUrl . '|' . microtime(true)), 0, 14));
+        if ($ext !== '' && pathinfo($baseName, PATHINFO_EXTENSION) === '') {
+            $baseName .= '.' . $ext;
+        }
+        $r2Res = uploadToR2($fileOrUrl, $folder, $baseName);
+        if (!empty($r2Res['success'])) {
+            return [
+                'success'   => true,
+                'provider'  => 'r2',
+                'url'       => $r2Res['url'],
+                'r2_key'    => $r2Res['key'],
+                'public_id' => $r2Res['public_id'] ?? $r2Res['key'],
+                'format'    => pathinfo((string) $r2Res['key'], PATHINFO_EXTENSION) ?: $ext,
+                'bytes'     => $r2Res['bytes'] ?? 0,
+            ];
+        }
+        return [
+            'success' => false,
+            'message' => $r2Res['message'] ?? 'Cloudflare R2 upload failed.',
+        ];
+    }
 
     $timestamp = time();
     $paramsToSign = [
@@ -210,6 +247,10 @@ function syncDrivePhotoToCloudinary($photoUrl, $albumId = 0, $autoUpload = false
         return 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg';
     }
 
+    if (function_exists('isR2Url') && isR2Url($photoUrl)) {
+        return getMediaUrl($photoUrl);
+    }
+
     if (isCloudinaryUrl($photoUrl)) {
         return getCloudinaryUrl($photoUrl, 'f_auto,q_auto');
     }
@@ -232,15 +273,20 @@ function syncDrivePhotoToCloudinary($photoUrl, $albumId = 0, $autoUpload = false
     if ($cleanFolderId !== '' && !empty($syncMap['by_folder'][$cleanFolderId]) && is_array($syncMap['by_folder'][$cleanFolderId])) {
         $bucket = $syncMap['by_folder'][$cleanFolderId];
         $hit = null;
-        if (!empty($gId) && !empty($bucket[$gId]['cloudinary_url'])) {
+        if (!empty($gId) && (!empty($bucket[$gId]['r2_url']) || !empty($bucket[$gId]['cloudinary_url']))) {
             $hit = $bucket[$gId];
-        } elseif (!empty($bucket[$w6000Hash]['cloudinary_url'])) {
+        } elseif (!empty($bucket[$w6000Hash]['r2_url']) || !empty($bucket[$w6000Hash]['cloudinary_url'])) {
             $hit = $bucket[$w6000Hash];
-        } elseif (!empty($bucket[$hashKey]['cloudinary_url'])) {
+        } elseif (!empty($bucket[$hashKey]['r2_url']) || !empty($bucket[$hashKey]['cloudinary_url'])) {
             $hit = $bucket[$hashKey];
         }
-        if ($hit !== null && !isPollutedLegacyCloudinaryUrl((string)$hit['cloudinary_url'])) {
-            return getCloudinaryUrl($hit['cloudinary_url'], 'f_auto,q_auto');
+        if ($hit !== null) {
+            if (!empty($hit['r2_url']) && function_exists('isR2Url') && isR2Url($hit['r2_url'])) {
+                return getMediaUrl($hit['r2_url']);
+            }
+            if (!empty($hit['cloudinary_url']) && !isPollutedLegacyCloudinaryUrl((string)$hit['cloudinary_url'])) {
+                return getCloudinaryUrl($hit['cloudinary_url'], 'f_auto,q_auto');
+            }
         }
     }
 
@@ -248,10 +294,15 @@ function syncDrivePhotoToCloudinary($photoUrl, $albumId = 0, $autoUpload = false
     if (!empty($gId) && !empty($syncMap['by_folder']) && is_array($syncMap['by_folder'])) {
         foreach ($syncMap['by_folder'] as $fId => $bucket) {
             if ($cleanFolderId !== '' && $fId !== $cleanFolderId) continue;
-            if (is_array($bucket) && !empty($bucket[$gId]['cloudinary_url'])) {
-                $cand = (string)$bucket[$gId]['cloudinary_url'];
-                if (strpos($cand, 'file-' . $gId) !== false && !isPollutedLegacyCloudinaryUrl($cand)) {
-                    return getCloudinaryUrl($cand, 'f_auto,q_auto');
+            if (is_array($bucket) && !empty($bucket[$gId])) {
+                if (!empty($bucket[$gId]['r2_url']) && strpos((string)$bucket[$gId]['r2_url'], 'file-' . $gId) !== false) {
+                    return getMediaUrl($bucket[$gId]['r2_url']);
+                }
+                if (!empty($bucket[$gId]['cloudinary_url'])) {
+                    $cand = (string)$bucket[$gId]['cloudinary_url'];
+                    if (strpos($cand, 'file-' . $gId) !== false && !isPollutedLegacyCloudinaryUrl($cand)) {
+                        return getCloudinaryUrl($cand, 'f_auto,q_auto');
+                    }
                 }
             }
         }
@@ -300,38 +351,55 @@ function buildClientGalleryPhotoItems(array $rawPhotos, $albumId = 0, $driveFold
     $items = [];
     foreach (array_values($rawPhotos) as $idx => $rawUrl) {
         $syncedUrl = syncDrivePhotoToCloudinary($rawUrl, $albumId, false, $driveFolderId);
-        $thumbUrl = isCloudinaryUrl($syncedUrl)
-            ? getCloudinaryUrl($syncedUrl, 'f_auto,q_auto:good,w_400,h_267,c_fill')
-            : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
-                ? preg_replace('/=w\d+.*$/', '=w400-h267-p', $syncedUrl)
-                : $syncedUrl);
+        $isR2 = function_exists('isR2Url') && isR2Url($syncedUrl);
+        $isCloud = !$isR2 && isCloudinaryUrl($syncedUrl);
 
-        // High-fidelity Retina masonry preview (q_auto:best retains soft skin smoothing & gradient tones)
-        $masonryUrl = isCloudinaryUrl($syncedUrl)
-            ? getCloudinaryUrl($syncedUrl, 'f_auto,q_auto:best,w_1600,c_limit')
-            : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
-                ? preg_replace('/=w\d+.*$/', '=w1600', $syncedUrl)
-                : $syncedUrl);
+        $thumbUrl = $isR2
+            ? getMediaUrl($syncedUrl, ['width' => 400, 'fit' => 'cover'])
+            : ($isCloud
+                ? getCloudinaryUrl($syncedUrl, 'f_auto,q_auto:good,w_400,h_267,c_fill')
+                : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
+                    ? preg_replace('/=w\d+.*$/', '=w400-h267-p', $syncedUrl)
+                    : $syncedUrl));
 
-        $mobileUrl = isCloudinaryUrl($syncedUrl)
-            ? getCloudinaryUrl($syncedUrl, 'f_auto,q_auto:best,w_1920,c_limit')
-            : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
-                ? preg_replace('/=w\d+.*$/', '=w1920', $syncedUrl)
-                : $syncedUrl);
+        // High-fidelity Retina masonry preview
+        $masonryUrl = $isR2
+            ? getMediaUrl($syncedUrl, ['width' => 1600])
+            : ($isCloud
+                ? getCloudinaryUrl($syncedUrl, 'f_auto,q_auto:best,w_1600,c_limit')
+                : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
+                    ? preg_replace('/=w\d+.*$/', '=w1600', $syncedUrl)
+                    : $syncedUrl));
+
+        $mobileUrl = $isR2
+            ? getMediaUrl($syncedUrl, ['width' => 1920])
+            : ($isCloud
+                ? getCloudinaryUrl($syncedUrl, 'f_auto,q_auto:best,w_1920,c_limit')
+                : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
+                    ? preg_replace('/=w\d+.*$/', '=w1920', $syncedUrl)
+                    : $syncedUrl));
 
         // 4K Ultra-HD full view for lightbox slideshow
-        $fullViewUrl = isCloudinaryUrl($syncedUrl)
-            ? getCloudinaryUrl($syncedUrl, 'f_auto,q_auto:best,w_3840,c_limit')
-            : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
-                ? preg_replace('/=w\d+.*$/', '=w3840', $syncedUrl)
-                : $syncedUrl);
+        $fullViewUrl = $isR2
+            ? getMediaUrl($syncedUrl, ['width' => 3840])
+            : ($isCloud
+                ? getCloudinaryUrl($syncedUrl, 'f_auto,q_auto:best,w_3840,c_limit')
+                : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
+                    ? preg_replace('/=w\d+.*$/', '=w3840', $syncedUrl)
+                    : $syncedUrl));
 
-        // Raw original full-resolution master download link
-        $directDownloadUrl = isCloudinaryUrl($syncedUrl)
+        // Force-download link:
+        // - Unmigrated Cloudinary assets keep direct fl_attachment CDN delivery
+        // - Migrated/new R2 assets route through download-album.php which issues a 15-min signed R2 GetObject URL
+        //   with ResponseContentDisposition: attachment (or streams with Content-Disposition header)
+        $portalDownloadEndpoint = "/api/download-album.php?album_id=" . (int) $albumId . "&photo_index=" . $idx;
+        $directDownloadUrl = $isCloud
             ? getCloudinaryUrl($syncedUrl, 'fl_attachment')
-            : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
-                ? preg_replace('/=w\d+.*$/', '=s0', $syncedUrl)
-                : $syncedUrl);
+            : ($isR2
+                ? $portalDownloadEndpoint
+                : (strpos($syncedUrl, 'lh3.googleusercontent.com/d/') !== false
+                    ? preg_replace('/=w\d+.*$/', '=s0', $syncedUrl)
+                    : $syncedUrl));
 
         // Assign deterministic natural aspect ratio for editorial Masonry variety
         $ratios = ['3 / 4', '4 / 5', '1 / 1', '4 / 3', '2 / 3', '5 / 4'];
@@ -340,15 +408,16 @@ function buildClientGalleryPhotoItems(array $rawPhotos, $albumId = 0, $driveFold
         $items[] = [
             'index' => $idx,
             'number' => $idx + 1,
-            'raw_url' => $rawUrl,
+            'raw_url' => $isR2 ? $syncedUrl : $rawUrl,
             'thumb_url' => $thumbUrl,
             'masonry_url' => $masonryUrl,
             'mobile_url' => $mobileUrl,
             'full_url' => $fullViewUrl,
-            'download_url' => "/api/download-album.php?album_id=" . (int) $albumId . "&photo_index=" . $idx,
+            'download_url' => $portalDownloadEndpoint,
             'direct_download_url' => $directDownloadUrl,
             'aspect_ratio' => $aspectRatio,
-            'is_cloudinary' => isCloudinaryUrl($syncedUrl),
+            'is_r2' => $isR2,
+            'is_cloudinary' => $isCloud,
             'is_gdrive' => (strpos($rawUrl, 'googleusercontent.com') !== false || strpos($rawUrl, 'drive.google.com') !== false)
         ];
     }
@@ -536,11 +605,18 @@ function purgeGalleryAssetsFromStorage(array $options): array
     $targetUrlLookup = array_fill_keys($targetUrls, true);
     $targetDriveIds = [];
     $targetPublicIds = [];
+    $targetR2Keys = [];
 
     foreach ($targetUrls as $u) {
         $gid = extractGoogleDriveFileId($u);
         if (!empty($gid)) {
             $targetDriveIds[$gid] = true;
+        }
+        if (function_exists('isR2Url') && isR2Url($u)) {
+            $rk = extractR2KeyFromUrl($u);
+            if ($rk !== '') {
+                $targetR2Keys[$rk] = true;
+            }
         }
         $pid = extractCloudinaryPublicIdFromUrl($u);
         if ($pid !== '') {
@@ -698,19 +774,29 @@ function purgeGalleryAssetsFromStorage(array $options): array
         }
     }
 
-    // 5. Cloudinary remote CDN bulk asset destruction (uses Admin API in batches of 100 to keep Cloudinary light)
+    // 5. Cloudinary (and R2 if migrated) remote CDN bulk asset destruction
     $cloudinaryDestroyed = 0;
     if ($deleteCloudinary && !empty($collectedPublicIds)) {
         $uniquePids = array_values(array_unique(array_filter($collectedPublicIds)));
         $bulkRes = deleteMultipleFromCloudinary($uniquePids);
         $cloudinaryDestroyed = (int)($bulkRes['deleted_count'] ?? 0);
     }
+    $r2Destroyed = 0;
+    if ($deleteCloudinary && !empty($targetR2Keys) && function_exists('deleteFromR2') && isR2Configured()) {
+        foreach (array_keys($targetR2Keys) as $r2KeyToDel) {
+            $rDel = deleteFromR2($r2KeyToDel);
+            if (!empty($rDel['success'])) {
+                $r2Destroyed++;
+            }
+        }
+    }
 
     return [
         'removed_map_entries' => $removedMapEntries,
         'cleared_drive_cache' => $clearedDriveCache,
         'deleted_archives' => $deletedArchives,
-        'cloudinary_destroyed' => $cloudinaryDestroyed
+        'cloudinary_destroyed' => $cloudinaryDestroyed,
+        'r2_destroyed' => $r2Destroyed
     ];
 }
 
@@ -791,6 +877,7 @@ function listCloudinaryResourcesByPrefix(string $prefix, int $maxTotal = 1500): 
     $resources = [];
     $nextCursor = '';
     $pages = 0;
+    $maxPages = max(6, (int) ceil($maxTotal / 500) + 2);
 
     do {
         $url = "https://api.cloudinary.com/v1_1/{$cloudName}/resources/image/upload?prefix=" . rawurlencode($prefix) . "&max_results=500";
@@ -801,7 +888,7 @@ function listCloudinaryResourcesByPrefix(string $prefix, int $maxTotal = 1500): 
         curl_setopt_array($ch, [
             CURLOPT_USERPWD        => "{$apiKey}:{$apiSecret}",
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_TIMEOUT        => 20,
             CURLOPT_SSL_VERIFYPEER => true
         ]);
         $resp = curl_exec($ch);
@@ -821,7 +908,7 @@ function listCloudinaryResourcesByPrefix(string $prefix, int $maxTotal = 1500): 
         }
         $nextCursor = (string)($data['next_cursor'] ?? '');
         $pages++;
-    } while ($nextCursor !== '' && count($resources) < $maxTotal && $pages < 6);
+    } while ($nextCursor !== '' && count($resources) < $maxTotal && $pages < $maxPages);
 
     return $resources;
 }
@@ -1053,14 +1140,18 @@ function syncSinglePhotoToCloudinary($photoUrlOrFile, $slug = 'general', $index 
         }
     }
 
-    // 2. Upload fresh uncompressed/6K asset directly into its isolated Cloudinary folder
+    // 2. Upload fresh uncompressed/6K asset directly into its isolated Cloudinary (or R2 if USE_R2_UPLOADS=true) folder
     $res = uploadToCloudinary($targetSource, $folder, $publicId);
     if (!empty($res['success']) && !empty($res['url'])) {
+        $isR2Upload = (($res['provider'] ?? '') === 'r2') || (function_exists('isR2Url') && isR2Url($res['url']));
         $record = [
             'source_url' => $photoUrlOrFile,
             'gdrive_id' => $gdriveId,
             'drive_folder_id' => $cleanFolderId,
             'cloudinary_url' => $res['url'],
+            'r2_url' => $isR2Upload ? $res['url'] : '',
+            'r2_key' => $isR2Upload ? ($res['r2_key'] ?? '') : '',
+            'storage_provider' => $isR2Upload ? 'r2' : 'cloudinary',
             'public_id' => $res['public_id'] ?? ($folder . '/' . $publicId),
             'slug' => $cleanSlug,
             'synced_at' => date('c')

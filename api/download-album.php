@@ -269,8 +269,11 @@ function packagePhotosToZipInParallel(array $urls, ZipArchive $zip, string $clea
         $tmpFiles = [];
 
         foreach ($chunk as $idx => $urlOrPath) {
-            $tmpFile = $tmpDir . '/photo_' . $idx . '_' . uniqid() . '.jpg';
-            $tmpFiles[$idx] = $tmpFile;
+            $parsedUrlPath = (string) (parse_url((string) $urlOrPath, PHP_URL_PATH) ?? '');
+            $detectedExt = strtolower((string) pathinfo($parsedUrlPath, PATHINFO_EXTENSION));
+            $safeEntryExt = in_array($detectedExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true) ? $detectedExt : 'jpg';
+            $tmpFile = $tmpDir . '/photo_' . $idx . '_' . uniqid() . '.' . $safeEntryExt;
+            $tmpFiles[$idx] = ['file' => $tmpFile, 'ext' => $safeEntryExt];
 
             // Local file resolution shortcut
             if (strpos($urlOrPath, '/') === 0 && !preg_match('#^//#', $urlOrPath)) {
@@ -278,7 +281,7 @@ function packagePhotosToZipInParallel(array $urls, ZipArchive $zip, string $clea
                 $rootPath = realpath(__DIR__ . '/..');
                 if ($localPath && $rootPath && strpos($localPath, $rootPath) === 0 && is_file($localPath)) {
                     if (@copy($localPath, $tmpFile)) {
-                        $entryName = sprintf('%s/%s_Photo_%02d.jpg', $cleanAlbumSlug, $cleanAlbumSlug, $idx + 1);
+                        $entryName = sprintf('%s/%s_Photo_%02d.%s', $cleanAlbumSlug, $cleanAlbumSlug, $idx + 1, $safeEntryExt);
                         $zip->addFile($tmpFile, $entryName);
                         $addedCount++;
                         continue;
@@ -329,13 +332,15 @@ function packagePhotosToZipInParallel(array $urls, ZipArchive $zip, string $clea
                     @fclose($fileHandles[$idx]);
                 }
 
-                $tmpFile = $tmpFiles[$idx] ?? '';
-                if ($httpCode === 200 && file_exists($tmpFile) && filesize($tmpFile) > 64) {
-                    $entryName = sprintf('%s/%s_Photo_%02d.jpg', $cleanAlbumSlug, $cleanAlbumSlug, $idx + 1);
+                $tmpMeta = $tmpFiles[$idx] ?? ['file' => '', 'ext' => 'jpg'];
+                $tmpFile = is_array($tmpMeta) ? ($tmpMeta['file'] ?? '') : (string) $tmpMeta;
+                $tmpExt  = is_array($tmpMeta) ? ($tmpMeta['ext'] ?? 'jpg') : 'jpg';
+                if ($httpCode === 200 && $tmpFile !== '' && file_exists($tmpFile) && filesize($tmpFile) > 64) {
+                    $entryName = sprintf('%s/%s_Photo_%02d.%s', $cleanAlbumSlug, $cleanAlbumSlug, $idx + 1, $tmpExt);
                     $zip->addFile($tmpFile, $entryName);
                     $addedCount++;
                 } else {
-                    if (file_exists($tmpFile)) {
+                    if ($tmpFile !== '' && file_exists($tmpFile)) {
                         @unlink($tmpFile);
                     }
                 }
@@ -357,7 +362,10 @@ if ($photoIndex >= 0 && isset($photoItems[$photoIndex])) {
         $candidateUrl = preg_replace('#/upload/(?:[a-zA-Z0-9_,:]+/)+(v\d+/)#', '/upload/$1', $candidateUrl);
     }
 
-    $filename = sprintf('%s_Photo_%02d.jpg', $cleanAlbumSlug, $photoIndex + 1);
+    $urlPathOnly = (string) (parse_url((string) $candidateUrl, PHP_URL_PATH) ?? '');
+    $rawExt = strtolower((string) pathinfo($urlPathOnly, PATHINFO_EXTENSION));
+    $downloadExt = in_array($rawExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true) ? $rawExt : 'jpg';
+    $filename = sprintf('%s_Photo_%02d.%s', $cleanAlbumSlug, $photoIndex + 1, $downloadExt);
 
     if (function_exists('logClientDownload')) {
         logClientDownload(array_merge($clientLogInfo, [
@@ -368,37 +376,54 @@ if ($photoIndex >= 0 && isset($photoItems[$photoIndex])) {
         ]));
     }
 
-    // Direct Cloudinary edge attachment redirect: Zero server load, instant high-speed download
+    // 1. Legacy Cloudinary edge attachment redirect: keep fl_attachment working 100% unchanged for unmigrated files
     if (isCloudinaryUrl($candidateUrl)) {
         $attachmentUrl = getCloudinaryUrl($candidateUrl, 'fl_attachment');
         header('Location: ' . $attachmentUrl);
         exit;
     }
 
-    // Google Drive direct export redirect
+    // 2. Cloudflare R2 force-download:
+    //    Generate short-lived S3 GetObject presigned URL with ResponseContentDisposition: 'attachment; filename="..."'
+    //    so browsers force-download directly from Cloudflare R2 edge with the clean client filename instead of opening a tab.
+    //    If S3 signing keys are not present yet, falls through to the Content-Disposition proxy stream below.
+    if (function_exists('isR2Url') && isR2Url($candidateUrl)) {
+        $signedR2AttachmentUrl = function_exists('buildR2AttachmentDownloadUrl')
+            ? buildR2AttachmentDownloadUrl($candidateUrl, $filename, 900)
+            : '';
+        if ($signedR2AttachmentUrl !== '') {
+            header('Cache-Control: private, no-store, max-age=0');
+            header('Location: ' . $signedR2AttachmentUrl, true, 302);
+            exit;
+        }
+    }
+
+    // 3. Google Drive direct export redirect
     $gdriveId = extractGoogleDriveFileId($candidateUrl);
     if (!empty($gdriveId)) {
         header('Location: https://drive.google.com/uc?export=download&id=' . urlencode($gdriveId));
         exit;
     }
 
-    // Fallback streaming for local or other assets
+    // 4. Resilient Attachment Stream (handles R2 public URLs without S3 keys, or local/other assets)
     $tmpDir = sys_get_temp_dir() . '/falhen_single_' . uniqid();
     @mkdir($tmpDir, 0755, true);
-    $tmpFile = $tmpDir . '/single_photo.jpg';
+    $tmpFile = $tmpDir . '/single_photo.' . $downloadExt;
 
     $fp = @fopen($tmpFile, 'wb');
+    $upstreamMime = '';
     if ($fp) {
         $ch = curl_init($candidateUrl);
         curl_setopt_array($ch, [
             CURLOPT_FILE           => $fp,
             CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_TIMEOUT        => 25,
+            CURLOPT_TIMEOUT        => 35,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_USERAGENT      => 'FalhenProductionsClientPortal/3.0',
         ]);
         curl_exec($ch);
+        $upstreamMime = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
         curl_close($ch);
         fclose($fp);
     }
@@ -410,7 +435,11 @@ if ($photoIndex >= 0 && isset($photoItems[$photoIndex])) {
         exit;
     }
 
-    header('Content-Type: image/jpeg');
+    $resolvedMime = function_exists('detectMediaContentType')
+        ? detectMediaContentType($tmpFile, $upstreamMime)
+        : 'image/jpeg';
+
+    header('Content-Type: ' . $resolvedMime);
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Content-Length: ' . filesize($tmpFile));
     header('Cache-Control: no-store');

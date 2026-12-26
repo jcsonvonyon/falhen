@@ -466,6 +466,7 @@ if ($action === 'lint_client') {
         'admin/index.php',
         'admin/login.php',
         'config/db.php',
+        'config/r2.php',
         'api/admin-client-gallery.php',
         'api/admin-inquiries.php',
         'api/submit_inquiry.php',
@@ -477,11 +478,14 @@ if ($action === 'lint_client') {
         'api/log_cookie_consent.php',
         'includes/analytics.php',
         'includes/functions.php',
+        'includes/cloudinary_helper.php',
+        'includes/r2_helper.php',
         'includes/page_header.php',
         'includes/anti_spam.php',
         'includes/seo_helper.php',
         'includes/mxroute_auth.php',
         'includes/smtp_mailer.php',
+        'scripts/migrate-cloudinary-to-r2.php',
         'index.php'
     ];
     $allOk = true;

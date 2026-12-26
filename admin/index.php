@@ -14215,6 +14215,7 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                             signFd.append('files', JSON.stringify(batch.map(d => ({
                                 client_id: d.client_id,
                                 name: d.name,
+                                type: d.file.type || 'image/jpeg',
                                 size: d.file.size,
                                 last_modified: d.file.lastModified,
                                 fingerprint: d.fingerprint
@@ -14244,6 +14245,48 @@ $isAccessDenied = !hasSectionAccess($activeSection, $userRole, $userEmail, $user
                                         if (signed && signed.already_synced && signed.synced_url) {
                                             syncedUrlsOrdered[desc.idx] = signed.synced_url;
                                             cachedCount++;
+                                        } else if (signed && signed.provider === 'r2' && signed.upload_url && signed.public_url) {
+                                            const payloadFile = await preparePcImageForCloudinary(desc.file);
+                                            const putMime = signed.content_type || payloadFile.type || 'image/jpeg';
+                                            let r2DirectOk = false;
+                                            try {
+                                                const r2Resp = await fetch(signed.upload_url, {
+                                                    method: 'PUT',
+                                                    headers: { 'Content-Type': putMime },
+                                                    body: payloadFile
+                                                });
+                                                if (r2Resp.ok) {
+                                                    r2DirectOk = true;
+                                                    syncedUrlsOrdered[desc.idx] = signed.public_url;
+                                                    newlyUploadedForRegistry.push({
+                                                        fingerprint: desc.fingerprint,
+                                                        name: desc.name,
+                                                        url: signed.public_url,
+                                                        public_id: signed.public_id || ''
+                                                    });
+                                                    freshCount++;
+                                                }
+                                            } catch (r2CorsErr) {
+                                                console.warn('Direct R2 PUT fallback to server proxy:', r2CorsErr);
+                                            }
+                                            if (!r2DirectOk) {
+                                                const fbFd = new FormData();
+                                                fbFd.append('action', 'direct_upload');
+                                                fbFd.append('slug', slug);
+                                                fbFd.append('pc_folder_key', pcFolderKey);
+                                                fbFd.append('fingerprint', desc.fingerprint);
+                                                if (forceRefresh) fbFd.append('force_refresh', '1');
+                                                fbFd.append('index', desc.idx + 1);
+                                                fbFd.append('file', payloadFile, payloadFile.name);
+                                                const fbResp = await fetch('/api/admin-client-gallery.php', { method: 'POST', body: fbFd });
+                                                const fbData = await fbResp.json();
+                                                if (fbData.success && fbData.url) {
+                                                    syncedUrlsOrdered[desc.idx] = fbData.url;
+                                                    freshCount++;
+                                                } else {
+                                                    failedCount++;
+                                                }
+                                            }
                                         } else if (signed && signed.upload_url && signed.params) {
                                             const payloadFile = await preparePcImageForCloudinary(desc.file);
                                             const upFd = new FormData();
