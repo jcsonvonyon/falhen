@@ -1322,13 +1322,23 @@ function getClientDownloadLogs($limit = 100, $albumId = null, $tier = null, $sea
  */
 function pruneStaleGalleryZipArchives($maxAgeDays = 14, $forAlbumId = 0, $keepExactPath = '')
 {
-    $archiveDir = __DIR__ . '/../storage/archives';
-    if (!is_dir($archiveDir)) {
-        return ['deleted_files' => 0, 'freed_bytes' => 0];
-    }
-    $files = @glob($archiveDir . '/falhen_gallery_album_*.zip') ?: [];
     $deleted = 0;
     $freed = 0;
+
+    // Also clear cached R2 .ZIP archives when explicitly requested (maxAgeDays === 0 or targeted album flush)
+    if (function_exists('isR2Configured') && isR2Configured() && function_exists('r2PrunePrefixExcept')) {
+        if ($forAlbumId > 0 && $keepExactPath === '') {
+            $deleted += r2PrunePrefixExcept('falhen/client-archives/album-' . (int) $forAlbumId . '/', '');
+        } elseif ((int) $maxAgeDays === 0 && $forAlbumId === 0 && $keepExactPath === '') {
+            $deleted += r2PrunePrefixExcept('falhen/client-archives/', '');
+        }
+    }
+
+    $archiveDir = __DIR__ . '/../storage/archives';
+    if (!is_dir($archiveDir)) {
+        return ['deleted_files' => $deleted, 'freed_bytes' => $freed];
+    }
+    $files = @glob($archiveDir . '/falhen_gallery_album_*.zip') ?: [];
     $cutoff = $maxAgeDays > 0 ? (time() - ((int) $maxAgeDays * 86400)) : 0;
     $keepReal = $keepExactPath !== '' ? (@realpath($keepExactPath) ?: $keepExactPath) : '';
 

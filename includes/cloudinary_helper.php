@@ -728,7 +728,7 @@ function purgeGalleryAssetsFromStorage(array $options): array
         }
     }
 
-    // 3. Invalidate cached ZIP archives for this album so clients never download purged photos
+    // 3. Invalidate cached ZIP archives for this album (both local disk and Cloudflare R2) so clients never download purged photos
     $deletedArchives = 0;
     if ($albumId > 0) {
         $archiveDir = __DIR__ . '/../storage/archives';
@@ -743,6 +743,9 @@ function purgeGalleryAssetsFromStorage(array $options): array
             if (file_exists($lockFile)) {
                 @unlink($lockFile);
             }
+        }
+        if (function_exists('r2PrunePrefixExcept') && function_exists('isR2Configured') && isR2Configured()) {
+            $deletedArchives += r2PrunePrefixExcept('falhen/client-archives/album-' . $albumId . '/', '');
         }
     }
 

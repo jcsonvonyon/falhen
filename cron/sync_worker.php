@@ -150,12 +150,15 @@ if ($albumId > 0 && !empty($syncedPhotos)) {
 
     if ($updated) {
         saveSiteSettings(['portfolio_items' => $portfolioItems]);
-        // Invalidate any stale ZIP archive cache for this album
+        // Invalidate any stale ZIP archive cache for this album (local disk + Cloudflare R2)
         $archiveDir = __DIR__ . '/../storage/archives';
         if (is_dir($archiveDir)) {
             foreach (glob($archiveDir . '/falhen_gallery_album_' . $albumId . '_*.zip') ?: [] as $zf) {
                 @unlink($zf);
             }
+        }
+        if (function_exists('r2PrunePrefixExcept') && function_exists('isR2Configured') && isR2Configured()) {
+            r2PrunePrefixExcept('falhen/client-archives/album-' . $albumId . '/', '');
         }
     }
 }

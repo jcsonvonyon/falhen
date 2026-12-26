@@ -1,0 +1,17 @@
+# workers/wrangler.toml
+# Optional Cloudflare Edge Download Worker configuration for media.client.falhen.com
+# Deploy with:
+#   cd workers && npx wrangler secret put R2_WORKER_DOWNLOAD_SECRET && npx wrangler deploy
+
+name = "falhen-r2-media-downloads"
+main = "r2-download-worker.js"
+compatibility_date = "2026-01-01"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "falhen-client-media"
+
+# Custom domain route (uncomment once falhen.com zone is active in this Cloudflare account):
+# routes = [
+#   { pattern = "media.client.falhen.com", custom_domain = true }
+# ]

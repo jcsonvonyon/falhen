@@ -151,6 +151,7 @@ if (!$currentAlbum) {
 }
 
 $albumTitle = $currentAlbum['title'] ?? 'Falhen_Client_Gallery';
+$albumSlugForR2 = trim((string)($currentAlbum['slug'] ?? generateSlug($albumTitle))) ?: ('album-' . $albumId);
 $cleanAlbumSlug = preg_replace('/[^a-zA-Z0-9_-]/', '_', $albumTitle);
 $coverImage = getCloudinaryUrl($currentAlbum['image'] ?? $currentAlbum['cover'] ?? 'https://res.cloudinary.com/pnabfi91/image/upload/v1791224271/falhen/portfolio/ysfriy8jlhhkcuzl8j16.jpg');
 
@@ -184,61 +185,81 @@ $albumDriveFolderId = (!empty($currentAlbum['gdrive_url']) && function_exists('e
 $photoItems = buildClientGalleryPhotoItems($rawPhotos, $albumId, $albumDriveFolderId);
 $photoCount = count($photoItems);
 
-// Persistent server-side ZIP archive cache path
+// Persistent archive cache paths:
+// Primary: Cloudflare R2 edge object (`falhen/client-archives/album-{id}/falhen_gallery_album_{id}_{count}_{hash}.zip`)
+// Fallback (only when R2 credentials are not configured): local cPanel `storage/archives/`
 $archiveDir = __DIR__ . '/../storage/archives';
 if (!is_dir($archiveDir)) {
     @mkdir($archiveDir, 0755, true);
 }
 $archiveHash = substr(md5($albumTitle . '_' . json_encode($rawPhotos)), 0, 12);
-$cacheZipFile = $archiveDir . '/falhen_gallery_album_' . $albumId . '_' . $photoCount . '_' . $archiveHash . '.zip';
+$archiveFileBase = 'falhen_gallery_album_' . $albumId . '_' . $photoCount . '_' . $archiveHash . '.zip';
+$cacheZipFile = $archiveDir . '/' . $archiveFileBase;
 $zipFilename = $cleanAlbumSlug . '_Falhen_Gallery.zip';
 $lockFile = $archiveDir . '/build_album_' . $albumId . '.lock';
 
+$useR2Downloads = function_exists('shouldUseR2Downloads') && shouldUseR2Downloads();
+$r2ArchivePrefix = 'falhen/client-archives/album-' . $albumId;
+$r2ZipKey = ($useR2Downloads && function_exists('buildMediaKey'))
+    ? buildMediaKey($r2ArchivePrefix, $archiveFileBase)
+    : '';
+
 // Action: Query Status (?action=status)
 if ($action === 'status') {
-    $isReady = file_exists($cacheZipFile) && (filesize($cacheZipFile) > 1024);
-    $isPackaging = !$isReady && file_exists($lockFile) && (time() - filemtime($lockFile) < 180);
+    $r2Head = ($useR2Downloads && $r2ZipKey !== '') ? r2HeadObject($r2ZipKey) : ['exists' => false, 'content_length' => 0];
+    $isR2Ready = !empty($r2Head['exists']) && ((int)$r2Head['content_length'] > 1024);
+    $isLocalReady = !$isR2Ready && file_exists($cacheZipFile) && (filesize($cacheZipFile) > 1024);
+    $isReady = $isR2Ready || $isLocalReady;
+    $isPackaging = !$isReady && file_exists($lockFile) && (time() - filemtime($lockFile) < 240);
+
     header('Content-Type: application/json');
     echo json_encode([
         'success'      => true,
         'ready'        => $isReady,
+        'storage'      => $isR2Ready ? 'r2' : ($isLocalReady ? 'local' : ($useR2Downloads ? 'r2_pending' : 'local_pending')),
         'packaging'    => $isPackaging,
         'album_id'     => $albumId,
         'photo_count'  => $photoCount,
-        'size_bytes'   => $isReady ? filesize($cacheZipFile) : 0,
+        'size_bytes'   => $isR2Ready ? (int)$r2Head['content_length'] : ($isLocalReady ? filesize($cacheZipFile) : 0),
         'download_url' => '/api/download-album.php?album_id=' . $albumId . '&token=' . urlencode($providedToken)
     ]);
     exit;
 }
 
-// Action: Prepare Archive (?action=prepare)
+// Action: Prepare Archive (?action=prepare) — packages & pushes .ZIP to Cloudflare R2 in background
 if ($action === 'prepare') {
-    $isReady = file_exists($cacheZipFile) && (filesize($cacheZipFile) > 1024);
-    if ($isReady) {
+    $r2Head = ($useR2Downloads && $r2ZipKey !== '') ? r2HeadObject($r2ZipKey) : ['exists' => false, 'content_length' => 0];
+    $isR2Ready = !empty($r2Head['exists']) && ((int)$r2Head['content_length'] > 1024);
+    $isLocalOnly = !$isR2Ready && file_exists($cacheZipFile) && (filesize($cacheZipFile) > 1024);
+
+    // Ready immediately if already on Cloudflare R2 (or locally when R2 is not configured)
+    if ($isR2Ready || (!$useR2Downloads && $isLocalOnly)) {
         header('Content-Type: application/json');
         echo json_encode([
             'success'      => true,
             'ready'        => true,
+            'storage'      => $isR2Ready ? 'r2' : 'local',
             'album_id'     => $albumId,
             'photo_count'  => $photoCount,
-            'size_bytes'   => filesize($cacheZipFile),
+            'size_bytes'   => $isR2Ready ? (int)$r2Head['content_length'] : filesize($cacheZipFile),
             'download_url' => '/api/download-album.php?album_id=' . $albumId . '&token=' . urlencode($providedToken)
         ]);
         exit;
     }
 
-    // Trigger background CLI worker if not already running
-    $isRunning = file_exists($lockFile) && (time() - filemtime($lockFile) < 180);
+    // Trigger background CLI worker to build (or promote local ZIP) directly into Cloudflare R2
+    $isRunning = file_exists($lockFile) && (time() - filemtime($lockFile) < 240);
     if (!$isRunning) {
         @touch($lockFile);
         $scriptPath = __FILE__;
-        exec("php " . escapeshellarg($scriptPath) . " --album_id={$albumId} > /dev/null 2>&1 &");
+        @exec("nohup php " . escapeshellarg($scriptPath) . " --album_id={$albumId} </dev/null >/dev/null 2>&1 &");
     }
 
     header('Content-Type: application/json');
     echo json_encode([
         'success'      => true,
         'ready'        => false,
+        'storage'      => $useR2Downloads ? 'r2_packaging' : 'local_packaging',
         'packaging'    => true,
         'album_id'     => $albumId,
         'photo_count'  => $photoCount,
@@ -376,17 +397,32 @@ if ($photoIndex >= 0 && isset($photoItems[$photoIndex])) {
         ]));
     }
 
-    // 1. Legacy Cloudinary edge attachment redirect: keep fl_attachment working 100% unchanged for unmigrated files
+    // 1. PRIMARY: Cloudflare R2 Edge Force-Download (handles R2 URLs + read-through promotion of Cloudinary / Drive masters into R2)
+    if ($useR2Downloads && function_exists('resolveR2ForceDownloadUrlForPhoto')) {
+        $r2EdgeDownloadUrl = resolveR2ForceDownloadUrlForPhoto(
+            (string) $candidateUrl,
+            $filename,
+            $albumSlugForR2,
+            (string) $albumDriveFolderId,
+            $photoIndex,
+            900
+        );
+        if ($r2EdgeDownloadUrl !== '') {
+            header('Cache-Control: private, no-store, max-age=0');
+            header('X-Falhen-Download-Edge: cloudflare-r2');
+            header('Location: ' . $r2EdgeDownloadUrl, true, 302);
+            exit;
+        }
+    }
+
+    // 2. Fallback when R2 is not configured yet: Legacy Cloudinary fl_attachment edge redirect
     if (isCloudinaryUrl($candidateUrl)) {
         $attachmentUrl = getCloudinaryUrl($candidateUrl, 'fl_attachment');
         header('Location: ' . $attachmentUrl);
         exit;
     }
 
-    // 2. Cloudflare R2 force-download:
-    //    Generate short-lived S3 GetObject presigned URL with ResponseContentDisposition: 'attachment; filename="..."'
-    //    so browsers force-download directly from Cloudflare R2 edge with the clean client filename instead of opening a tab.
-    //    If S3 signing keys are not present yet, falls through to the Content-Disposition proxy stream below.
+    // 3. Direct R2 public URL signed check (if USE_R2_DOWNLOADS was disabled explicitly)
     if (function_exists('isR2Url') && isR2Url($candidateUrl)) {
         $signedR2AttachmentUrl = function_exists('buildR2AttachmentDownloadUrl')
             ? buildR2AttachmentDownloadUrl($candidateUrl, $filename, 900)
@@ -449,13 +485,84 @@ if ($photoIndex >= 0 && isset($photoItems[$photoIndex])) {
     exit;
 }
 
-// Mode B: Bulk Packaged ZIP Archive Download
+// Mode B: Bulk Packaged ZIP Archive Download — Offloaded to Cloudflare R2 Edge
 $isRangeContinuation = !empty($_SERVER['HTTP_RANGE']) && !preg_match('/bytes=0-/i', (string)$_SERVER['HTTP_RANGE']);
 
-// 1. FAST PATH: Serve directly from persistent server disk cache in < 0.1s
+// 1A. CLOUDFLARE R2 EDGE FAST PATH: Zero cPanel bandwidth, zero PHP worker hold, zero Cloudflare 524 timeouts!
+if ($useR2Downloads && $r2ZipKey !== '') {
+    $r2ZipHead = r2HeadObject($r2ZipKey);
+    if (!empty($r2ZipHead['exists']) && (int)$r2ZipHead['content_length'] > 1024) {
+        // Reclaim any leftover local disk copy now that R2 holds the verified archive
+        if (file_exists($cacheZipFile)) {
+            @unlink($cacheZipFile);
+        }
+        if (file_exists($lockFile)) {
+            @unlink($lockFile);
+        }
+
+        if ($isCli) {
+            echo "[CLI OK] Album #{$albumId} already cached on Cloudflare R2 ({$r2ZipKey}, {$r2ZipHead['content_length']} bytes)\n";
+            exit(0);
+        }
+
+        $signedR2ZipUrl = buildR2AttachmentDownloadUrl($r2ZipKey, $zipFilename, 3600);
+        if ($signedR2ZipUrl !== '') {
+            if (!$isRangeContinuation && function_exists('logClientDownload')) {
+                logClientDownload(array_merge($clientLogInfo, [
+                    'email_sent'    => 0,
+                    'album_id'      => $albumId,
+                    'album_title'   => $albumTitle,
+                    'download_type' => sprintf('Full Gallery ZIP (%d photos)', $photoCount)
+                ]));
+            }
+            header('Cache-Control: private, no-store, max-age=0');
+            header('X-Falhen-Download-Edge: cloudflare-r2');
+            header('Location: ' . $signedR2ZipUrl, true, 302);
+            exit;
+        }
+    }
+
+    // 1B. PROMOTE EXISTING LOCAL ZIP TO CLOUDFLARE R2 (if a pre-R2 local archive exists on cPanel disk)
+    if (file_exists($cacheZipFile) && (filesize($cacheZipFile) > 1024)) {
+        $promoteRes = r2UploadFileSmart($r2ZipKey, $cacheZipFile, 'application/zip');
+        if (!empty($promoteRes['success'])) {
+            $verifyPromoted = r2HeadObject($r2ZipKey);
+            if (!empty($verifyPromoted['exists']) && (int)$verifyPromoted['content_length'] > 1024) {
+                @unlink($cacheZipFile);
+                if (file_exists($lockFile)) {
+                    @unlink($lockFile);
+                }
+                r2PrunePrefixExcept($r2ArchivePrefix . '/', $r2ZipKey);
+
+                if ($isCli) {
+                    echo "[CLI PROMOTED TO R2] Album #{$albumId} uploaded to {$r2ZipKey} ({$verifyPromoted['content_length']} bytes) & removed from local disk\n";
+                    exit(0);
+                }
+
+                $signedR2ZipUrl = buildR2AttachmentDownloadUrl($r2ZipKey, $zipFilename, 3600);
+                if ($signedR2ZipUrl !== '') {
+                    if (!$isRangeContinuation && function_exists('logClientDownload')) {
+                        logClientDownload(array_merge($clientLogInfo, [
+                            'email_sent'    => 0,
+                            'album_id'      => $albumId,
+                            'album_title'   => $albumTitle,
+                            'download_type' => sprintf('Full Gallery ZIP (%d photos)', $photoCount)
+                        ]));
+                    }
+                    header('Cache-Control: private, no-store, max-age=0');
+                    header('X-Falhen-Download-Edge: cloudflare-r2');
+                    header('Location: ' . $signedR2ZipUrl, true, 302);
+                    exit;
+                }
+            }
+        }
+    }
+}
+
+// 1C. LOCAL FALLBACK FAST PATH (used only when Cloudflare R2 credentials are not configured yet)
 if (file_exists($cacheZipFile) && (filesize($cacheZipFile) > 1024)) {
     if ($isCli) {
-        echo "[CLI OK] Album #{$albumId} already cached at {$cacheZipFile} (" . filesize($cacheZipFile) . " bytes)\n";
+        echo "[CLI OK] Album #{$albumId} already cached locally at {$cacheZipFile} (" . filesize($cacheZipFile) . " bytes)\n";
         exit(0);
     }
 
@@ -543,8 +650,53 @@ if ($downloadedFiles) {
 @rmdir($tmpPhotoDir);
 
 $zipSize = file_exists($tmpZip) ? filesize($tmpZip) : 0;
+$uploadedToR2Ok = false;
 
-// Store to persistent server archive cache for future instant downloads & prune superseded/stale ZIPs
+// PRIMARY: Push newly packaged .ZIP archive directly to Cloudflare R2 (Multipart-capable) & free cPanel disk!
+if ($addedCount > 0 && $zipSize > 1024 && $useR2Downloads && $r2ZipKey !== '') {
+    $r2ZipUp = r2UploadFileSmart($r2ZipKey, $tmpZip, 'application/zip');
+    if (!empty($r2ZipUp['success'])) {
+        $verifyZipHead = r2HeadObject($r2ZipKey);
+        if (!empty($verifyZipHead['exists']) && (int)$verifyZipHead['content_length'] > 1024) {
+            $uploadedToR2Ok = true;
+            if (file_exists($lockFile)) {
+                @unlink($lockFile);
+            }
+            // Remove any older R2 .zip versions for this album + wipe local cPanel .zip copies for this album
+            r2PrunePrefixExcept($r2ArchivePrefix . '/', $r2ZipKey);
+            if (function_exists('pruneStaleGalleryZipArchives')) {
+                pruneStaleGalleryZipArchives(0, $albumId, '');
+            }
+        }
+    }
+}
+
+if ($uploadedToR2Ok) {
+    @unlink($tmpZip);
+
+    if ($isCli) {
+        echo "[CLI R2 SUCCESS] Album #{$albumId} packaged & pushed to Cloudflare R2 ({$r2ZipKey}, {$addedCount} photos, {$zipSize} bytes)\n";
+        exit(0);
+    }
+
+    $signedR2ZipUrl = buildR2AttachmentDownloadUrl($r2ZipKey, $zipFilename, 3600);
+    if ($signedR2ZipUrl !== '') {
+        if (!$isRangeContinuation && function_exists('logClientDownload')) {
+            logClientDownload(array_merge($clientLogInfo, [
+                'email_sent'    => 0,
+                'album_id'      => $albumId,
+                'album_title'   => $albumTitle,
+                'download_type' => sprintf('Full Gallery ZIP (%d photos)', $addedCount)
+            ]));
+        }
+        header('Cache-Control: private, no-store, max-age=0');
+        header('X-Falhen-Download-Edge: cloudflare-r2');
+        header('Location: ' . $signedR2ZipUrl, true, 302);
+        exit;
+    }
+}
+
+// FALLBACK (only when R2 credentials are not configured yet): Store in local server archive cache
 if ($addedCount > 0 && $zipSize > 1024) {
     @copy($tmpZip, $cacheZipFile);
     if (file_exists($lockFile)) {

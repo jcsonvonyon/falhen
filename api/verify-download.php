@@ -330,6 +330,16 @@ if ($action === 'verify_code') {
     $coverUrl = getCloudinaryUrl($targetAlbum['image'] ?? $targetAlbum['cover'] ?? '');
     $photoCount = (int)($targetAlbum['photosCount'] ?? count($targetAlbum['gallery_photos'] ?? []));
 
+    // Pre-warm gallery .ZIP archive onto Cloudflare R2 in the background right after OTP verification
+    if ($verifiedAlbumId > 0 && function_exists('shouldUseR2Downloads') && shouldUseR2Downloads()) {
+        $lockCheck = __DIR__ . '/../storage/archives/build_album_' . $verifiedAlbumId . '.lock';
+        $alreadyBuilding = file_exists($lockCheck) && (time() - filemtime($lockCheck) < 240);
+        if (!$alreadyBuilding && function_exists('exec') && !in_array('exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true)) {
+            $dlScript = __DIR__ . '/download-album.php';
+            @exec("nohup php " . escapeshellarg($dlScript) . " --album_id={$verifiedAlbumId} </dev/null >/dev/null 2>&1 &");
+        }
+    }
+
     // Dispatch download link directly to requestor's email
     $emailSent = false;
     if (function_exists('sendClientGalleryDownloadDeliveryEmail')) {

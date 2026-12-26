@@ -43,6 +43,14 @@ if (!defined('USE_R2_UPLOADS')) {
     $rawFlag = strtolower($__r2Env('USE_R2_UPLOADS', 'false'));
     define('USE_R2_UPLOADS', in_array($rawFlag, ['true', '1', 'yes', 'on'], true));
 }
+if (!defined('USE_R2_DOWNLOADS')) {
+    // Enabled by default ('true') so once R2_* credentials exist, single-photo & bulk .ZIP downloads serve from Cloudflare R2 edge
+    $rawDlFlag = strtolower($__r2Env('USE_R2_DOWNLOADS', 'true'));
+    define('USE_R2_DOWNLOADS', !in_array($rawDlFlag, ['false', '0', 'no', 'off'], true));
+}
+if (!defined('R2_WORKER_DOWNLOAD_SECRET')) {
+    define('R2_WORKER_DOWNLOAD_SECRET', $__r2Env('R2_WORKER_DOWNLOAD_SECRET', ''));
+}
 if (!defined('R2_ENABLE_CF_IMAGE_RESIZING')) {
     $rawResize = strtolower($__r2Env('R2_ENABLE_CF_IMAGE_RESIZING', 'false'));
     define('R2_ENABLE_CF_IMAGE_RESIZING', in_array($rawResize, ['true', '1', 'yes', 'on'], true));

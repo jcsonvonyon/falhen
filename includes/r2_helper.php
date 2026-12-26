@@ -37,6 +37,15 @@ function shouldUseR2Uploads(): bool
 }
 
 /**
+ * Check whether client downloads (Single Photos + Bulk Gallery .ZIP archives) should be offloaded to Cloudflare R2.
+ * Enabled automatically whenever R2 credentials are configured (unless USE_R2_DOWNLOADS=false).
+ */
+function shouldUseR2Downloads(): bool
+{
+    return (!defined('USE_R2_DOWNLOADS') || USE_R2_DOWNLOADS === true) && isR2Configured();
+}
+
+/**
  * Build a sanitized R2 object key that maps 1:1 from Cloudinary client folders.
  *
  * Examples:
@@ -467,9 +476,11 @@ function r2CreatePresignedUrl(
 }
 
 /**
- * Build a force-download URL for an R2 asset (using GetObject ResponseContentDisposition attachment).
- * If S3 signing credentials are present, returns a 15-minute edge presigned download URL;
- * otherwise returns empty string so caller can stream with Content-Disposition header.
+ * Build a force-download URL for an R2 asset:
+ * 1. If an R2 Edge Download Worker secret (`R2_WORKER_DOWNLOAD_SECRET`) and `R2_PUBLIC_BASE_URL` are configured,
+ *    generates a compact HMAC-signed Cloudflare Worker download URL (`?dl=1&filename=...&exp=...&sig=...`).
+ * 2. Otherwise generates a standard S3 SigV4 Presigned `GetObject` URL against Cloudflare R2 with
+ *    `response-content-disposition: attachment; filename="..."`.
  */
 function buildR2AttachmentDownloadUrl(string $r2UrlOrKey, string $downloadFilename, int $expiresSeconds = 900): string
 {
@@ -481,7 +492,16 @@ function buildR2AttachmentDownloadUrl(string $r2UrlOrKey, string $downloadFilena
     if ($safeFile === '') {
         $safeFile = basename($key) ?: 'photo.jpg';
     }
-    $mime = detectMediaContentType($key);
+    $mime = detectMediaContentType($safeFile !== '' ? $safeFile : $key);
+
+    if (defined('R2_WORKER_DOWNLOAD_SECRET') && R2_WORKER_DOWNLOAD_SECRET !== '' && defined('R2_PUBLIC_BASE_URL') && R2_PUBLIC_BASE_URL !== '') {
+        $exp = time() + max(60, $expiresSeconds);
+        $payload = "{$key}|{$safeFile}|{$exp}";
+        $sig = hash_hmac('sha256', $payload, R2_WORKER_DOWNLOAD_SECRET);
+        $pubUrl = getR2PublicUrl($key);
+        return $pubUrl . '?dl=1&filename=' . rawurlencode($safeFile) . '&exp=' . $exp . '&sig=' . $sig;
+    }
+
     $overrides = [
         'response-content-disposition' => 'attachment; filename="' . $safeFile . '"',
         'response-content-type'        => $mime,
@@ -490,7 +510,8 @@ function buildR2AttachmentDownloadUrl(string $r2UrlOrKey, string $downloadFilena
 }
 
 /**
- * Execute a signed AWS SigV4 HTTP request (HEAD, PUT, GET, DELETE) against Cloudflare R2 S3 API.
+ * Execute a signed AWS SigV4 HTTP request (HEAD, PUT, POST, GET, DELETE) against Cloudflare R2 S3 API.
+ * Supports S3 query parameters (e.g. ?uploads, ?partNumber=1&uploadId=..., ?list-type=2&prefix=...).
  */
 function r2SignedRequest(
     string $method,
@@ -498,7 +519,8 @@ function r2SignedRequest(
     array $headers = [],
     string $bodyOrFilePath = '',
     bool $bodyIsFilePath = false,
-    int $timeoutSec = 60
+    int $timeoutSec = 60,
+    array $queryParams = []
 ): array {
     if (!defined('R2_ACCOUNT_ID') || R2_ACCOUNT_ID === '' || !defined('R2_ACCESS_KEY_ID') || R2_ACCESS_KEY_ID === '' || !defined('R2_SECRET_ACCESS_KEY') || R2_SECRET_ACCESS_KEY === '' || !defined('R2_BUCKET_NAME') || R2_BUCKET_NAME === '') {
         return ['success' => false, 'status' => 0, 'message' => 'Cloudflare R2 credentials are not configured.'];
@@ -520,7 +542,7 @@ function r2SignedRequest(
             }
             $payloadHash = hash_file('sha256', $bodyOrFilePath) ?: $payloadHash;
             $contentLength = (int) filesize($bodyOrFilePath);
-        } else {
+        } elseif ($bodyOrFilePath !== '') {
             $payloadHash = hash('sha256', $bodyOrFilePath);
             $contentLength = strlen($bodyOrFilePath);
         }
@@ -530,7 +552,21 @@ function r2SignedRequest(
     $amzDate = gmdate('Ymd\THis\Z', $now);
     $dateStamp = gmdate('Ymd', $now);
     $credentialScope = "{$dateStamp}/{$region}/{$service}/aws4_request";
-    $canonicalUri = '/' . r2AwsUriEncode(R2_BUCKET_NAME, true) . '/' . r2AwsUriEncode($cleanKey, false);
+    $canonicalUri = '/' . r2AwsUriEncode(R2_BUCKET_NAME, true) . ($cleanKey !== '' ? ('/' . r2AwsUriEncode($cleanKey, false)) : '');
+
+    // Build canonical query string (sorted by encoded parameter name per AWS SigV4 spec)
+    $encodedQueryMap = [];
+    foreach ($queryParams as $qk => $qv) {
+        $encodedQueryMap[r2AwsUriEncode((string) $qk, true)] = ($qv === null || $qv === '')
+            ? ''
+            : r2AwsUriEncode((string) $qv, true);
+    }
+    ksort($encodedQueryMap);
+    $canonicalQueryParts = [];
+    foreach ($encodedQueryMap as $ek => $ev) {
+        $canonicalQueryParts[] = "{$ek}={$ev}";
+    }
+    $canonicalQuery = implode('&', $canonicalQueryParts);
 
     $normHeaders = [
         'host'                 => $host,
@@ -551,7 +587,7 @@ function r2SignedRequest(
     $canonicalRequest = implode("\n", [
         $method,
         $canonicalUri,
-        '',
+        $canonicalQuery,
         $canonicalHeaders,
         $signedHeadersList,
         $payloadHash,
@@ -577,7 +613,7 @@ function r2SignedRequest(
         $curlHeaders[] = "{$hk}: {$hv}";
     }
 
-    $endpoint = "https://{$host}{$canonicalUri}";
+    $endpoint = "https://{$host}{$canonicalUri}" . ($canonicalQuery !== '' ? "?{$canonicalQuery}" : '');
     $respHeaders = [];
     $ch = curl_init($endpoint);
     curl_setopt_array($ch, [
@@ -601,12 +637,12 @@ function r2SignedRequest(
     $fp = null;
     if ($method === 'HEAD') {
         curl_setopt($ch, CURLOPT_NOBODY, true);
-    } elseif ($method === 'PUT') {
+    } elseif ($method === 'PUT' || $method === 'POST') {
         if ($bodyIsFilePath) {
             $fp = @fopen($bodyOrFilePath, 'rb');
             if (!$fp) {
                 curl_close($ch);
-                return ['success' => false, 'status' => 0, 'message' => 'Could not open file for R2 PUT stream.'];
+                return ['success' => false, 'status' => 0, 'message' => 'Could not open file for R2 upload stream.'];
             }
             curl_setopt($ch, CURLOPT_UPLOAD, true);
             curl_setopt($ch, CURLOPT_INFILE, $fp);
@@ -768,4 +804,293 @@ function deleteFromR2(string $keyOrUrl): array
         'status'  => $res['status'],
         'key'     => $key,
     ];
+}
+
+/**
+ * Upload arbitrarily large files (e.g. 100MB - 3GB full-gallery .ZIP archives) to Cloudflare R2
+ * using streamed single PUT (< 64MB) or S3 Multipart Upload (>= 64MB in 25MB chunks, < 30MB PHP RAM).
+ */
+function r2UploadFileSmart(
+    string $objectKey,
+    string $localFilePath,
+    string $contentType = 'application/zip',
+    int $multipartThreshold = 67108864
+): array {
+    if (!isR2Configured()) {
+        return ['success' => false, 'message' => 'Cloudflare R2 credentials are not configured.'];
+    }
+    if (!is_file($localFilePath)) {
+        return ['success' => false, 'message' => 'Local file does not exist for R2 upload.'];
+    }
+
+    $cleanKey = ltrim(trim($objectKey), '/');
+    $totalSize = (int) filesize($localFilePath);
+    if ($contentType === '') {
+        $contentType = detectMediaContentType($localFilePath);
+    }
+
+    // Fast single-PUT stream for files under 64 MB
+    if ($totalSize < $multipartThreshold) {
+        $put = r2SignedRequest(
+            'PUT',
+            $cleanKey,
+            [
+                'content-type'  => $contentType,
+                'cache-control' => 'public, max-age=604800',
+            ],
+            $localFilePath,
+            true,
+            240
+        );
+        if (empty($put['success'])) {
+            return ['success' => false, 'message' => $put['message'] ?? ('R2 PUT HTTP ' . ($put['status'] ?? 0))];
+        }
+        return [
+            'success'      => true,
+            'key'          => $cleanKey,
+            'url'          => getR2PublicUrl($cleanKey),
+            'bytes'        => $totalSize,
+            'content_type' => $contentType,
+            'etag'         => $put['etag'] ?? '',
+        ];
+    }
+
+    // S3 Multipart Upload for large .ZIP archives (>= 64 MB)
+    $initRes = r2SignedRequest(
+        'POST',
+        $cleanKey,
+        ['content-type' => $contentType],
+        '',
+        false,
+        30,
+        ['uploads' => '']
+    );
+    if (empty($initRes['success']) || !preg_match('/<UploadId>([^<]+)<\/UploadId>/i', (string) ($initRes['body'] ?? ''), $um)) {
+        return ['success' => false, 'message' => 'Failed to initiate R2 Multipart Upload (HTTP ' . ($initRes['status'] ?? 0) . ')'];
+    }
+    $uploadId = trim($um[1]);
+
+    $partSize = 25 * 1024 * 1024; // 25 MB parts
+    $fp = @fopen($localFilePath, 'rb');
+    if (!$fp) {
+        r2SignedRequest('DELETE', $cleanKey, [], '', false, 20, ['uploadId' => $uploadId]);
+        return ['success' => false, 'message' => 'Could not open local archive for multipart read.'];
+    }
+
+    $completedParts = [];
+    $partNumber = 1;
+
+    while (!feof($fp)) {
+        $chunkTmp = tempnam(sys_get_temp_dir(), 'falhen_r2_part_');
+        $cfp = @fopen($chunkTmp, 'wb');
+        if (!$cfp) {
+            @fclose($fp);
+            r2SignedRequest('DELETE', $cleanKey, [], '', false, 20, ['uploadId' => $uploadId]);
+            return ['success' => false, 'message' => 'Could not open temporary buffer for R2 multipart chunk.'];
+        }
+        $copied = stream_copy_to_stream($fp, $cfp, $partSize);
+        @fclose($cfp);
+
+        if ($copied === false || $copied === 0) {
+            @unlink($chunkTmp);
+            break;
+        }
+
+        $partOk = false;
+        $partEtag = '';
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            if ($attempt > 0) {
+                usleep($attempt * 600000);
+            }
+            $pRes = r2SignedRequest(
+                'PUT',
+                $cleanKey,
+                [],
+                $chunkTmp,
+                true,
+                240,
+                [
+                    'partNumber' => (string) $partNumber,
+                    'uploadId'   => $uploadId,
+                ]
+            );
+            if (!empty($pRes['success']) && !empty($pRes['etag'])) {
+                $partOk = true;
+                $partEtag = $pRes['etag'];
+                break;
+            }
+        }
+        @unlink($chunkTmp);
+
+        if (!$partOk) {
+            @fclose($fp);
+            r2SignedRequest('DELETE', $cleanKey, [], '', false, 20, ['uploadId' => $uploadId]);
+            return ['success' => false, 'message' => "R2 Multipart UploadPart #{$partNumber} failed."];
+        }
+
+        $completedParts[$partNumber] = $partEtag;
+        $partNumber++;
+    }
+    @fclose($fp);
+
+    if (empty($completedParts)) {
+        r2SignedRequest('DELETE', $cleanKey, [], '', false, 20, ['uploadId' => $uploadId]);
+        return ['success' => false, 'message' => 'No multipart chunks read from archive.'];
+    }
+
+    $xmlParts = '<CompleteMultipartUpload>';
+    foreach ($completedParts as $pNum => $etag) {
+        $safeEtag = htmlspecialchars('"' . trim($etag, '"') . '"', ENT_XML1, 'UTF-8');
+        $xmlParts .= "<Part><PartNumber>{$pNum}</PartNumber><ETag>{$safeEtag}</ETag></Part>";
+    }
+    $xmlParts .= '</CompleteMultipartUpload>';
+
+    $compRes = r2SignedRequest(
+        'POST',
+        $cleanKey,
+        ['content-type' => 'application/xml'],
+        $xmlParts,
+        false,
+        60,
+        ['uploadId' => $uploadId]
+    );
+    if (empty($compRes['success']) || stripos((string) ($compRes['body'] ?? ''), '<Error>') !== false) {
+        r2SignedRequest('DELETE', $cleanKey, [], '', false, 20, ['uploadId' => $uploadId]);
+        return ['success' => false, 'message' => 'R2 CompleteMultipartUpload failed (HTTP ' . ($compRes['status'] ?? 0) . ')'];
+    }
+
+    return [
+        'success'      => true,
+        'key'          => $cleanKey,
+        'url'          => getR2PublicUrl($cleanKey),
+        'bytes'        => $totalSize,
+        'content_type' => $contentType,
+        'multipart'    => true,
+        'parts'        => count($completedParts),
+    ];
+}
+
+/**
+ * List object keys in Cloudflare R2 under a folder prefix (S3 ListObjectsV2).
+ */
+function r2ListObjectKeysByPrefix(string $prefix, int $maxKeys = 200): array
+{
+    if (!isR2Configured()) {
+        return [];
+    }
+    $cleanPrefix = ltrim(trim($prefix), '/');
+    $res = r2SignedRequest(
+        'GET',
+        '',
+        [],
+        '',
+        false,
+        25,
+        [
+            'list-type' => '2',
+            'max-keys'  => (string) max(1, min(1000, $maxKeys)),
+            'prefix'    => $cleanPrefix,
+        ]
+    );
+    if (empty($res['success']) || empty($res['body'])) {
+        return [];
+    }
+    $keys = [];
+    if (preg_match_all('/<Key>([^<]+)<\/Key>/i', (string) $res['body'], $matches)) {
+        foreach ($matches[1] as $rawXmlKey) {
+            $decoded = html_entity_decode($rawXmlKey, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            if ($decoded !== '') {
+                $keys[] = $decoded;
+            }
+        }
+    }
+    return $keys;
+}
+
+/**
+ * Delete superseded objects in Cloudflare R2 under a given prefix (e.g. old cached .ZIP archives for an album).
+ */
+function r2PrunePrefixExcept(string $prefix, string $keepExactKey = ''): int
+{
+    if (!isR2Configured()) {
+        return 0;
+    }
+    $keys = r2ListObjectKeysByPrefix($prefix, 200);
+    $keepClean = ltrim(trim($keepExactKey), '/');
+    $deleted = 0;
+    foreach ($keys as $k) {
+        if ($keepClean !== '' && $k === $keepClean) {
+            continue;
+        }
+        $del = deleteFromR2($k);
+        if (!empty($del['success'])) {
+            $deleted++;
+        }
+    }
+    return $deleted;
+}
+
+/**
+ * Resolve or lazily promote any single photo asset (R2, Cloudinary, or Google Drive) into Cloudflare R2
+ * and return its signed force-download attachment URL (`ResponseContentDisposition: attachment`).
+ */
+function resolveR2ForceDownloadUrlForPhoto(
+    string $sourceUrl,
+    string $downloadFilename,
+    string $albumSlug = 'gallery',
+    string $driveFolderId = '',
+    int $photoIndex = 0,
+    int $expiresSeconds = 900
+): string {
+    if (!shouldUseR2Downloads()) {
+        return '';
+    }
+
+    // 1. Already an R2 URL -> sign immediately
+    if (isR2Url($sourceUrl)) {
+        return buildR2AttachmentDownloadUrl($sourceUrl, $downloadFilename, $expiresSeconds);
+    }
+
+    // 2. Legacy Cloudinary URL -> map 1:1 to its deterministic R2 key; check HEAD or lazily push master to R2
+    if (function_exists('isCloudinaryUrl') && isCloudinaryUrl($sourceUrl)) {
+        $parsed = parseCloudinaryAssetForR2($sourceUrl, 'falhen/client-galleries/' . ($albumSlug ?: 'gallery'));
+        if (!empty($parsed['valid']) && $parsed['r2_key'] !== '') {
+            $r2Key = $parsed['r2_key'];
+            $head = r2HeadObject($r2Key);
+            if (!empty($head['exists']) && (int) $head['content_length'] > 64) {
+                return buildR2AttachmentDownloadUrl($r2Key, $downloadFilename, $expiresSeconds);
+            }
+            $up = uploadToR2($parsed['master_url'], $parsed['client_folder'], $parsed['filename']);
+            if (!empty($up['success']) && !empty($up['key'])) {
+                return buildR2AttachmentDownloadUrl($up['key'], $downloadFilename, $expiresSeconds);
+            }
+        }
+        return '';
+    }
+
+    // 3. Google Drive URL -> deterministic folder-isolated R2 key
+    if (function_exists('extractGoogleDriveFileId')) {
+        $gId = extractGoogleDriveFileId($sourceUrl);
+        if (!empty($gId)) {
+            $cleanFolder = preg_replace('/[^a-zA-Z0-9_-]/', '', $driveFolderId);
+            $folder = $cleanFolder !== ''
+                ? ('falhen/client-galleries/drive-' . substr($cleanFolder, 0, 28))
+                : ('falhen/client-galleries/' . (preg_replace('/[^a-z0-9_-]/i', '-', strtolower($albumSlug)) ?: 'gallery'));
+            $fileName = 'file-' . preg_replace('/[^a-zA-Z0-9_-]/', '', $gId) . '.jpg';
+            $r2Key = buildMediaKey($folder, $fileName);
+            $head = r2HeadObject($r2Key);
+            if (!empty($head['exists']) && (int) $head['content_length'] > 64) {
+                return buildR2AttachmentDownloadUrl($r2Key, $downloadFilename, $expiresSeconds);
+            }
+            $hdDriveUrl = (strpos($sourceUrl, 'lh3.googleusercontent.com/d/') !== false)
+                ? preg_replace('/=w\d+.*$/', '=w6000', $sourceUrl)
+                : ('https://drive.google.com/uc?export=download&id=' . urlencode($gId));
+            $up = uploadToR2($hdDriveUrl, $folder, $fileName);
+            if (!empty($up['success']) && !empty($up['key'])) {
+                return buildR2AttachmentDownloadUrl($up['key'], $downloadFilename, $expiresSeconds);
+            }
+        }
+    }
+
+    return '';
 }

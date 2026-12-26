@@ -485,6 +485,7 @@ if ($action === 'lint_client') {
         'includes/seo_helper.php',
         'includes/mxroute_auth.php',
         'includes/smtp_mailer.php',
+        'cron/sync_worker.php',
         'scripts/migrate-cloudinary-to-r2.php',
         'index.php'
     ];
